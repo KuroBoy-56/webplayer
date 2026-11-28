@@ -451,4 +451,26 @@
     <string name="pi_title">Cette copie de l\'app n\'est pas valide</string>
     <string name="pi_text">Cette app n\'a pas été installée depuis Google Play ou a été modifiée. Pour continuer à regarder, installez-la depuis Google Play.</string>
     <string name="pi_get">Télécharger sur Google Play</string>
+    <!-- Ajustes › Acerca de: términos y condiciones (igual en todas las apps) -->
+    <string name="about">À propos</string>
+    <string name="about_desc">Conditions générales</string>
+    <string name="about_title">À propos de MPX Player</string>
+    <string name="about_subtitle">Conditions générales d\'utilisation</string>
+    <string name="about_intro">Veuillez lire attentivement ces conditions avant d\'utiliser MPX Player. En installant ou en utilisant l\'application, vous les acceptez.</string>
+    <string name="about_h1">1. Ce qu\'est MPX Player</string>
+    <string name="about_p1">MPX Player est uniquement une application de lecture multimédia (un lecteur IPTV). Elle n\'inclut, n\'héberge, ne vend, ne distribue ni ne fournit aucune liste de lecture, chaîne, film, série, événement sportif ni contenu d\'aucune sorte. L\'application s\'installe sans contenu.</string>
+    <string name="about_h2">2. Le contenu appartient à des tiers</string>
+    <string name="about_p2">Tout ce qui est lu dans MPX Player provient exclusivement de serveurs et de services IPTV de tiers auxquels l\'utilisateur s\'abonne ou qu\'il configure lui-même, ou que son distributeur lui attribue. MPX Player n\'a aucun contrôle sur ce contenu et ne le sélectionne, ne le produit, ne le stocke, ne le modifie, ne l\'approuve ni ne le vérifie.</string>
+    <string name="about_h3">3. Distributeurs et fournisseurs</string>
+    <string name="about_p3">Les distributeurs et fournisseurs de services IPTV sont des tiers indépendants ; ils ne sont ni des associés, ni des agents, ni des représentants de MPX Player. Chacun est seul responsable du contenu qu\'il diffuse, de la détention des licences et autorisations nécessaires et du respect de la loi et des règles de chaque plateforme et boutique d\'applications.</string>
+    <string name="about_h4">4. Exclusion de responsabilité</string>
+    <string name="about_p4">MPX Player et ses développeurs ne sont pas responsables du contenu diffusé par des serveurs tiers, y compris le contenu sans licence ou qui enfreint le droit d\'auteur ou d\'autres règles, ni de sa disponibilité, de sa qualité ou de sa légalité. L\'application est fournie « en l\'état », sans garantie d\'aucune sorte.</string>
+    <string name="about_h5">5. Utilisation responsable</string>
+    <string name="about_p5">L\'utilisateur s\'engage à n\'utiliser MPX Player qu\'avec du contenu qu\'il a le droit de regarder et à respecter les lois de son pays. MPX Player n\'encourage ni ne cautionne l\'accès à du contenu non autorisé.</string>
+    <string name="about_h6">6. Signalements et droit d\'auteur</string>
+    <string name="about_p6">Si vous estimez qu\'un contenu porte atteinte à vos droits, le signalement doit être adressé directement au fournisseur ou au serveur qui le diffuse, car c\'est lui qui le contrôle. MPX Player n\'héberge aucun contenu et ne peut pas retirer de contenu de serveurs tiers.</string>
+    <string name="about_h7">7. Informations sur les films et séries</string>
+    <string name="about_p7">Les titres, synopsis, distributions et images peuvent provenir de services publics comme TMDB. Ce produit utilise l\'API TMDB, mais n\'est ni approuvé ni certifié par TMDB. Les marques citées appartiennent à leurs propriétaires respectifs.</string>
+    <string name="about_h8">8. Acceptation</string>
+    <string name="about_p8">En utilisant MPX Player, vous déclarez avoir lu et accepté ces conditions. Si vous n\'êtes pas d\'accord, n\'utilisez pas l\'application.</string>
 </resources>

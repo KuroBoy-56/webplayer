@@ -25,6 +25,7 @@ object Store {
         p.edit().remove("session").remove("parental_pin").apply() // usuario/contraseña y PIN local de versiones anteriores
         SecureDns.select(dns)
         Kids.init(ctx)
+        com.latmpx.player.ui.components.IntlFonts.init(ctx)
     }
 
     /* ---------- DNS elegido (Automático por defecto) ---------- */
