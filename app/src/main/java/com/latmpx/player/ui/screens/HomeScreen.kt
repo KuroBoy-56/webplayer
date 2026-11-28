@@ -76,6 +76,8 @@ import com.latmpx.player.ui.components.ShelfRow
 import com.latmpx.player.ui.components.Top10Card
 import com.latmpx.player.ui.theme.NfBg
 import com.latmpx.player.ui.theme.NfGray2
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 
 @Composable
 fun HomeScreen(state: AppState) {
@@ -238,7 +240,7 @@ fun PhoneTopBar(state: AppState, pad: androidx.compose.ui.unit.Dp, solid: Boolea
             Spacer(Modifier.width(18.dp))
             // con perfiles, el avatar del perfil (con «Niños» si es infantil)
             val prof = com.latmpx.player.data.Profiles.current
-            if (prof != null) Box(Modifier.clickable { onProfile() }) { ProfileAvatar(prof, 32.dp) }
+            if (prof != null) Box(Modifier.clickable { onProfile() }.onGloballyPositioned { profileHomeBounds = it.boundsInRoot() }) { ProfileAvatar(prof, 32.dp) }
             else Box(Modifier.size(30.dp).clip(RoundedCornerShape(5.dp)).background(Brush.linearGradient(listOf(NfRed, if (com.latmpx.player.data.Tenant.brand?.colors == null) Color(0xFF8E0B12) else androidx.compose.ui.graphics.lerp(NfRed, Color.Black, 0.4f)))).clickable { onProfile() }, contentAlignment = Alignment.Center) {
                 Text(Store.shownUser(state.session).take(1).uppercase().ifEmpty { "U" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
