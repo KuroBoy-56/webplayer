@@ -57,6 +57,8 @@ import com.latmpx.player.ui.theme.NfBg
 import com.latmpx.player.ui.screens.sportsStadium
 import com.latmpx.player.ui.theme.NfGray2
 import com.latmpx.player.ui.theme.NfRed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 
 /** false dentro de una pantalla tapada por una ficha: no debe pedir el foco (se lo robaría a la de arriba) */
 val LocalLayerOnTop = androidx.compose.runtime.compositionLocalOf { true }
@@ -190,7 +192,7 @@ private fun TvTopBar(state: AppState, tabFocus: Map<Tab, FocusRequester>, modifi
             FocusBox(
                 onClick = { profMenu = true }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.ACCOUNT)),
                 shape = RoundedCornerShape(8.dp), focusScale = 1.12f,
-            ) { _ -> com.latmpx.player.ui.screens.ProfileAvatar(prof, 40.dp) }
+            ) { _ -> Box(Modifier.onGloballyPositioned { com.latmpx.player.ui.screens.profileHomeBounds = it.boundsInRoot() }) { com.latmpx.player.ui.screens.ProfileAvatar(prof, 40.dp) } }
             Spacer(Modifier.width(20.dp))
         }
         if (profMenu && prof != null) TvProfileMenu(prof.name, onDismiss = { profMenu = false }) { k ->
