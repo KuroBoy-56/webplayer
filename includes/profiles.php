@@ -299,7 +299,7 @@ function wp_prof_hl_item($r)
 /**
  * Fondo de «¿Quién está viendo?» (docs/PERFILES.md del panel, sección 6): lo más destacado de la semana en TMDB
  * (trending de películas y series), 15 a 20 títulos con fondo. Página 1 y, si no llegan a 15, la 2. profiles.js pasa
- * por todos, 5 s cada uno, y al llegar al último vuelve al primero. 6 h en caché por idioma.
+ * por todos, 10 s cada uno, y al llegar al último vuelve al primero. 6 h en caché por idioma.
  */
 function wp_prof_highlights()
 {
@@ -368,13 +368,17 @@ function wp_prof_hl_art($base, array $list)
     return $list;
 }
 
-/** Las direcciones de un fondo: Full HD (caché de imágenes del panel o TMDB w1280) y el original (4K) para pantallas grandes. */
+/**
+ * Las direcciones de un fondo: Full HD (caché de imágenes del panel o TMDB w1280), TMDB w1280 directo (si la caché del
+ * panel tarda o falla, assets/nf/profiles.js pasa a esta) y el original (4K) para pantallas grandes.
+ */
 function wp_prof_bg(array $h)
 {
     $orig = (string)$h['backdrop'];
     $srcs = wp_backdrop_sources($orig);
-    $fhd = (count($srcs) > 1) ? $srcs[0] : wp_img(preg_replace('~/t/p/original/~', '/t/p/w1280/', $orig), '');
-    return ['fhd' => $fhd, 'w' => count($srcs) > 1 ? 1920 : 1280, 'orig' => wp_img($orig, ''),
+    $hd = wp_img(preg_replace('~/t/p/original/~', '/t/p/w1280/', $orig), '');
+    $fhd = (count($srcs) > 1) ? $srcs[0] : $hd;
+    return ['fhd' => $fhd, 'hd' => $hd, 'w' => count($srcs) > 1 ? 1920 : 1280, 'orig' => wp_img($orig, ''),
         't' => (string)$h['title'], 'r' => (float)$h['rating'], 'y' => (string)$h['year'], 'k' => $h['kind'] === 'tv' ? 'tv' : 'movie',
         'p' => wp_img((string)($h['poster'] ?? ''), ''), 'lg' => wp_img((string)($h['logo'] ?? ''), '')];
 }

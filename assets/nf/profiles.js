@@ -16,54 +16,89 @@
 
     /* fondo: lo más destacado de la semana en TMDB (C.bg, 15 a 20 títulos). Cada uno se ve 10 s y al llegar al último
        vuelve al primero. Dos capas: la nueva se pide en la de abajo y, cuando ya cargó, aparece con un fundido encima de
-       la anterior (nunca un hueco negro). Si una dirección falla, la siguiente; si no carga ninguna, se salta ese título. */
+       la anterior (nunca un hueco negro). Cada imagen prueba sus direcciones en orden (caché del panel, TMDB en 1280,
+       el original) y la que falla o no contesta en WAIT_MS se deja por la siguiente; un título que no carga se salta y,
+       si no carga ninguno (sin red), se vuelve a probar en RETRY_MS. Nunca se queda quieto en el primero. */
     var bg = d.getElementById('pfBg');
     // celular en vertical (la misma condición que profiles.css): el póster del título sin textos, como la app de Android
     var portrait = window.matchMedia ? matchMedia(C.portraitMq || '(orientation: portrait) and (max-width: 899px)') : {matches: false};
     if (bg) slides(bg, Array.isArray(C.bg) ? C.bg : []);
 
     function slides(first, items) {
-        var SLIDE_MS = 10000, FADE_MS = 850;
+        var SLIDE_MS = 10000, FADE_MS = 850, WAIT_MS = 6000, RETRY_MS = 30000;
         var hl = d.getElementById('pfHl');
         var layers = [first], top = 0, idx = 0, timer = 0, gen = 0;
+        var abs = d.createElement('a');
+        function full(u) { abs.href = u; return abs.href; }
+        // la caché del panel (fhd) falló o no contestó: los títulos siguientes van directo a TMDB
+        var panel = {}, panelMiss = 0;
+        items.forEach(function (it) { if (it && it.fhd && it.hd && it.fhd !== it.hd) panel[it.fhd] = 1; });
         function srcsOf(it) {
             var l = [];
-            [portrait.matches ? it.p : '', it.fhd, it.orig].forEach(function (u) { if (u && l.indexOf(u) < 0) l.push(u); });
+            [portrait.matches ? it.p : '', panelMiss ? '' : it.fhd, it.hd, it.orig].forEach(function (u) { if (u && l.indexOf(u) < 0) l.push(u); });
             return l;
         }
         // la primera capa viene en un <picture> con el póster del celular: al reusarla (o si el póster falla) se quita
         function bare(img) {
-            var pic = img.parentNode, gone = false;
-            if (pic && pic.tagName === 'PICTURE') [].slice.call(pic.querySelectorAll('source')).forEach(function (sc) { pic.removeChild(sc); gone = true; });
-            return gone;
+            var pic = img.parentNode;
+            if (pic && pic.tagName === 'PICTURE') [].slice.call(pic.querySelectorAll('source')).forEach(function (sc) { pic.removeChild(sc); });
         }
-        // la primera ya viene en el HTML (src + srcset del primer título)
-        var fb = [];
-        try { fb = JSON.parse(first.getAttribute('data-fb') || '[]'); } catch (e) { fb = []; }
-        first.addEventListener('load', function onFirst() {
-            if (first.getAttribute('data-i') !== null) return; // ya es una capa del pase
+        // carga en img la primera de urls que funcione: la que da error o no contesta en WAIT_MS se deja por la
+        // siguiente; ok() si una cargó, fail() si ninguna. pending: img ya está pidiendo una (no se cambia)
+        function load(img, urls, ok, fail, pending) {
+            var tok = {}, wd = 0;
+            img._pf = tok;
+            function mine() { return img._pf === tok; }
+            function end() { clearTimeout(wd); img.onload = img.onerror = null; img._pf = null; }
+            function next() {
+                if (!mine()) return;
+                clearTimeout(wd);
+                if (panel[img.getAttribute('src')]) panelMiss++;
+                bare(img);
+                img.removeAttribute('srcset');
+                var u = urls.shift();
+                if (!u) { end(); fail(); return; }
+                img.src = u;
+                wd = setTimeout(next, WAIT_MS);
+            }
+            img.onload = function () {
+                if (!mine()) return;
+                if (!img.naturalWidth) { next(); return; }
+                end();
+                ok();
+            };
+            img.onerror = next;
+            if (!pending) { next(); return; }
+            // ya pedida (la primera, desde el HTML): pudo cargar o fallar antes de que este archivo corriera
+            if (img.complete) { if (img.naturalWidth) img.onload(); else next(); return; }
+            wd = setTimeout(next, WAIT_MS);
+        }
+
+        // segunda capa, detrás de los degradados (antes de .pf-shade): se crea antes de pedir nada, así un primer
+        // título que no carga pasa al siguiente al momento
+        if (items.length > 1) {
+            var second = d.createElement('img');
+            second.className = 'pf-bg';
+            second.alt = '';
+            second.setAttribute('decoding', 'async');
+            second.setAttribute('aria-hidden', 'true');
+            var host = first.parentNode.tagName === 'PICTURE' ? first.parentNode : first; // fuera del <picture>: sus <source> no la tocan
+            host.parentNode.insertBefore(second, host.nextSibling);
+            layers.push(second);
+        }
+
+        // la primera ya viene en el HTML (src + srcset del primer título): el resto de sus direcciones, sin la que pide
+        var firstUrls = items.length ? srcsOf(items[0]) : [];
+        if (!firstUrls.length) { try { firstUrls = JSON.parse(first.getAttribute('data-fb') || '[]'); } catch (e) { firstUrls = []; } }
+        var asked = first.currentSrc || first.src;
+        firstUrls = firstUrls.filter(function (u) { return full(u) !== asked; });
+        load(first, firstUrls, function () {
             first.classList.add('ok');
             schedule();
-        });
-        first.addEventListener('error', function onFirstErr() {
-            if (first.getAttribute('data-i') !== null) return;
-            if (bare(first)) return; // falló el póster: el fondo horizontal del mismo título
-            first.removeAttribute('srcset');
-            var next = fb.shift();
-            if (next && next === first.getAttribute('src')) next = fb.shift();
-            if (next) first.src = next; else { first.classList.remove('ok'); schedule(); }
-        });
-        if (first.complete && first.naturalWidth) { first.classList.add('ok'); schedule(); }
-        if (items.length < 2) return;
-        // segunda capa, detrás de los degradados (antes de .pf-shade)
-        var second = d.createElement('img');
-        second.className = 'pf-bg';
-        second.alt = '';
-        second.setAttribute('decoding', 'async');
-        second.setAttribute('aria-hidden', 'true');
-        var host = first.parentNode.tagName === 'PICTURE' ? first.parentNode : first; // fuera del <picture>: sus <source> no la tocan
-        host.parentNode.insertBefore(second, host.nextSibling);
-        layers.push(second);
+        }, function () {
+            first.classList.remove('ok');
+            if (items.length > 1) advance(1); // el primero no carga: el siguiente al momento
+        }, !!asked);
 
         function schedule() {
             if (items.length < 2 || timer) return;
@@ -71,24 +106,35 @@
             prefetch((idx + 1) % items.length);
         }
         function prefetch(i) {
-            var it = items[i];
-            if (!it || !it.fhd) return;
+            var it = items[i], u = it ? srcsOf(it)[0] : '';
+            if (!u) return;
             var im = new Image();
-            if (portrait.matches && it.p) { im.src = it.p; return; }
             im.sizes = '100vw';
-            if (it.orig && it.orig !== it.fhd) im.srcset = it.fhd + ' ' + (it.w || 1920) + 'w, ' + it.orig + ' 3840w';
-            im.src = it.fhd;
+            if (u === it.fhd && it.orig && it.orig !== it.fhd) im.srcset = it.fhd + ' ' + (it.w || 1920) + 'w, ' + it.orig + ' 3840w';
+            im.src = u;
         }
         // pone el título i en la capa de abajo y, cuando cargó, la sube con el fundido; tries = cuántos se saltaron
         function advance(tries) {
-            if (tries > items.length) return; // ninguno carga (sin red): queda el último que se vio
+            if (tries > items.length) {
+                // ninguno carga (sin red): queda lo que se veía y se vuelve a probar más tarde
+                if (!timer) timer = setTimeout(function () { timer = 0; advance(1); }, RETRY_MS);
+                return;
+            }
             if (d.hidden) { d.addEventListener('visibilitychange', function back() { if (d.hidden) return; d.removeEventListener('visibilitychange', back); advance(tries); }); return; }
             var i = (idx + 1) % items.length, it = items[i], my = ++gen;
             var under = layers[1 - top], over = layers[top];
             var urls = srcsOf(it);
-            under.onload = function () {
+            under.classList.remove('ok', 'up');
+            bare(under);
+            under.removeAttribute('data-fb');
+            under.setAttribute('data-i', String(i));
+            under.sizes = '100vw';
+            // pantallas grandes: el original (4K) solo junto a la caché del panel; sin ella, TMDB 1280 y después el original
+            if (urls[0] === it.fhd && it.orig && it.orig !== it.fhd) under.srcset = it.fhd + ' ' + (it.w || 1920) + 'w, ' + it.orig + ' 3840w';
+            else under.removeAttribute('srcset');
+            under.src = urls.shift() || '';
+            load(under, urls, function () {
                 if (my !== gen) return;
-                under.onload = under.onerror = null;
                 // un cuadro dibujada en 0 antes del fundido (si ya estaba guardada, el fundido igual se ve)
                 requestAnimationFrame(function () {
                     requestAnimationFrame(function () {
@@ -102,25 +148,11 @@
                         schedule();
                     });
                 });
-            };
-            under.onerror = function () {
+            }, function () {
                 if (my !== gen) return;
-                under.removeAttribute('srcset');
-                var next = urls.shift();
-                if (next && next === under.getAttribute('src')) next = urls.shift();
-                if (next) { under.src = next; return; }
-                under.onload = under.onerror = null;
                 idx = i; // no carga: se salta
                 advance(tries + 1);
-            };
-            under.classList.remove('ok', 'up');
-            bare(under);
-            under.removeAttribute('data-fb');
-            under.setAttribute('data-i', String(i));
-            under.sizes = '100vw';
-            if (!(portrait.matches && it.p) && it.orig && it.orig !== it.fhd) under.srcset = it.fhd + ' ' + (it.w || 1920) + 'w, ' + it.orig + ' 3840w';
-            else under.removeAttribute('srcset');
-            under.src = urls.shift() || '';
+            }, true);
         }
         // título, nota, año y tipo abajo a la derecha, con un fundido corto
         function caption(it) {

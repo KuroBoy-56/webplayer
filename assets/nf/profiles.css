@@ -297,6 +297,9 @@
 .pf-enter-av { position: absolute; left: calc(50% - 60px); top: calc(50% - 130px); width: 120px; height: 120px; object-fit: cover; border-radius: 10px; background: #333;
     transition: left .48s cubic-bezier(.4, 0, .2, 1), top .48s cubic-bezier(.4, 0, .2, 1), width .48s cubic-bezier(.4, 0, .2, 1), height .48s cubic-bezier(.4, 0, .2, 1); }
 .pf-enter.on .pf-enter-av { left: calc(50% - 75px); top: calc(50% - 150px); width: 150px; height: 150px; }
+/* cuando Inicio ya está armado, el avatar va animado del centro a la esquina de arriba (el mismo nombre que el avatar
+   de la barra de Inicio, header.php; transición entre páginas de app.css) y aparece el contenido */
+.pf-enter-av { view-transition-name: nf-prof-av; }
 .pf-enter-below { position: absolute; left: 0; right: 0; top: calc(50% + 22px); display: flex; flex-direction: column; align-items: center; gap: 22px; color: #fff; opacity: 0; transition: opacity .25s .3s; }
 .pf-enter.on .pf-enter-below { opacity: 1; }
 .pf-enter-below b { font-size: 22px; }

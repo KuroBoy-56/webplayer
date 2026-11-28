@@ -66,6 +66,9 @@ if (!function_exists('wp_nav_cls')) {
     <script src="assets/nf/app.js?v=15" defer></script>
     <script src="assets/nf/alert.js?v=5" defer></script>
     <?php if (!empty($wp_head_extra)) echo $wp_head_extra; ?>
+    <?php if ($wp_pv_here): /* al venir de «¿Quién está viendo?»: el avatar del centro (assets/nf/profiles.css, .pf-enter-av) va animado a la esquina */ ?>
+    <style>.nf-header--prof .nf-profile-btn .nf-avatar{view-transition-name:nf-prof-av}::view-transition-group(nf-prof-av){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}::view-transition-old(nf-prof-av),::view-transition-new(nf-prof-av){height:100%;object-fit:cover;border-radius:8px}@media (prefers-reduced-motion:reduce){::view-transition-group(nf-prof-av){animation:none}}</style>
+    <?php endif; ?>
 </head>
 <body class="nf-app <?php echo e($body_class ?? ''); ?>" data-tz="<?php echo e(date_default_timezone_get()); ?>">
 <div id="nf-loadbar"></div>

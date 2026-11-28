@@ -4,6 +4,11 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## El fondo de «¿Quién está viendo?» ya no se queda quieto y el avatar va a la esquina — versión 3.2.0 (28 de noviembre)
+- **Fondo de perfiles** (`assets/nf/profiles.js`): si la caché de imágenes del panel tardaba en contestar (la primera vez arma el Full HD desde el original de TMDB) o fallaba antes de que la página terminara de cargar, la pantalla se quedaba en el primer título, solo con su nombre y sin imagen, y no avanzaba más. Ahora cada fondo prueba sus direcciones en orden (caché del panel → TMDB en 1280 → el original): la que da error o no contesta en 6 s se deja; si la caché del panel falla una vez, los títulos siguientes van directo a TMDB; un título que no carga se salta y, sin red, se vuelve a probar a los 30 s. Igual con el distribuidor y con Omitir (el dueño).
+- **Al elegir un perfil**: el avatar sigue en el centro con el circulito mientras se arma Inicio y, cuando Inicio aparece, va animado a la esquina de arriba, donde queda el avatar de la barra (transición entre páginas del navegador; en los que no la tienen, Inicio aparece como antes).
+- Archivos: `perfiles.php`, `assets/nf/profiles.js`, `assets/nf/profiles.css`, `header.php`, `includes/profiles.php`, `includes/core.php`. Prueba: `node tools/profiles_bg_test.mjs` (Node + Playwright; no hace falta subirla).
+
 ## Letras de todas las escrituras en las fichas — versión 3.1.9 (28 de noviembre)
 - Títulos, sinopsis, reparto, dirección y biografías en cualquier escritura (chino, japonés, coreano, árabe, hebreo, hindi, tailandés…) ya no se ven como cuadritos: fuentes Noto (licencia SIL OFL) en `assets/fonts/intl/`, al final de `--nf-font` en `assets/nf/app.css`; el navegador solo baja la de las letras que su fuente no tiene. Los idiomas de la web player no cambian.
 - Archivos: `assets/fonts/intl/` (carpeta completa), `assets/nf/app.css`, `includes/core.php` y las páginas que piden `app.css?v=15` (`header.php`, `login.php`, `perfiles.php`, `play.php`, `video_player.php`, `includes/tenant_guard.php`).

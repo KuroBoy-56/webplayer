@@ -57,12 +57,12 @@ $pf_cfg = [
     <link rel="icon" href="assets/img/Favicon.ico">
     <link rel="stylesheet" href="assets/vendor/fa/css/all.min.css">
     <link rel="stylesheet" href="assets/nf/app.css?v=15">
-    <link rel="stylesheet" href="assets/nf/profiles.css?v=15">
+    <link rel="stylesheet" href="assets/nf/profiles.css?v=16">
     <?php echo wp_tenant_css($pf_dist); ?>
     <?php echo wp_prof_theme_css($pf_theme); ?>
     <?php echo wp_i18n_script(); ?>
     <script>window.PF=<?php echo json_encode($pf_cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-    <script src="assets/nf/profiles.js?v=11" defer></script>
+    <script src="assets/nf/profiles.js?v=12" defer></script>
 </head>
 <body class="pf-body">
 <div class="pf-root" id="pfRoot">
@@ -71,7 +71,7 @@ $pf_cfg = [
         <picture><?php if ($pf_bg['p'] !== ''): ?><source media="<?php echo PF_PORTRAIT_MQ; ?>" srcset="<?php echo e($pf_bg['p']); ?>"><?php endif; ?><img class="pf-bg" id="pfBg" alt="" decoding="async" fetchpriority="high"
              src="<?php echo e($pf_bg['fhd']); ?>"
              srcset="<?php echo e($pf_bg['fhd'] . ' ' . $pf_bg['w'] . 'w, ' . $pf_bg['orig'] . ' 3840w'); ?>" sizes="100vw"
-             data-fb="<?php echo e(json_encode(array_values(array_unique([$pf_bg['orig'], $pf_bg['fhd']])), JSON_UNESCAPED_SLASHES)); ?>"></picture>
+             data-fb="<?php echo e(json_encode(array_values(array_unique(array_filter([$pf_bg['hd'], $pf_bg['orig'], $pf_bg['fhd']]))), JSON_UNESCAPED_SLASHES)); ?>"></picture>
     <?php endif; ?>
     <div class="pf-shade"></div>
 
