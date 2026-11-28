@@ -336,6 +336,10 @@ fun AppRoot() {
                         Cloud.clear()
                         // perfil infantil: el catálogo se recorta antes de dejar la pantalla de perfiles (nunca se ve el completo)
                         state.applyKids()
+                        // Inicio se arma detrás recién cuando el avatar llegó al centro y el fondo ya tapa todo (antes se veía
+                        // el contenido un instante mientras el avatar todavía viajaba)
+                        if (p != null) kotlinx.coroutines.delay((com.latmpx.player.ui.screens.PROFILE_TRAVEL_MS - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
+                        state.enterLeaving = false
                         state.stack.clear(); state.tab = Tab.HOME
                         state.profilesOpen = null
                         state.profileReady = true
@@ -346,7 +350,11 @@ fun AppRoot() {
                                 androidx.compose.runtime.snapshotFlow { !state.loading }.first { it }
                             }
                             kotlinx.coroutines.delay((5_000 - (System.currentTimeMillis() - t0)).coerceAtLeast(150))
+                            // todo listo: el avatar va a su lugar en la barra de Inicio y el contenido aparece debajo
+                            state.enterLeaving = true
+                            kotlinx.coroutines.delay(com.latmpx.player.ui.screens.PROFILE_EXIT_MS + 40)
                             state.entering = null
+                            state.enterLeaving = false
                         }
                     }
                 },
@@ -367,7 +375,7 @@ fun AppRoot() {
                 }
             }, onChangeDistributor = { wipe(null) })
         }
-        state.entering?.let { com.latmpx.player.ui.screens.ProfileEnterOverlay(it) }
+        state.entering?.let { com.latmpx.player.ui.screens.ProfileEnterOverlay(it, state.enterLeaving) }
         alert.value?.takeIf { state.session != null }?.let { a -> PanelAlertDialog(a) { alert.value = null } }
         val alertShown = alert.value != null && state.session != null
         LaunchedEffect(alertShown) { state.alertOpen = alertShown }
