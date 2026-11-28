@@ -530,6 +530,28 @@ const fr: Record<Key, string> = {
   "OK": "OK",
   "Avisos de hoy": "Alertes du jour",
   "Hoy no juega ninguno de tus equipos.": "Aucune de vos équipes ne joue aujourd'hui.",
+  // Cuenta › Acerca de: términos y condiciones (igual en todas las apps)
+  "Acerca de": "À propos",
+  "Términos y condiciones": "Conditions générales",
+  "Acerca de MPX Player": "À propos de MPX Player",
+  "Términos y condiciones de uso": "Conditions générales d'utilisation",
+  "Lea con atención estos términos antes de usar MPX Player. Al instalar o usar la aplicación, usted los acepta.": "Veuillez lire attentivement ces conditions avant d'utiliser MPX Player. En installant ou en utilisant l'application, vous les acceptez.",
+  "1. Qué es MPX Player": "1. Ce qu'est MPX Player",
+  "MPX Player es únicamente una aplicación para reproducir contenido multimedia (un reproductor de IPTV). No incluye, aloja, vende, distribuye ni proporciona listas de reproducción, canales, películas, series, eventos deportivos ni contenido de ningún tipo. La aplicación se instala sin contenido.": "MPX Player est uniquement une application de lecture multimédia (un lecteur IPTV). Elle n'inclut, n'héberge, ne vend, ne distribue ni ne fournit aucune liste de lecture, chaîne, film, série, événement sportif ni contenu d'aucune sorte. L'application s'installe sans contenu.",
+  "2. El contenido es de terceros": "2. Le contenu appartient à des tiers",
+  "Todo lo que se reproduce en MPX Player proviene exclusivamente de servidores y servicios IPTV de terceros que el usuario contrata o configura por su cuenta, o que le asigna su distribuidor. MPX Player no tiene control sobre ese contenido, ni lo selecciona, produce, almacena, modifica, aprueba o verifica.": "Tout ce qui est lu dans MPX Player provient exclusivement de serveurs et de services IPTV de tiers auxquels l'utilisateur s'abonne ou qu'il configure lui-même, ou que son distributeur lui attribue. MPX Player n'a aucun contrôle sur ce contenu et ne le sélectionne, ne le produit, ne le stocke, ne le modifie, ne l'approuve ni ne le vérifie.",
+  "3. Distribuidores y proveedores": "3. Distributeurs et fournisseurs",
+  "Los distribuidores y proveedores de servicios IPTV son terceros independientes; no son socios, agentes ni representantes de MPX Player. Cada uno es el único responsable del contenido que transmite, de contar con las licencias y autorizaciones necesarias y de cumplir la ley y las normas de cada plataforma y tienda de aplicaciones.": "Les distributeurs et fournisseurs de services IPTV sont des tiers indépendants ; ils ne sont ni des associés, ni des agents, ni des représentants de MPX Player. Chacun est seul responsable du contenu qu'il diffuse, de la détention des licences et autorisations nécessaires et du respect de la loi et des règles de chaque plateforme et boutique d'applications.",
+  "4. Exención de responsabilidad": "4. Exclusion de responsabilité",
+  "MPX Player y sus desarrolladores no se hacen responsables del contenido transmitido por servidores de terceros, incluido el contenido sin licencia o que infrinja derechos de autor u otras normas, ni de su disponibilidad, calidad o legalidad. La aplicación se ofrece «tal cual», sin garantías de ningún tipo.": "MPX Player et ses développeurs ne sont pas responsables du contenu diffusé par des serveurs tiers, y compris le contenu sans licence ou qui enfreint le droit d'auteur ou d'autres règles, ni de sa disponibilité, de sa qualité ou de sa légalité. L'application est fournie « en l'état », sans garantie d'aucune sorte.",
+  "5. Uso responsable": "5. Utilisation responsable",
+  "El usuario se compromete a usar MPX Player solo con contenido que tenga derecho a ver y a cumplir las leyes de su país. MPX Player no promueve ni respalda el acceso a contenido sin autorización.": "L'utilisateur s'engage à n'utiliser MPX Player qu'avec du contenu qu'il a le droit de regarder et à respecter les lois de son pays. MPX Player n'encourage ni ne cautionne l'accès à du contenu non autorisé.",
+  "6. Denuncias y derechos de autor": "6. Signalements et droit d'auteur",
+  "Si considera que un contenido infringe sus derechos, la denuncia debe dirigirse directamente al proveedor o servidor que lo transmite, que es quien lo controla. MPX Player no aloja contenido y no puede retirar contenido de servidores de terceros.": "Si vous estimez qu'un contenu porte atteinte à vos droits, le signalement doit être adressé directement au fournisseur ou au serveur qui le diffuse, car c'est lui qui le contrôle. MPX Player n'héberge aucun contenu et ne peut pas retirer de contenu de serveurs tiers.",
+  "7. Información de películas y series": "7. Informations sur les films et séries",
+  "Los títulos, sinopsis, repartos e imágenes pueden provenir de servicios públicos como TMDB. Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB. Las marcas mencionadas pertenecen a sus respectivos dueños.": "Les titres, synopsis, distributions et images peuvent provenir de services publics comme TMDB. Ce produit utilise l'API TMDB, mais n'est ni approuvé ni certifié par TMDB. Les marques citées appartiennent à leurs propriétaires respectifs.",
+  "8. Aceptación": "8. Acceptation",
+  "Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.": "En utilisant MPX Player, vous déclarez avoir lu et accepté ces conditions. Si vous n'êtes pas d'accord, n'utilisez pas l'application.",
 };
 
 export default fr;

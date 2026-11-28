@@ -45,6 +45,8 @@ esbuild
   })
   .then(() => {
     for (const f of ['index.html', 'instalar.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'vidaa', f), path.join(dist, f));
+    // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
+    fs.cpSync(path.join(root, 'vidaa', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
     console.log('Listo: dist/ (súbela a la carpeta vidaa/ del panel; abre dist/index.html en un navegador para probar)');
   })
   .catch(() => process.exit(1));

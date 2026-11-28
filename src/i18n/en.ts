@@ -529,6 +529,28 @@ const en = {
   "OK": "OK",
   "Avisos de hoy": "Today's alerts",
   "Hoy no juega ninguno de tus equipos.": "None of your teams plays today.",
+  // Cuenta › Acerca de: términos y condiciones (igual en todas las apps)
+  "Acerca de": "About",
+  "Términos y condiciones": "Terms and conditions",
+  "Acerca de MPX Player": "About MPX Player",
+  "Términos y condiciones de uso": "Terms and conditions of use",
+  "Lea con atención estos términos antes de usar MPX Player. Al instalar o usar la aplicación, usted los acepta.": "Please read these terms carefully before using MPX Player. By installing or using the app, you accept them.",
+  "1. Qué es MPX Player": "1. What MPX Player is",
+  "MPX Player es únicamente una aplicación para reproducir contenido multimedia (un reproductor de IPTV). No incluye, aloja, vende, distribuye ni proporciona listas de reproducción, canales, películas, series, eventos deportivos ni contenido de ningún tipo. La aplicación se instala sin contenido.": "MPX Player is solely a media player application (an IPTV player). It does not include, host, sell, distribute or provide any playlists, channels, movies, series, sports events or content of any kind. The app is installed with no content.",
+  "2. El contenido es de terceros": "2. Content belongs to third parties",
+  "Todo lo que se reproduce en MPX Player proviene exclusivamente de servidores y servicios IPTV de terceros que el usuario contrata o configura por su cuenta, o que le asigna su distribuidor. MPX Player no tiene control sobre ese contenido, ni lo selecciona, produce, almacena, modifica, aprueba o verifica.": "Everything played in MPX Player comes exclusively from third-party IPTV servers and services that the user subscribes to or sets up on their own, or that their distributor assigns to them. MPX Player has no control over that content and does not select, produce, store, modify, approve or verify it.",
+  "3. Distribuidores y proveedores": "3. Distributors and providers",
+  "Los distribuidores y proveedores de servicios IPTV son terceros independientes; no son socios, agentes ni representantes de MPX Player. Cada uno es el único responsable del contenido que transmite, de contar con las licencias y autorizaciones necesarias y de cumplir la ley y las normas de cada plataforma y tienda de aplicaciones.": "IPTV distributors and service providers are independent third parties; they are not partners, agents or representatives of MPX Player. Each of them is solely responsible for the content they stream, for holding the necessary licenses and authorizations, and for complying with the law and with the rules of each platform and app store.",
+  "4. Exención de responsabilidad": "4. Disclaimer of liability",
+  "MPX Player y sus desarrolladores no se hacen responsables del contenido transmitido por servidores de terceros, incluido el contenido sin licencia o que infrinja derechos de autor u otras normas, ni de su disponibilidad, calidad o legalidad. La aplicación se ofrece «tal cual», sin garantías de ningún tipo.": "MPX Player and its developers are not responsible for content streamed by third-party servers, including unlicensed content or content that infringes copyright or other rules, nor for its availability, quality or legality. The app is provided “as is”, without warranties of any kind.",
+  "5. Uso responsable": "5. Responsible use",
+  "El usuario se compromete a usar MPX Player solo con contenido que tenga derecho a ver y a cumplir las leyes de su país. MPX Player no promueve ni respalda el acceso a contenido sin autorización.": "The user agrees to use MPX Player only with content they have the right to watch and to comply with the laws of their country. MPX Player does not promote or endorse access to unauthorized content.",
+  "6. Denuncias y derechos de autor": "6. Complaints and copyright",
+  "Si considera que un contenido infringe sus derechos, la denuncia debe dirigirse directamente al proveedor o servidor que lo transmite, que es quien lo controla. MPX Player no aloja contenido y no puede retirar contenido de servidores de terceros.": "If you believe that some content infringes your rights, the complaint must be addressed directly to the provider or server that streams it, which is the one that controls it. MPX Player does not host content and cannot remove content from third-party servers.",
+  "7. Información de películas y series": "7. Movie and series information",
+  "Los títulos, sinopsis, repartos e imágenes pueden provenir de servicios públicos como TMDB. Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB. Las marcas mencionadas pertenecen a sus respectivos dueños.": "Titles, synopses, cast and images may come from public services such as TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. The trademarks mentioned belong to their respective owners.",
+  "8. Aceptación": "8. Acceptance",
+  "Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.": "By using MPX Player, you declare that you have read and accepted these terms. If you do not agree, do not use the app.",
 };
 
 export default en;
