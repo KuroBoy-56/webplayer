@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.0 (Acerca de)
+
+- **Cuenta › Acerca de** (al final, debajo de «Cerrar sesión»): los términos y condiciones de MPX Player en español, inglés, portugués y francés (solo un reproductor: no da listas ni contenido; cada distribuidor responde por lo que transmite y las denuncias van al servidor que lo transmite; `LatMpx/UI/AboutView.swift`). El iPhone y el iPad ya tienen letras para todas las escrituras (chino, coreano, árabe…): los nombres del reparto se ven bien sin fuentes extra.
+
 ## Novedades de la 1.1.9 (partidos terminados y títulos limpios para TMDB)
 
 - **Deportes:** los partidos terminados que el servidor marca con otros nombres (después de penales «AP», «FT_PEN», «Ended», cancelado, abandonado…) ya no salen «EN VIVO» mientras dura el tiempo del deporte (`Sports.swift`). El panel además manda el estado de ahora con el livescore.
