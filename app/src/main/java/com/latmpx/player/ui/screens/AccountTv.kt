@@ -166,6 +166,10 @@ fun AccountTv(
             }
             Setting(stringResource(R.string.change_distributor), if (b != null) "${b.name.ifBlank { b.code }} (${b.code})" else stringResource(R.string.none), onChangeDistributor)
             Setting(stringResource(R.string.logout), "", onLogout)
+            // Acerca de: los términos y condiciones de MPX Player (solo un reproductor, sin contenido propio)
+            var aboutOpen by remember { mutableStateOf(false) }
+            Setting(stringResource(R.string.about), stringResource(R.string.about_desc)) { aboutOpen = true }
+            if (aboutOpen) com.latmpx.player.ui.components.AboutDialog { aboutOpen = false }
             Text("${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}", color = Color(0xFF808080), fontSize = 11.sp, modifier = Modifier.padding(top = 20.dp))
         }
     }
