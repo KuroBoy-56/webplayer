@@ -2,7 +2,7 @@
 // (progress.php, epg.php, sports.php). Mismo contrato que la web, Android, Windows y Roku.
 import { decodePanelUrl, dnsDecode, mopeDecrypt, mopeEncrypt } from '../lib/crypto';
 import { hasMasterKey, panelDecrypt, panelEncrypt } from '../lib/aes';
-import { formBody, http, HttpResult, json } from '../lib/http';
+import { formBody, http, HttpResult, json, pagePanelApi } from '../lib/http';
 import { read, remove, write } from '../lib/storage';
 import { cacheSeen, takeCacheOrder } from '../lib/cacheclear';
 import { APP_ID, Brand, parseConfig, reportTenantProblem, scoped, TENANT_ERRORS, TENANT_FATAL, tenantCode, tenantFields } from '../lib/tenant';
@@ -33,6 +33,12 @@ const PANEL_HEX =
 let apiBase = '';
 export function panelApiBase(): string {
   if (apiBase) return apiBase;
+  // en la carpeta vidaa/ del panel (o del Worker del panel): su api/, en la misma dirección que la página
+  const here = pagePanelApi();
+  if (here) {
+    apiBase = here;
+    return here;
+  }
   let u = decodePanelUrl(PANEL_HEX).trim();
   if (!u) return '';
   if (/\.php$/i.test(u)) u = u.slice(0, u.lastIndexOf('/') + 1);

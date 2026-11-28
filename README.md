@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.2.3) **Detrás del Worker del panel:** dentro de la carpeta `vidaa/` (en el hosting o en `http://mpxplayer.work/vidaa/`) la app pide el panel a la carpeta `api/` de al lado, en la misma dirección que la página (`pagePanelApi` en `src/lib/http.ts`), aunque la dirección guardada sea la del hosting: así el navegador del televisor no pide permiso CORS (`login.php` no lo da). Fuera de `vidaa/`, la de siempre. `tools/relay.test.js`.
 - (1.2.2) **Acerca de y letras de todas las escrituras:** **Cuenta › Acerca de** (al final) con los términos y condiciones de MPX Player en los 4 idiomas (solo un reproductor: no da listas ni contenido; cada distribuidor responde por lo que transmite y las denuncias van al servidor que lo transmite; `src/components/AboutModal.tsx`). Títulos, sinopsis, reparto y biografías en cualquier escritura (chino, japonés, coreano, árabe, hebreo, hindi, tailandés…): fuentes Noto en `vidaa/fonts/` (`index.html`) que el televisor solo carga para las letras que su fuente no tiene; ya no se ven cuadritos.
 - (1.2.1) **Deportes: los favoritos primero y más canales:** los partidos **en vivo** de los **Eventos favoritos** (Cuenta) salen primero, después los del **Deporte favorito** y luego todo lo demás, cada grupo en su orden; con el chip de un deporte, sus eventos favoritos primero (`favoritesFirst` en `src/data/liveTv.ts`; no se quita nada, solo con perfiles; `tools/favfirst.test.js`). Más partidos en vivo con canal gracias al panel: con la clave de pago de TheSportsDB consulta la API v2 (todo lo televisado del día y de los países de los clientes, y cada partido en vivo sin canales uno por uno).
 - (1.2.0) **Deporte y eventos favoritos en la nube, partidos terminados y títulos limpios para TMDB:** Cuenta › **Deporte favorito** y **Eventos favoritos** se guardan en la nube del panel por línea y perfil (`api/alerts.php` `prefs`, `savePrefs` en `src/data/liveTv.ts`): lo elegido en Roku, Android, el celular o la computadora aparece aquí y al revés (la primera vez se sube lo que la TV tenía; Cuenta e Inicio piden lo último, también al cambiar de perfil). Los partidos terminados (después de penales, cancelados, abandonados…) ya no salen «EN VIVO». Los fondos, la sinopsis y el reparto de TMDB buscan el título limpio como el panel, Roku y Android (`src/lib/tmdbTitle.ts`: «NETFLIX - …», «|LAT| …», temporadas, emojis; 24 casos en `tools/title_clean_vectors.json`) y, si no lo encuentran entero, sin el subtítulo.
@@ -74,7 +75,8 @@ de webOS, Tizen, Vega OS e iOS; ver `config/README.md`).
    `vidaa/img/`, `vidaa/instalar.html`, los iconos y `vidaa/.htaccess` (hace que el televisor tome la versión nueva
    apenas se sube).
 2. En el panel deben estar `api/xtream_relay.php` y `api/media_vidaa.php` (vienen con el panel).
-3. Prueba en una computadora: `http://TU-PANEL/vidaa/` debe mostrar el inicio de sesión de MPX Player.
+3. Prueba en una computadora: `http://TU-PANEL/vidaa/` debe mostrar el inicio de sesión de MPX Player. Con el panel detrás de su
+   Worker de Cloudflare la dirección es la del Worker (por ejemplo `http://mpxplayer.work/vidaa/`; ver `tools/cloudflare/README.md` del panel).
 4. Distribuidores: VIDAA es una app más del panel. Un distribuidor que ya existía la recibe **apagada**; el dueño la
    enciende en **Distribuidores** (y su motor de audio, si corresponde). Sin ella el distribuidor recibe
    «Error: código no vinculado a esta app».

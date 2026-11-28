@@ -32,6 +32,19 @@ export function samePage(url: string): string {
   return host === String((globalThis as any).location.hostname).toLowerCase() ? o + m[2] : url;
 }
 
+// la app dentro de la carpeta vidaa/ del panel (en el hosting o detrás del Worker del panel, como
+// http://mpxplayer.work/vidaa/): la carpeta api/ de al lado, en la misma dirección que la página. Así el panel se pide
+// sin CORS (login.php no lo da) aunque la dirección guardada en la app sea la del hosting. '' = fuera de vidaa/.
+export function pagePanelApi(): string {
+  const loc = (globalThis as any).location;
+  if (!loc || !/^https?:$/i.test(String(loc.protocol)) || !/\/vidaa\/[^/]*$/i.test(String(loc.pathname || ''))) return '';
+  try {
+    return new URL('../api/', loc.href).href;
+  } catch {
+    return '';
+  }
+}
+
 // servidor de un pedido a player_api.php ('' = no lo es)
 export function xtreamHost(url: string): string {
   const m = url.match(/^https?:\/\/([^/?#]+)\/(?:[^?#]*\/)?player_api\.php(?:[?#]|$)/i);

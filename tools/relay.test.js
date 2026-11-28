@@ -8,7 +8,7 @@ const esbuild = require('esbuild');
 
 const root = path.join(__dirname, '..');
 const code = esbuild.buildSync({
-  stdin: { contents: "export { http, samePage, xtreamHost } from './src/lib/http';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { http, pagePanelApi, samePage, xtreamHost } from './src/lib/http';", resolveDir: root, loader: 'ts' },
   bundle: true,
   format: 'cjs',
   platform: 'node',
@@ -38,7 +38,7 @@ globalThis.fetch = async url => {
 };
 const m = { exports: {} };
 new Function('module', 'exports', 'require', code)(m, m.exports, require);
-const { http, samePage, xtreamHost } = m.exports;
+const { http, pagePanelApi, samePage, xtreamHost } = m.exports;
 
 test('el panel se pide en la misma dirección que la página (esquema y puerto de la página)', async () => {
   assert.equal(samePage('https://panel.test/api/login.php?lang=es'), 'http://panel.test/api/login.php?lang=es');
@@ -84,4 +84,19 @@ test('si el relevo no acepta el servidor, queda como sin conexión', async () =>
   const r = await http('http://nolist.test/player_api.php?username=u&password=p');
   assert.equal(r.code, 0);
   assert.equal(r.ok, false);
+});
+
+test('dentro de vidaa/ el panel es la carpeta api/ de al lado (también detrás del Worker del panel)', () => {
+  const was = globalThis.location;
+  try {
+    globalThis.location = { protocol: 'http:', hostname: 'mpxplayer.work', pathname: '/vidaa/', href: 'http://mpxplayer.work/vidaa/' };
+    assert.equal(pagePanelApi(), 'http://mpxplayer.work/api/');
+    globalThis.location = { protocol: 'http:', hostname: 'hosting.test', pathname: '/master/panel/vidaa/index.html', href: 'http://hosting.test/master/panel/vidaa/index.html' };
+    assert.equal(pagePanelApi(), 'http://hosting.test/master/panel/api/');
+    // fuera de vidaa/ (otra app, una prueba en la computadora): la dirección guardada en la app
+    globalThis.location = { protocol: 'http:', hostname: 'localhost', pathname: '/index.html', href: 'http://localhost:8080/index.html' };
+    assert.equal(pagePanelApi(), '');
+  } finally {
+    globalThis.location = was;
+  }
 });
