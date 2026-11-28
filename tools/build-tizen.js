@@ -44,6 +44,8 @@ esbuild
   })
   .then(() => {
     for (const f of ['index.html', 'config.xml', 'icon.png']) fs.copyFileSync(path.join(root, 'tizen', f), path.join(dist, f));
+    // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
+    fs.cpSync(path.join(root, 'tizen', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
     console.log('Listo: dist/ (abre dist/index.html en un navegador para probar)');
   })
   .catch(() => process.exit(1));
