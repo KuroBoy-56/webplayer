@@ -15,7 +15,7 @@ import { BackdropSlides, SLIDE_MS } from '../components/BackdropSlides';
 import KeyboardModal from '../components/KeyboardModal';
 import ProfileEdit from '../components/ProfileEdit';
 import ProfilePin from '../components/ProfilePin';
-import { ProfileEnter } from '../components/ProfileEnter';
+import { leaveProfileEnter, showProfileEnter } from '../components/ProfileEnter';
 import { Shade } from '../components/Shade';
 import { Button, Focusable, Logo } from '../components/ui';
 import { catalog } from '../data/catalog';
@@ -95,10 +95,9 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
   // el avatar va al centro con el circulito (ProfileEnter) y, ya dibujado, se arma el perfil (el infantil filtra el
   // catálogo, lo que más tarda). Se queda al menos 5 s (si el catálogo todavía carga, hasta que termine, como mucho
   // 15 s) mientras se preparan «En vivo ahora» y Explorar: al entrar, Inicio y la lupa salen al momento
-  const [entering, setEntering] = useState<Profile | null>(null);
   const enter = useCallback((p: Profile) => {
     busy.current = true;
-    setEntering(p);
+    showProfileEnter(p.name, p.avatar);
     const t0 = Date.now();
     setTimeout(() => {
       chooseProfile(p);
@@ -124,7 +123,9 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
           }
         }
         busy.current = false;
+        // Inicio se arma por debajo y el avatar va animado a la barra mientras el fondo se desvanece
         nav.reset({ name: 'main' });
+        leaveProfileEnter();
       };
       setTimeout(go, 250);
     }, 80);
@@ -292,7 +293,6 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
           </View>
         </View>
       </Modal>
-      {entering ? <ProfileEnter name={entering.name} avatar={entering.avatar} /> : null}
     </View>
   );
 }
