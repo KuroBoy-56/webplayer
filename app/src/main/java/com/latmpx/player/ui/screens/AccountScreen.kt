@@ -1,5 +1,6 @@
 package com.latmpx.player.ui.screens
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.ui.res.pluralStringResource
 import com.latmpx.player.tr
@@ -311,6 +312,11 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
         DistributorAccountCard(onChangeDistributor)
         Spacer(Modifier.height(32.dp))
         HeroButton(stringResource(R.string.logout), Icons.AutoMirrored.Filled.Logout, false, onClick = onLogout)
+        Spacer(Modifier.height(16.dp))
+        // Acerca de: los términos y condiciones de MPX Player (solo un reproductor, sin contenido propio)
+        var aboutOpen by remember { mutableStateOf(false) }
+        SettingsItem(Icons.Filled.Info, stringResource(R.string.about), stringResource(R.string.about_desc)) { aboutOpen = true }
+        if (aboutOpen) com.latmpx.player.ui.components.AboutDialog { aboutOpen = false }
         Spacer(Modifier.height(60.dp))
     }
 }
