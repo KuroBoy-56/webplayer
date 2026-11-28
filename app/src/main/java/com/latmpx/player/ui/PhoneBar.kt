@@ -43,6 +43,8 @@ import com.latmpx.player.data.Tenant
 import com.latmpx.player.ui.screens.PHONE_BAR_H
 import com.latmpx.player.ui.screens.ProfileAvatar
 import com.latmpx.player.ui.theme.NfRed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 
 /**
  * Celular: barra de abajo flotante como la app de Netflix (cápsula oscura con la opción elegida resaltada): Inicio,
@@ -87,7 +89,11 @@ fun PhoneNavBar(state: AppState, modifier: Modifier = Modifier) {
 @Composable
 private fun BarAvatar(state: AppState) {
     val prof = Profiles.current
-    if (prof != null) { ProfileAvatar(prof, 26.dp, 6.dp, badge = null); return }
+    if (prof != null) {
+        // la carga del perfil termina con el avatar volando hasta aquí (ProfileEnterOverlay)
+        Box(Modifier.onGloballyPositioned { com.latmpx.player.ui.screens.profileHomeBounds = it.boundsInRoot() }) { ProfileAvatar(prof, 26.dp, 6.dp, badge = null) }
+        return
+    }
     val dark = if (Tenant.brand?.colors == null) Color(0xFF8E0B12) else lerp(NfRed, Color.Black, 0.4f)
     Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(NfRed, dark))), contentAlignment = Alignment.Center) {
         Text(Store.shownUser(state.session).take(1).uppercase().ifEmpty { "U" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
