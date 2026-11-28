@@ -1,3 +1,29 @@
+/* Títulos, sinopsis, reparto, dirección y biografías en cualquier escritura (chino, japonés, coreano, árabe, hindi,
+   tailandés…): fuentes Noto (assets/fonts/intl/OFL.txt) al final de --nf-font; el navegador solo baja la de las letras
+   que la fuente de siempre no tiene. Las mismas que usan las apps (fonts/ del panel). */
+@font-face { font-family: 'MPX Intl cjk'; src: url('../fonts/intl/intl-cjk.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+3000-303F, U+3040-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF; }
+@font-face { font-family: 'MPX Intl kr'; src: url('../fonts/intl/intl-kr.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF; }
+@font-face { font-family: 'MPX Intl latin'; src: url('../fonts/intl/intl-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0180-024F, U+0250-02AF, U+0370-03FF, U+0400-052F, U+1C80-1C8F, U+1E00-1EFF, U+1F00-1FFF, U+2DE0-2DFF, U+A640-A69F; }
+@font-face { font-family: 'MPX Intl hebrew'; src: url('../fonts/intl/intl-hebrew.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0590-05FF, U+FB1D-FB4F; }
+@font-face { font-family: 'MPX Intl arabic'; src: url('../fonts/intl/intl-arabic.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'MPX Intl armenian'; src: url('../fonts/intl/intl-armenian.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0530-058F, U+FB13-FB17; }
+@font-face { font-family: 'MPX Intl devanagari'; src: url('../fonts/intl/intl-devanagari.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0900-097F, U+A8E0-A8FF; }
+@font-face { font-family: 'MPX Intl bengali'; src: url('../fonts/intl/intl-bengali.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0980-09FF; }
+@font-face { font-family: 'MPX Intl gurmukhi'; src: url('../fonts/intl/intl-gurmukhi.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0A00-0A7F; }
+@font-face { font-family: 'MPX Intl gujarati'; src: url('../fonts/intl/intl-gujarati.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0A80-0AFF; }
+@font-face { font-family: 'MPX Intl oriya'; src: url('../fonts/intl/intl-oriya.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0B00-0B7F; }
+@font-face { font-family: 'MPX Intl tamil'; src: url('../fonts/intl/intl-tamil.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0B80-0BFF; }
+@font-face { font-family: 'MPX Intl telugu'; src: url('../fonts/intl/intl-telugu.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0C00-0C7F; }
+@font-face { font-family: 'MPX Intl kannada'; src: url('../fonts/intl/intl-kannada.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0C80-0CFF; }
+@font-face { font-family: 'MPX Intl malayalam'; src: url('../fonts/intl/intl-malayalam.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0D00-0D7F; }
+@font-face { font-family: 'MPX Intl sinhala'; src: url('../fonts/intl/intl-sinhala.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0D80-0DFF; }
+@font-face { font-family: 'MPX Intl thai'; src: url('../fonts/intl/intl-thai.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0E00-0E7F; }
+@font-face { font-family: 'MPX Intl lao'; src: url('../fonts/intl/intl-lao.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0E80-0EFF; }
+@font-face { font-family: 'MPX Intl myanmar'; src: url('../fonts/intl/intl-myanmar.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+1000-109F, U+AA60-AA7F; }
+@font-face { font-family: 'MPX Intl georgian'; src: url('../fonts/intl/intl-georgian.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+10A0-10FF, U+1C90-1CBF, U+2D00-2D2F; }
+@font-face { font-family: 'MPX Intl ethiopic'; src: url('../fonts/intl/intl-ethiopic.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+1200-139F, U+2D80-2DDF, U+AB00-AB2F; }
+@font-face { font-family: 'MPX Intl khmer'; src: url('../fonts/intl/intl-khmer.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF; }
+
 /* ==========================================================
    WebPlayer – Tema estilo Netflix (PC + celular vertical)
    ========================================================== */
@@ -15,7 +41,7 @@
     --nf-header: 68px;
     --nf-tabbar: 0px;
     --card-w: clamp(118px, 13.2vw, 230px);
-    --nf-font: "Netflix Sans", "Helvetica Neue", Helvetica, Roboto, "Segoe UI", Arial, sans-serif;
+    --nf-font: "Netflix Sans", "Helvetica Neue", Helvetica, Roboto, "Segoe UI", Arial, 'MPX Intl cjk', 'MPX Intl kr', 'MPX Intl latin', 'MPX Intl hebrew', 'MPX Intl arabic', 'MPX Intl armenian', 'MPX Intl devanagari', 'MPX Intl bengali', 'MPX Intl gurmukhi', 'MPX Intl gujarati', 'MPX Intl oriya', 'MPX Intl tamil', 'MPX Intl telugu', 'MPX Intl kannada', 'MPX Intl malayalam', 'MPX Intl sinhala', 'MPX Intl thai', 'MPX Intl lao', 'MPX Intl myanmar', 'MPX Intl georgian', 'MPX Intl ethiopic', 'MPX Intl khmer', sans-serif;
     color-scheme: dark;
 }
 

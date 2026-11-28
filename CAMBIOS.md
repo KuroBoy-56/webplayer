@@ -4,6 +4,10 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Letras de todas las escrituras en las fichas — versión 3.1.9 (28 de noviembre)
+- Títulos, sinopsis, reparto, dirección y biografías en cualquier escritura (chino, japonés, coreano, árabe, hebreo, hindi, tailandés…) ya no se ven como cuadritos: fuentes Noto (licencia SIL OFL) en `assets/fonts/intl/`, al final de `--nf-font` en `assets/nf/app.css`; el navegador solo baja la de las letras que su fuente no tiene. Los idiomas de la web player no cambian.
+- Archivos: `assets/fonts/intl/` (carpeta completa), `assets/nf/app.css`, `includes/core.php` y las páginas que piden `app.css?v=15` (`header.php`, `login.php`, `perfiles.php`, `play.php`, `video_player.php`, `includes/tenant_guard.php`).
+
 ## Los canales de Deportes y de «En vivo ahora» salen al momento — versión 3.1.8 (28 de noviembre)
 - **Deportes** (`sportsschedule.php`): los canales de cada partido salen primero sin la guía del panel (el que lo transmite y el de los equipos, al momento) y la guía llega después en segundo plano. Antes todos esperaban a la guía, que la primera vez puede tardar unos segundos.
 - **«En vivo ahora» de Inicio** (`includes/sports_live.php`, `includes/sports_match.php`): usa la guía del panel solo si ya está guardada; si no, la pide después de contestar y la usa la vuelta siguiente (30 s). La fila ya no espera.
