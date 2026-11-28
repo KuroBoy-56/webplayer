@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -83,6 +84,9 @@ import com.latmpx.player.ui.theme.NfRed
  * total, los géneros, las plataformas, el divisor y la cuadrícula de carátulas. Solo las carpetas que el cliente ve
  * (control parental). «Ver todo» de una fila la abre con el filtro de esa fila (init); Atrás vuelve a la fila.
  */
+/** espacio arriba de la cuadrícula de Explorar: la fila con el foco queda a esta distancia del borde */
+private val EX_TOP = 10.dp
+
 @Composable
 fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     var type by rememberSaveable { mutableStateOf(init?.type ?: 0) } // 0 todo, 1 películas, 2 series
@@ -115,8 +119,6 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     val shown = ready ?: emptyList()
     val progress = remember(state.refresh, Cloud.rev) { Cloud.progressList().associateBy { it.key.split(":").take(2).joinToString(":") } }
     val pad = sidePad()
-    // pósters más chicos que en las filas: más columnas, como la cuadrícula del web player
-    val pw = 100.dp
     val accent = plat?.let { Color(it.color) } ?: NfRed
     val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope) -> GridItemSpan = { GridItemSpan(it.maxLineSpan) }
     // al abrir la lupa el foco entra a «Filtrar por título…» (sin teclado; OK lo abre), como la web y la computadora; de
@@ -132,10 +134,15 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     // con el foco en los filtros la cuadrícula vuelve arriba del todo: el título nunca queda escondido bajo el menú
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(NfBg)) {
+    // pósters más chicos que en las filas (más columnas, como el web player) y de un alto en que entran tres filas
+    // enteras en la pantalla, con el foco agrandado incluido: nunca queda una fila cortada abajo (480p a 4K)
+    val rowGap = 14.dp
+    val pw = (((maxHeight - EX_TOP - 2 * rowGap - 18.dp) / 3) / 1.5f).coerceIn(72.dp, 108.dp)
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(pw), contentPadding = PaddingValues(start = pad, end = pad, bottom = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxSize().background(NfBg), state = grid,
+        columns = GridCells.Adaptive(pw), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(rowGap),
+        modifier = Modifier.fillMaxSize(), state = grid,
     ) {
         item(key = "head", span = full) {
             Column(
@@ -144,8 +151,9 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                     scale(4f, 1f, pivot = Offset.Zero) {
                         drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.33f), Color.Transparent), center = Offset.Zero, radius = size.height), size = Size(size.width / 4f, size.height))
                     }
-                // la lupa (Tab.SEARCH) ya tiene el menú arriba; abierta desde Inicio («Ver todo», una plataforma) va sola
-                }.padding(start = pad, end = pad, top = if (init == null) 18.dp else 40.dp, bottom = 4.dp),
+                // la lupa (Tab.SEARCH) ya tiene el menú arriba: el título un poco más arriba, sin tocarlo; abierta desde
+                // Inicio, Películas o Series (un género, «Ver todo», una plataforma) va sola, sin bajar de más
+                }.padding(start = pad, end = pad, top = if (init == null) 2.dp else 16.dp, bottom = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (plat != null) {
@@ -206,10 +214,15 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
             }
         }
         if (ready != null && shown.isEmpty()) item(key = "none", span = full) { Box(Modifier.fillMaxWidth().height(160.dp)) { Empty(stringResource(R.string.ex_none)) } }
-        items(shown, key = { it.key }) { it ->
+        // con el foco en un póster su fila sube arriba de la pantalla: se ven tres filas enteras y los géneros y
+        // plataformas de arriba ya no quedan asomando (al subir a los filtros vuelve todo arriba)
+        val first = if (ready != null && shown.isEmpty()) 3 else 2
+        itemsIndexed(shown, key = { _, it -> it.key }) { i, it ->
             val p = progress[it.key]
-            PosterCard(it, pw, onClick = { state.push(Route.Detail(it)) }, progress = if (p != null && p.duration > 0) p.position.toFloat() / p.duration else 0f)
+            PosterCard(it, pw, onClick = { state.push(Route.Detail(it)) }, progress = if (p != null && p.duration > 0) p.position.toFloat() / p.duration else 0f,
+                onFocus = { scope.launch { runCatching { grid.animateScrollToItem(first + i) } } })
         }
+    }
     }
     if (sortOpen) {
         ExploreCatsDialog(sortLabels.map { (i, l) -> l to i.toString() }, sort.toString(), onDismiss = { sortOpen = false }, title = stringResource(R.string.ex_sort)) { v ->
