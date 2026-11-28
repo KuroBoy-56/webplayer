@@ -138,7 +138,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     // pósters más chicos que en las filas (más columnas, como el web player) y de un alto en que entran tres filas
     // enteras en la pantalla, con el foco agrandado incluido: nunca queda una fila cortada abajo (480p a 4K)
     val rowGap = 14.dp
-    val pw = (((maxHeight - EX_TOP - 2 * rowGap - 18.dp) / 3) / 1.5f).coerceIn(72.dp, 108.dp)
+    val pw = (((maxHeight - EX_TOP - rowGap * 2 - 18.dp) / 3) / 1.5f).coerceIn(72.dp, 108.dp)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(pw), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(rowGap),
