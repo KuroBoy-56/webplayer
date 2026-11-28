@@ -6,6 +6,7 @@ import { useTVEventHandler } from '@amazon-devices/react-native-kepler';
 import { noteKey } from './lib/keyidle';
 import { fetchAlert, PanelAlert } from './api/alerts';
 import AlertDialog from './components/AlertDialog';
+import { ProfileEnterLayer } from './components/ProfileEnter';
 import { Logo } from './components/ui';
 import { clearStoredCache, whenNotPlaying } from './lib/cacheclear';
 import { onLangChange, t } from './lib/i18n';
@@ -367,6 +368,8 @@ function App() {
           ) : (
             <AlertDialog alert={alert} onClose={() => setAlert(null)} />
           )}
+          {/* carga del perfil elegido: encima de las pantallas (al entrar, el avatar va a la barra de Inicio) */}
+          <ProfileEnterLayer />
           <Notice />
         </NavContext.Provider>
       ) : null}
