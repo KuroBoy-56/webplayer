@@ -46,6 +46,8 @@ esbuild
   })
   .then(() => {
     for (const f of ['index.html', 'appinfo.json', 'icon.png', 'largeIcon.png']) fs.copyFileSync(path.join(root, 'webos', f), path.join(dist, f));
+    // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
+    fs.cpSync(path.join(root, 'webos', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
     if (hd) {
       const info = JSON.parse(fs.readFileSync(path.join(dist, 'appinfo.json'), 'utf8'));
       info.resolution = '1280x720';

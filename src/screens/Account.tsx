@@ -6,6 +6,7 @@ import CategoryLock from '../components/CategoryLock';
 import ChangePinDialog from '../components/ChangePinDialog';
 import PinDialog from '../components/PinDialog';
 import TeamsModal from '../components/TeamsModal';
+import AboutModal from '../components/AboutModal';
 import { Button } from '../components/ui';
 import { catalog } from '../data/catalog';
 import { panelSubmit } from '../api/panel';
@@ -203,6 +204,7 @@ export default function Account() {
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [sportOpen, setSportOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   // recién cambiado el idioma: el foco vuelve a esa fila
   const [langFocus] = useState(takeLangChanged);
   const s0 = st.session;
@@ -350,6 +352,8 @@ export default function Account() {
           nav.reset({ name: 'login' });
         }}
       />
+      {/* Acerca de: los términos y condiciones de MPX Player (solo un reproductor, sin contenido propio) */}
+      <Setting label={t('Acerca de')} value={t('Términos y condiciones')} onPress={() => setAboutOpen(true)} />
       <Text style={s.ver}>{t('{x} para {p} · versión {v}', { x: brandName(), p: 'LG Smart TV (webOS)', v: APP_VERSION })}</Text>
       </ScrollView>
       <ChangePinDialog
@@ -390,6 +394,7 @@ export default function Account() {
       {teamsOpen ? <TeamsModal onClose={() => setTeamsOpen(false)} /> : null}
       {sportOpen ? <SportPicker onClose={() => setSportOpen(false)} /> : null}
       {leagueOpen ? <LeaguePicker onClose={() => setLeagueOpen(false)} /> : null}
+      {aboutOpen ? <AboutModal onClose={() => setAboutOpen(false)} /> : null}
     </View>
   );
 }
