@@ -46,6 +46,12 @@ $GLOBALS['panel'] = ['enabled' => true, 'ttl' => 30, 'events' => [
 ], 'match' => []];
 $r = wp_sports_live();
 $ids = array_map(function ($c) { return $c['id']; }, $r['cards']);
+$ok($ids === ['1'], 'la primera vez la fila no espera a la guía del panel: sale con los canales que lo transmiten (' . json_encode($ids) . ')');
+// la guía se pide después de contestar (aquí, a mano) y la usa la vuelta siguiente
+$GLOBALS['ixw'] = null;
+spm_resolve([['k' => '2', 'h' => 'Club Uno', 'a' => 'Club Dos', 'lg' => 'UEFA Champions League', 'ev' => '', 'tv' => []]], true, spm_rules($GLOBALS['panel']), function () { return spm_index(spm_rules($GLOBALS['panel'])); });
+$r = wp_sports_live();
+$ids = array_map(function ($c) { return $c['id']; }, $r['cards']);
 $ok($r['on'] === true && $r['ttl'] === 30, 'con perfiles y clave de pago: fila, cada 30 s');
 $ok($ids === ['1', '3'], 'solo partidos con un canal exacto de la lista (sin canal, no sale): ' . json_encode($ids));
 $c1 = $r["cards"][0];

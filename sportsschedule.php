@@ -466,11 +466,14 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
     function loadAgenda() {
         var now = Date.now(), k0 = dayKey(new Date(now)), k1 = dayKey(new Date(now + 86400000));
         var list = AG.filter(function (e) { return e.dk === k0 || e.dk === k1 || status(e) === 'live'; });
-        ask(list, true).then(function (ok) {
+        // primero sin la guía (al momento: el canal que lo transmite y el de los equipos) y después, en segundo plano, con
+        // la guía del panel, que puede tardar unos segundos la primera vez: antes los canales esperaban a la guía
+        ask(list, false).then(function (ok) {
             ready = true;
             if (!ok) { list.forEach(function (e) { if (!M[e.k]) M[e.k] = { t: [], tm: '' }; }); }
             render();
             flushFx();
+            ask(list, true).then(function (ok2) { if (ok2) render(); });
         });
     }
     // los partidos de Equipos / Selecciones buscan su canal al mostrarse (una vez cada uno, mismas reglas)

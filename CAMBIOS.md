@@ -4,6 +4,12 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Los canales de Deportes y de «En vivo ahora» salen al momento — versión 3.1.8 (28 de noviembre)
+- **Deportes** (`sportsschedule.php`): los canales de cada partido salen primero sin la guía del panel (el que lo transmite y el de los equipos, al momento) y la guía llega después en segundo plano. Antes todos esperaban a la guía, que la primera vez puede tardar unos segundos.
+- **«En vivo ahora» de Inicio** (`includes/sports_live.php`, `includes/sports_match.php`): usa la guía del panel solo si ya está guardada; si no, la pide después de contestar y la usa la vuelta siguiente (30 s). La fila ya no espera.
+- Junto con el panel del 28 de noviembre (`includes/sports_tv.php`), que también contesta al momento.
+- Archivos: `sportsschedule.php`, `includes/sports_live.php`, `includes/sports_match.php`, `includes/core.php`. Prueba: `php tools/sports_live_test.php`.
+
 ## Deportes: los favoritos primero y más canales — versión 3.1.7 (28 de noviembre)
 - En **Deportes**, los partidos **en vivo** de los **Eventos favoritos** (Ajustes) salen primero, después los del **Deporte preferido** y luego todo lo demás, cada grupo en su orden de siempre; con el chip de un deporte, sus eventos favoritos primero. No se quita nada. Solo con perfiles; también toma lo elegido en la TV o el celular (la nube del panel, `assets/nf/prefs.js`).
 - Más partidos en vivo con canal gracias al panel del 28 de noviembre: con la clave de pago de TheSportsDB consulta la API v2 (todo lo televisado del día y de los países de los clientes, y cada partido en vivo sin canales uno por uno).

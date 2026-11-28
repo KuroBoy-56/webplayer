@@ -92,7 +92,8 @@ function wp_sports_live()
         foreach ((array)($e['tv'] ?? []) as $t) if (is_array($t) && trim((string)($t['n'] ?? '')) !== '') $tv[] = (string)$t['n'];
         $evs[] = ['k' => (string)$e['id'], 'h' => (string)($e['h'] ?? ''), 'a' => (string)($e['a'] ?? ''), 'lg' => (string)($e['lg'] ?? ''), 'ev' => (string)($e['ev'] ?? ''), 'tv' => $tv];
     }
-    $res = spm_resolve($evs, true, $rules, $index);
+    // la guía del panel solo si ya está guardada: la fila no espera a que conteste (llega en la próxima vuelta, 30 s)
+    $res = spm_resolve($evs, 'cached', $rules, $index);
     $ch = $res['ch'];
     $cards = [];
     foreach ($events as $i => $e) {

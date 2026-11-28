@@ -322,7 +322,8 @@ function spm_match(array $ev, array &$ix, array $r)
 
 /**
  * Canal de cada partido en la lista de esta línea (agenda de Deportes y fila «En vivo ahora» de Inicio):
- *   $evs: [{k, h, a, lg, ev, tv: [nombres]}]; $epg: también la guía del panel (api/sports_epg.php)
+ *   $evs: [{k, h, a, lg, ev, tv: [nombres]}]; $epg: también la guía del panel (api/sports_epg.php); 'cached' = solo si
+ *   ya está guardada (si no, se pide después de contestar)
  *   -> ['m' => {k: {t: [id o ''], tm: id}}, 'g' => {id del partido: [ids]}, 'ch' => {id: [nombre, carpeta]}, 'ev' => [id, carpeta, nombre]]
  * Se guarda 10 min por línea y partidos (la guía del panel, 10 min por línea). $index devuelve spm_index() (una vez).
  */
@@ -357,6 +358,24 @@ function spm_resolve(array $evs, $epg, array $rules, callable $index)
     if ($epg) {
         $gk = 'spepg|' . wp_panel_ck($line);
         $gr = wp_cache_get($gk, 600);
+        // «cached» («En vivo ahora» de Inicio, cada 30 s): sin la guía guardada no se la espera (puede tardar unos
+        // segundos la primera vez); se pide después de contestar y la usa el próximo pedido
+        if (!is_array($gr) && $epg === 'cached') {
+            register_shutdown_function(function () use ($evs, $rules, $index) {
+                if (function_exists('fastcgi_finish_request')) {
+                    @fastcgi_finish_request();
+                } elseif (function_exists('litespeed_finish_request')) {
+                    @litespeed_finish_request();
+                }
+                @ignore_user_abort(true);
+                @set_time_limit(60);
+                try {
+                    spm_resolve($evs, true, $rules, $index);
+                } catch (Throwable $e) {
+                }
+            });
+            $gr = ['map' => [], 'ch' => []];
+        }
         if (!is_array($gr)) {
             $ixs = $index();
             $chans = [];
