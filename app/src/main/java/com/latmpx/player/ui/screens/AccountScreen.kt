@@ -77,6 +77,8 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
     var currentPin by remember { mutableStateOf("") }
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     var blockedCatsState by remember { mutableStateOf(com.latmpx.player.data.Store.blockedCats) }
+    // TV: cada fila de control parental va directo a lo suyo después del PIN ("" = el menú de siempre, celular)
+    var pinAction by remember { mutableStateOf("") }
     
     var langDialog by remember { mutableStateOf(false) }
     if (langDialog) com.latmpx.player.ui.components.LanguageDialog { langDialog = false }
@@ -94,7 +96,16 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
                             com.latmpx.player.ui.components.PinPad(tempPin, onChange = { tempPin = it; pinError = false; pinMsg = null }, error = pinError, onDone = {
                                 if (pinBusy || tempPin.length != 4) return@PinPad
                                 if (pinStep == "ENTER") {
-                                    if (tempPin == com.latmpx.player.data.Store.parentalPin) { currentPin = tempPin; tempPin = ""; pinStep = "SETTINGS" }
+                                    if (tempPin == com.latmpx.player.data.Store.parentalPin) {
+                                        currentPin = tempPin; tempPin = ""
+                                        when (pinAction) {
+                                            "PIN" -> pinStep = "CREATE"
+                                            "CATS" -> pinStep = "CATS"
+                                            "ADULT" -> { com.latmpx.player.data.Store.hideAdult = false; state.refresh++; pinDialog = false }
+                                            "UNLOCK" -> { com.latmpx.player.data.Store.unlockedNow = true; state.refresh++; pinDialog = false }
+                                            else -> pinStep = "SETTINGS"
+                                        }
+                                    }
                                     else { pinError = true; tempPin = "" }
                                 } else {
                                     val newPin = tempPin
@@ -102,7 +113,7 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
                                     pinScope.launch {
                                         val r = com.latmpx.player.data.Panel.setPin(com.latmpx.player.data.Store.deviceIdOrEmpty(), currentPin, newPin)
                                         pinBusy = false
-                                        if (r.value != null) { currentPin = newPin; tempPin = ""; pinMsg = null; pinStep = "SETTINGS" }
+                                        if (r.value != null) { currentPin = newPin; tempPin = ""; pinMsg = null; if (pinAction.isNotEmpty()) pinDialog = false else pinStep = "SETTINGS" }
                                         else { pinError = true; tempPin = ""; pinMsg = r.error ?: tr(R.string.pin_save_failed) }
                                     }
                                 }
@@ -161,14 +172,14 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                         if (pinStep != "SETTINGS") {
                             com.latmpx.player.ui.components.TvDialogButton(stringResource(R.string.cancel), primary = false) {
-                                if (pinStep == "CATS") { pinStep = "SETTINGS"; blockedCatsState = com.latmpx.player.data.Store.blockedCats }
+                                if (pinStep == "CATS" && pinAction.isEmpty()) { pinStep = "SETTINGS"; blockedCatsState = com.latmpx.player.data.Store.blockedCats }
                                 else { pinDialog = false; tempPin = ""; pinMsg = null }
                             }
                         }
                         if (pinStep == "CATS") {
                             com.latmpx.player.ui.components.TvDialogButton(stringResource(R.string.save), primary = true) {
                                 com.latmpx.player.data.Store.blockedCats = blockedCatsState
-                                pinStep = "SETTINGS"
+                                if (pinAction.isNotEmpty()) pinDialog = false else pinStep = "SETTINGS"
                                 state.refresh++
                             }
                         } else if (pinStep == "SETTINGS") {
@@ -185,7 +196,9 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
         AccountTv(
             state, s, streamFormat, extPlayer,
             onLang = { langDialog = true },
-            onParental = {
+            onParental = { action ->
+                pinAction = action
+                blockedCatsState = com.latmpx.player.data.Store.blockedCats
                 pinValue = com.latmpx.player.data.Store.parentalPin
                 pinStep = "ENTER"; pinError = false; pinMsg = null
                 tempPin = ""
