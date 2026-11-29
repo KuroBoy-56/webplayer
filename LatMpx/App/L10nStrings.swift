@@ -5,6 +5,17 @@ import Foundation
 
 extension L10n {
     static let en: [String: String] = [
+        // guía completa del canal y avisos de programas (iOS 1.2.3)
+        "El programa empieza en 30 minutos": "The show starts in 30 minutes",
+        "Faltan 10 minutos para el programa": "10 minutes until the show",
+        "¡Ya empezó! El programa está en vivo": "It started! The show is live",
+        "Toca un programa que todavía no empieza y te avisamos (aquí, en la TV y en la computadora).": "Tap a show that has not started and we will remind you (here, on the TV and on the computer).",
+        "Este programa ya terminó": "This show has already ended",
+        "Empieza en menos de 5 minutos: ya no se puede agendar": "It starts in less than 5 minutes: it can no longer be scheduled",
+        "Listo: te avisaremos cuando empiece": "Done: we will remind you when it starts",
+        "Aviso quitado": "Reminder removed",
+        "Los avisos de programas necesitan perfiles activos para esta app en el panel": "Show reminders need profiles turned on for this app in the panel",
+        "No se pudo guardar el aviso. Inténtalo otra vez.": "Could not save the reminder. Try again.",
         // equipos favoritos y avisos de partidos (iOS 1.1.4)
         "Equipos favoritos": "Favorite teams",
         "+ Agregar equipo": "+ Add team",
@@ -436,6 +447,17 @@ extension L10n {
     ]
 
     static let pt: [String: String] = [
+        // guía completa del canal y avisos de programas (iOS 1.2.3)
+        "El programa empieza en 30 minutos": "O programa começa em 30 minutos",
+        "Faltan 10 minutos para el programa": "Faltam 10 minutos para o programa",
+        "¡Ya empezó! El programa está en vivo": "Começou! O programa está ao vivo",
+        "Toca un programa que todavía no empieza y te avisamos (aquí, en la TV y en la computadora).": "Toque num programa que ainda não começou e avisamos você (aqui, na TV e no computador).",
+        "Este programa ya terminó": "Este programa já terminou",
+        "Empieza en menos de 5 minutos: ya no se puede agendar": "Começa em menos de 5 minutos: já não dá para agendar",
+        "Listo: te avisaremos cuando empiece": "Pronto: avisaremos quando começar",
+        "Aviso quitado": "Aviso removido",
+        "Los avisos de programas necesitan perfiles activos para esta app en el panel": "Os avisos de programas precisam de perfis ativos para este app no painel",
+        "No se pudo guardar el aviso. Inténtalo otra vez.": "Não foi possível salvar o aviso. Tente novamente.",
         // equipos favoritos y avisos de partidos (iOS 1.1.4)
         "Equipos favoritos": "Times favoritos",
         "+ Agregar equipo": "+ Adicionar time",
@@ -835,6 +857,17 @@ extension L10n {
     ]
 
     static let fr: [String: String] = [
+        // guía completa del canal y avisos de programas (iOS 1.2.3)
+        "El programa empieza en 30 minutos": "L'émission commence dans 30 minutes",
+        "Faltan 10 minutos para el programa": "Plus que 10 minutes avant l'émission",
+        "¡Ya empezó! El programa está en vivo": "C'est parti ! L'émission est en direct",
+        "Toca un programa que todavía no empieza y te avisamos (aquí, en la TV y en la computadora).": "Touchez une émission qui n'a pas commencé et nous vous préviendrons (ici, sur la TV et sur l'ordinateur).",
+        "Este programa ya terminó": "Cette émission est terminée",
+        "Empieza en menos de 5 minutos: ya no se puede agendar": "Elle commence dans moins de 5 minutes : impossible de la programmer",
+        "Listo: te avisaremos cuando empiece": "C'est fait : nous vous préviendrons au début",
+        "Aviso quitado": "Rappel supprimé",
+        "Los avisos de programas necesitan perfiles activos para esta app en el panel": "Les rappels d'émissions nécessitent les profils activés pour cette app dans le panneau",
+        "No se pudo guardar el aviso. Inténtalo otra vez.": "Impossible d'enregistrer le rappel. Réessayez.",
         // equipos favoritos y avisos de partidos (iOS 1.1.4)
         "Equipos favoritos": "Équipes favorites",
         "+ Agregar equipo": "+ Ajouter une équipe",

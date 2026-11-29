@@ -31,7 +31,7 @@ final class MatchAlerts: ObservableObject {
     /** permiso de notificaciones del iPhone: nil = todavía no se preguntó */
     @Published private(set) var permission: Bool?
     /** partidos marcados en otro equipo (solo se toca en el hilo principal) */
-    private var marked: [String: JObj] = [:]
+    @Published private(set) var marked: [String: JObj] = [:]
 
     private var api: String { PanelUrl.api("alerts.php") }
 
@@ -48,17 +48,42 @@ final class MatchAlerts: ObservableObject {
         return on
     }
 
+    enum SaveResult { case ok, off, fail(String?) }
+
+    /** ese partido o programa tiene aviso (solo en el hilo principal) */
+    func isMarked(_ id: String) -> Bool { marked[id] != nil }
+
+    /**
+     * Aviso de un programa de la guía («tv:canal:inicio:fin»): marca o quita en la nube y reprograma las notificaciones.
+     * off = el panel no tiene avisos para esta app (perfiles apagados para iOS)
+     */
+    func setProgram(_ id: String, title: String, start: Double, on: Bool) async -> SaveResult {
+        guard Store.session() != nil else { return .fail(nil) }
+        let body: JObj = ["action": "event", "id": id, "on": on, "platform": Tenant.app,
+                          "event": ["t": title, "s": Int64(start * 1000), "h": "", "a": ""] as JObj]
+        let r = await Cloud.shared.call { t in
+            var b = body
+            b["token"] = t
+            return await Net.postJson(self.api, b)
+        }
+        guard let j = r?.json() else { return .fail(nil) }
+        if !j.b("success") { return .fail(j.s("error").isEmpty ? nil : j.s("error")) }
+        if !(await apply(j)) { return .off }
+        await reschedule()
+        return .ok
+    }
+
     /** baja de la nube los equipos y los partidos marcados */
     @discardableResult
     func sync() async -> Bool {
         guard Store.session() != nil else { return false }
-        let r = await Cloud.shared.call { t in await Net.get(self.api + "?token=" + urlEnc(t), timeout: 15) }
+        let r = await Cloud.shared.call { t in await Net.get(self.api + "?platform=" + urlEnc(Tenant.app) + "&token=" + urlEnc(t), timeout: 15) }
         return await apply(r?.json())
     }
 
     /** reemplaza los equipos en la nube (el celular, la TV y la computadora de la misma línea los ven) y reprograma */
     func setTeams(_ list: [FavTeam]) async -> Bool {
-        let body: JObj = ["action": "set_teams", "teams": list.map { $0.json }]
+        let body: JObj = ["action": "set_teams", "teams": list.map { $0.json }, "platform": Tenant.app]
         let r = await Cloud.shared.call { t in
             var b = body
             b["token"] = t
@@ -133,7 +158,11 @@ final class MatchAlerts: ObservableObject {
                 if at <= now + 5 || n >= Self.maxPending { continue }
                 let content = UNMutableNotificationContent()
                 content.title = x.title
-                content.body = stage == 30 ? tr("El partido empieza en 30 minutos") : stage == 10 ? tr("Está por comenzar: faltan 10 minutos") : tr("¡Ya comenzó! El partido está en vivo")
+                if x.id.hasPrefix("tv:") {
+                    content.body = stage == 30 ? tr("El programa empieza en 30 minutos") : stage == 10 ? tr("Faltan 10 minutos para el programa") : tr("¡Ya empezó! El programa está en vivo")
+                } else {
+                    content.body = stage == 30 ? tr("El partido empieza en 30 minutos") : stage == 10 ? tr("Está por comenzar: faltan 10 minutos") : tr("¡Ya comenzó! El partido está en vivo")
+                }
                 content.sound = .default
                 content.threadIdentifier = "matches"
                 let trig = UNTimeIntervalNotificationTrigger(timeInterval: at - now, repeats: false)

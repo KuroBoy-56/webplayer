@@ -258,6 +258,12 @@ enum Xtream {
         return listings(j).filter { $0.end > now }
     }
 
+    /** guía completa del canal (get_simple_data_table): todo lo que guarda el servidor, para la guía del canal */
+    static func fullEpg(_ s: Session, _ streamId: Int) async -> [EpgEntry] {
+        guard let j = await Net.obj(api(s, "get_simple_data_table", "&stream_id=\(streamId)")) else { return [] }
+        return listings(j)
+    }
+
     private static func listings(_ j: JObj) -> [EpgEntry] {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"

@@ -4,6 +4,11 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.3 (guía completa del canal y avisos de programas)
+
+- **TV en vivo:** un toque en la guía abre la guía completa de ese canal (de hoy a pasado mañana, por día; `LiveGuideSheet`), en pantalla completa con una **X** arriba para cerrarla. Tocar un programa que todavía no empieza (a más de 5 minutos) agenda el aviso en la nube (`MatchAlerts.setProgram`, `api/alerts.php`, el mismo id «tv:canal:inicio:fin» que la TV, Roku y Android): avisan este iPhone, la TV y la computadora de la línea y el perfil; otra vez lo quita. Las notificaciones de los programas dicen «El programa empieza en 30 minutos», «Faltan 10 minutos para el programa» y «¡Ya empezó!».
+- Cada pedido a `api/alerts.php` lleva la app (`platform`): con un token viejo sin ella el panel contestaba «enabled: false».
+
 ## Novedades de la 1.2.2 (canal del país de la emisión)
 
 - **Deportes:** el panel manda el país de cada canal que transmite («ESPN 2» + «Honduras»); entre los canales del cliente con el mismo nombre se elige el de ese país, por su nombre o su carpeta (`Sports.findTv`). Antes ganaba el de nombre más corto, de otro país, y un partido de fútbol abría un canal que daba otra cosa (MotoGP). Las horas siguen siendo las del teléfono (el panel manda la hora en UTC).

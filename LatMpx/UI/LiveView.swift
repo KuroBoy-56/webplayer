@@ -29,6 +29,8 @@ struct LiveView: View {
     @State private var compact = false
     /// la guía entera está arriba, fuera de la vista
     @State private var guideAway = false
+    // un toque en la guía: la guía completa del canal, para recorrerla y agendar avisos (la X la cierra)
+    @State private var guideOpen = false
     @State private var scrollTarget: String?
 
     static let favs = "__favs", all = "__all"
@@ -104,6 +106,9 @@ struct LiveView: View {
         .onDisappear { visible = false; preview.release(); UIDevice.current.endGeneratingDeviceOrientationNotifications() }
         .task(id: previewKey) { syncPreview() }
         .task(id: selId) { await loadGuide() }
+        .fullScreenCover(isPresented: $guideOpen) {
+            if let c = sel, let ses = state.session { LiveGuideSheet(session: ses, channel: c) { guideOpen = false } }
+        }
         .task {
             // la barra de avance de los programas se mueve sola
             while !Task.isCancelled {
@@ -191,7 +196,7 @@ struct LiveView: View {
                 if guide != nil && l.isEmpty {
                     Text(tr("Guía no disponible")).font(.system(size: 13)).foregroundColor(LiveColors.empty).padding(16)
                 }
-                ForEach(l, id: \.self) { p in ProgramRow(program: p, now: now) }
+                ForEach(l, id: \.self) { p in ProgramRow(program: p, now: now).contentShape(Rectangle()).onTapGesture { guideOpen = true } }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(LiveColors.col)
@@ -280,6 +285,7 @@ struct LiveView: View {
                     .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
                 ForEach(l, id: \.self) { p in
                     ProgramRow(program: p, now: now)
+                        .contentShape(Rectangle()).onTapGesture { guideOpen = true }
                         .background(GeometryReader { g in
                             Color.clear.preference(key: LiveGuideNowKey.self,
                                                    value: p.start <= now && p.end > now ? g.frame(in: .named("liveList")).maxY : nil)
