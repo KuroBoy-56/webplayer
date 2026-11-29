@@ -40,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
 
 /** dónde está el avatar de cada perfil en «¿Quién está viendo?» (para salir desde ahí hacia el centro) */
 internal val profileBounds = HashMap<String, Rect>()
@@ -60,8 +62,25 @@ const val PROFILE_EXIT_MS = 560L
  * barra de Inicio (profileHomeBounds) mientras el fondo se desvanece, y AppRoot quita esta capa.
  */
 @Composable
-fun ProfileEnterOverlay(p: Profiles.Profile, leaving: Boolean = false) {
+fun ProfileEnterOverlay(p: Profiles.Profile, leaving: Boolean = false, done: Int = 3, loading: Boolean = false) {
     val t = remember { Animatable(0f) }
+    // porcentaje: cada tipo del catálogo (películas, series, canales) es un tercio; el que se baja avanza solo con el
+    // tiempo sin llegar a su parte, y nunca vuelve atrás
+    val doneNow by rememberUpdatedState(done)
+    val loadingNow by rememberUpdatedState(loading)
+    var pct by remember { mutableIntStateOf(0) }
+    LaunchedEffect(p.id) {
+        var seen = -1
+        var since = System.currentTimeMillis()
+        while (true) {
+            val d = doneNow.coerceIn(0, 3)
+            if (d != seen) { seen = d; since = System.currentTimeMillis() }
+            val sec = (System.currentTimeMillis() - since) / 1000f
+            val target = if (!loadingNow) 100 else (((d + 0.9f * (1f - kotlin.math.exp(-sec / 12f))) / 3f) * 100).toInt().coerceAtMost(99)
+            if (target > pct) pct = target
+            kotlinx.coroutines.delay(250)
+        }
+    }
     val u = remember { Animatable(0f) }
     LaunchedEffect(p.id) { t.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
     LaunchedEffect(leaving) { if (leaving) u.animateTo(1f, tween(PROFILE_EXIT_MS.toInt(), easing = FastOutSlowInEasing)) }
@@ -89,6 +108,8 @@ fun ProfileEnterOverlay(p: Profiles.Profile, leaving: Boolean = false) {
             Text(p.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(22.dp))
             CircularProgressIndicator(color = NfRed, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("$pct%", color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
