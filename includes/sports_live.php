@@ -89,7 +89,7 @@ function wp_sports_live()
     $evs = [];
     foreach ($events as $e) {
         $tv = [];
-        foreach ((array)($e['tv'] ?? []) as $t) if (is_array($t) && trim((string)($t['n'] ?? '')) !== '') $tv[] = (string)$t['n'];
+        foreach ((array)($e['tv'] ?? []) as $t) if (is_array($t) && trim((string)($t['n'] ?? '')) !== '') $tv[] = ['n' => (string)$t['n'], 'c' => (string)($t['c'] ?? '')];
         $evs[] = ['k' => (string)$e['id'], 'h' => (string)($e['h'] ?? ''), 'a' => (string)($e['a'] ?? ''), 'lg' => (string)($e['lg'] ?? ''), 'ev' => (string)($e['ev'] ?? ''), 'tv' => $tv];
     }
     // la guía del panel solo si ya está guardada: la fila no espera a que conteste (llega en la próxima vuelta, 30 s)
@@ -105,7 +105,7 @@ function wp_sports_live()
         foreach ($m['t'] as $k => $cid) {
             if ($cid === '' || !isset($ch[$cid]) || isset($seen[$cid])) continue;
             $seen[$cid] = 1;
-            $opts[] = [$cid, 'tv', $evs[$i]['tv'][$k] ?? ''];
+            $opts[] = [$cid, 'tv', $evs[$i]['tv'][$k]['n'] ?? ''];
         }
         foreach ((array)($res['g'][$id] ?? []) as $cid) {
             if (!isset($ch[$cid]) || isset($seen[$cid])) continue;

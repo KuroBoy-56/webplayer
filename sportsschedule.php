@@ -55,7 +55,11 @@ if (in_array($_GET['ajax'] ?? '', ['match', 'search'], true)) {
     foreach (array_slice(is_array($in['events'] ?? null) ? $in['events'] : [], 0, 400) as $e) {
         if (!is_array($e) || !isset($e['k'])) continue;
         $tv = [];
-        foreach (array_slice(is_array($e['tv'] ?? null) ? $e['tv'] : [], 0, 24) as $t) if (is_string($t) && trim($t) !== '') $tv[] = $cut($t, 80);
+        foreach (array_slice(is_array($e['tv'] ?? null) ? $e['tv'] : [], 0, 24) as $t) {
+            // nombre o {n, c}: el país de la emisión elige entre canales con el mismo nombre
+            if (is_string($t) && trim($t) !== '') $tv[] = $cut($t, 80);
+            elseif (is_array($t) && is_string($t['n'] ?? null) && trim($t['n']) !== '') $tv[] = ['n' => $cut($t['n'], 80), 'c' => $cut(is_string($t['c'] ?? null) ? $t['c'] : '', 40)];
+        }
         $evs[] = ['k' => $cut($e['k'], 80), 'h' => $cut($e['h'] ?? '', 120), 'a' => $cut($e['a'] ?? '', 120), 'lg' => $cut($e['lg'] ?? '', 120), 'ev' => $cut($e['ev'] ?? '', 160), 'tv' => $tv];
     }
     $res = spm_resolve($evs, !empty($_GET['epg']), $rules, $index);
@@ -450,7 +454,7 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
     /* ---------- canal de cada partido (sportsschedule.php?ajax=match, una vez y en segundo plano) ---------- */
     var M = {}, G = {}, CH = {}, EVF = null, ready = false, pending = {}, asking = false, fxTimer = 0, sports = null;
     function payload(list) {
-        return list.map(function (e) { return { k: e.k, h: e.h || '', a: e.a || '', lg: e.lg || '', ev: e.ev || '', tv: tvOf(e).map(function (t) { return t.n; }) }; });
+        return list.map(function (e) { return { k: e.k, h: e.h || '', a: e.a || '', lg: e.lg || '', ev: e.ev || '', tv: tvOf(e).map(function (t) { return t.c ? { n: t.n, c: t.c } : t.n; }) }; });
     }
     function ask(list, epg) {
         return fetch('sportsschedule.php?ajax=match' + (epg ? '&epg=1' : ''), { method: 'POST', credentials: 'same-origin',

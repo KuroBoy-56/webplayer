@@ -45,5 +45,15 @@ foreach ($cases as [$names, $q, $want, $why]) {
     if (!$ok) $fail++;
     echo ($ok ? '  ok    ' : '  FALLA ') . "$q -> $got ($why)\n";
 }
+// país de la emisión ({n, c} del panel): entre canales con el mismo nombre, el de ese país (nombre o carpeta)
+$ix = ix_of(['ESPN 2 MX', 'HN: ESPN 2', 'ESPN 2']);
+$ix['chans'][2]['cat'] = '9';
+$ix['cats'] = ['1' => 'Deportes', '9' => 'ARGENTINA'];
+foreach ([['Honduras', 1], ['Argentina', 2], ['México', 0], ['', $ix['memo']['ESPN 2'][0] ?? spm_find_by_channel('ESPN 2', $ix)[0]]] as [$c, $want]) {
+    $got = spm_pick_country(spm_find_by_channel('ESPN 2', $ix), $c, $ix);
+    $ok = $got === $want;
+    if (!$ok) $fail++;
+    echo ($ok ? '  ok    ' : '  FALLA ') . "ESPN 2 ($c) -> $got (país de la emisión)\n";
+}
 echo $fail ? "\n$fail fallas\n" : "\ntodo ok\n";
 exit($fail ? 1 : 0);

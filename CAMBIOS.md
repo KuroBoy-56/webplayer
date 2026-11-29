@@ -4,6 +4,11 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Deportes: el canal del país de la emisión — versión 3.2.3 (29 de noviembre)
+- **Canal correcto:** el panel manda el país de cada canal que transmite («ESPN 2» + «Honduras»). Entre los canales del cliente con el mismo nombre (uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta (`spm_pick_country` en `includes/sports_match.php`; `sportsschedule.php` y `includes/sports_live.php` le pasan `{n, c}`). Antes ganaba el de nombre más corto, de otro país, y un partido de fútbol abría un canal que daba otra cosa (MotoGP). Prueba: `php tools/channel_match_test.php`.
+- **Horas:** las del dispositivo (el panel manda la hora en UTC), sin cambios.
+- **Subir al hosting:** `includes/sports_match.php`, `includes/sports_live.php`, `includes/core.php`, `sportsschedule.php` (y `tools/channel_match_test.php` si se usan las pruebas).
+
 ## Top 10 solo de lado, «En vivo» debajo, menú al centro, campanita, avisos de partidos y «Mi lista» en la cartelera — versión 3.2.2 (29 de noviembre)
 - **Top 10 (Inicio, Películas y Series):** el número grande sobresalía por debajo de la fila y la fila se volvía desplazable hacia arriba / abajo: con las flechas subía la misma portada del Top 10 y se cortaba. Ahora las filas solo se mueven de lado (`overflow-y: hidden` en `.nf-slider`, el número ya no sobresale y, si algo la desplaza, vuelve sola a su lugar en `assets/nf/app.js`); arriba / abajo pasan a la fila de arriba o de abajo.
 - **«En vivo ahora»** va debajo del Top 10 (`homex.php`), como en las apps de TV.

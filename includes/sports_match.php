@@ -309,13 +309,51 @@ function spm_find(array $ev, array &$ix, array $r)
     return $best;
 }
 
+/*
+ * País de la emisión: desde el 26 nov el panel manda «ESPN 2» + «Honduras». Entre los canales con el mismo nombre (la
+ * lista suele tener uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta;
+ * antes ganaba el de nombre más corto, de otro país, y el partido abría un canal que daba otra cosa (MotoGP).
+ * La misma tabla que Roku, Android y las apps de TV.
+ */
+function spm_country_tokens($country)
+{
+    static $map = ['mexico' => ['mx', 'mex'], 'argentina' => ['ar', 'arg'], 'colombia' => ['co', 'col'], 'chile' => ['cl', 'chi'],
+        'peru' => ['pe', 'per'], 'ecuador' => ['ec', 'ecu'], 'venezuela' => ['ve', 'ven'], 'uruguay' => ['uy', 'uru'],
+        'paraguay' => ['py', 'par'], 'bolivia' => ['bo', 'bol'], 'brasil' => ['br', 'bra', 'brazil'], 'brazil' => ['br', 'bra', 'brasil'],
+        'honduras' => ['hn', 'hon'], 'guatemala' => ['gt', 'gua'], 'el salvador' => ['sv', 'slv', 'salvador'], 'nicaragua' => ['ni', 'nic'],
+        'costa rica' => ['cr', 'crc'], 'panama' => ['pa', 'pan'], 'republica dominicana' => ['do', 'dom', 'rd', 'dominicana'],
+        'dominican republic' => ['do', 'dom', 'rd', 'dominicana'], 'puerto rico' => ['pr'], 'cuba' => ['cu'],
+        'espana' => ['es', 'esp', 'spain'], 'spain' => ['es', 'esp', 'espana'], 'estados unidos' => ['us', 'usa', 'eeuu'],
+        'usa' => ['us', 'eeuu'], 'united states' => ['us', 'usa', 'eeuu'], 'canada' => ['ca', 'can'], 'portugal' => ['pt', 'por'],
+        'francia' => ['fr', 'fra', 'france'], 'france' => ['fr', 'fra', 'francia'], 'italia' => ['it', 'ita', 'italy'],
+        'italy' => ['it', 'ita', 'italia'], 'alemania' => ['de', 'ger', 'germany'], 'germany' => ['de', 'ger', 'alemania'],
+        'reino unido' => ['uk', 'gb'], 'united kingdom' => ['uk', 'gb'], 'uk' => ['gb'], 'latinoamerica' => ['latam', 'latino', 'la'],
+        'latin america' => ['latam', 'latino', 'la'], 'latam' => ['latino', 'la']];
+    $n = spm_norm($country);
+    return $n === '' ? [] : array_merge([$n], $map[$n] ?? []);
+}
+
+/** de los canales encontrados (el mejor primero) y los del mismo nombre, el del país de la emisión; si no, el mejor */
+function spm_pick_country(array $l, $country, array $ix)
+{
+    $toks = spm_country_tokens($country);
+    if (!$toks) return $l[0];
+    $in = function ($text) use ($toks) { foreach ($toks as $t) if (strpos(' ' . $text . ' ', ' ' . $t . ' ') !== false) return true; return false; };
+    $cand = array_merge($l, $ix['keys'][implode('', $ix['chans'][$l[0]]['key'])] ?? []);
+    foreach ($cand as $i) {
+        $c = $ix['chans'][$i];
+        if ($in($c['norm']) || $in(spm_norm((string)($ix['cats'][$c['cat']] ?? '')))) return $i;
+    }
+    return $l[0];
+}
+
 /** canales de un partido: cada canal que lo transmite (el del cliente o -1) y el de los equipos (o -1) */
 function spm_match(array $ev, array &$ix, array $r)
 {
     $tv = [];
     foreach ((array)($ev['tv'] ?? []) as $t) {
-        $l = spm_find_by_channel((string)$t, $ix);
-        $tv[] = $l ? $l[0] : -1;
+        $l = spm_find_by_channel(is_array($t) ? (string)($t['n'] ?? '') : (string)$t, $ix);
+        $tv[] = $l ? spm_pick_country($l, is_array($t) ? (string)($t['c'] ?? '') : '', $ix) : -1;
     }
     return ['t' => $tv, 'tm' => spm_find($ev, $ix, $r)];
 }
