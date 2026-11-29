@@ -36,12 +36,12 @@ object MatchAlertsCloud {
     suspend fun sync(prof: String, suffix: String): Boolean = lock.withLock {
         while (true) {
             val op = MatchAlerts.pendingFirst() ?: break
-            val r = Cloud.call { t -> Net.postJson(url(), JSONObject(op.toString()).put("token", t)) } ?: return false
+            val r = Cloud.call { t -> Net.postJson(url(), JSONObject(op.toString()).put("platform", Tenant.APP).put("token", t)) } ?: return false
             // sin perfiles, perfil eliminado o pedido malo: se descarta (nunca bloquea la cola)
             if (r.code in 500..599 || r.code == 0 || (r.code == 200 && r.json() == null)) return false
             MatchAlerts.pendingDrop()
         }
-        val r = Cloud.call { t -> Net.get(url() + "?token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) } ?: return false
+        val r = Cloud.call { t -> Net.get(url() + "?platform=" + enc(Tenant.APP) + "&token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) } ?: return false
         val j = r.json() ?: return false
         if (!j.optBoolean("success") || !j.optBoolean("enabled")) return false
         MatchAlerts.applyCloud(j.optJSONArray("teams"), j.optJSONObject("events"), suffix)

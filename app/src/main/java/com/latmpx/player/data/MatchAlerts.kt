@@ -95,6 +95,22 @@ object MatchAlerts {
         return on
     }
 
+    /**
+     * Aviso de un programa de la guía («tv:canal:inicio:fin»): igual que un partido, aquí y en la nube. true = quedó
+     * puesto, false = quitado, null = empieza en 5 minutos o menos (no se agenda)
+     */
+    fun toggleProgram(id: String, title: String, start: Long): Boolean? {
+        val m = marked()
+        val on = !m.has(id)
+        if (on && start <= System.currentTimeMillis() + 5 * 60_000L) return null
+        if (on) m.put(id, JSONObject().put("t", title).put("s", start)) else m.remove(id)
+        prefs.edit().putString(key("events"), m.toString()).apply()
+        changed()
+        MatchAlertsCloud.push(JSONObject().put("action", "event").put("id", id).put("on", on)
+            .put("event", JSONObject().put("t", title).put("s", start).put("h", "").put("a", "")))
+        return on
+    }
+
     fun title(e: SportEvent): String = if (e.home.isNotBlank() && e.away.isNotBlank()) "${e.home} vs ${e.away}" else e.title.ifBlank { e.league }
 
     private fun changed() {
