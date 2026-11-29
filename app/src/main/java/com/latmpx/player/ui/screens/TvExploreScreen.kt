@@ -140,11 +140,11 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     // pósters más chicos que en las filas (más columnas, como el web player) y de un alto en que entran tres filas
     // enteras en la pantalla, con el foco agrandado incluido: nunca queda una fila cortada abajo (480p a 4K)
     val rowGap = 14.dp
-    // como Roku (232 × 342 en 1080p): unas 8 por fila, no 10
-    val pw = 140.dp
+    // como Roku: 7 pósters por fila (232 × 342 en 1080p); el ancho sale de la pantalla, así llenan la fila justo
+    val pw = (maxWidth - pad * 2 - 10.dp * 6) / 7
     val genreFirst = androidx.compose.runtime.remember { FocusRequester() }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(pw), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
+        columns = GridCells.Fixed(7), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(rowGap),
         modifier = Modifier.fillMaxSize(), state = grid,
     ) {

@@ -497,4 +497,10 @@
     <string name="tb_prog_ended">Terminou: %1$s</string>
     <string name="tb_prog_started">Começou! %1$s</string>
     <string name="tb_prog_soon">Começa em %1$d min: %2$s</string>
+    <string name="pin_parental">PIN do controle parental</string>
+    <string name="block_categories">Bloquear categorias</string>
+    <string name="subs_off">Desativadas</string>
+    <string name="register_device">Registrar este aparelho no painel</string>
+    <string name="register_ok">Aparelho registrado no painel</string>
+    <string name="register_fail">Não foi possível registrar o aparelho</string>
 </resources>
