@@ -345,7 +345,7 @@ object Xtream {
             val start = e.s("start_timestamp").toLongOrNull()?.times(1000) ?: runCatching { fmt.parse(e.s("start"))?.time }.getOrNull() ?: return@mapObj null
             val end = e.s("stop_timestamp").toLongOrNull()?.times(1000) ?: runCatching { fmt.parse(e.s("end"))?.time }.getOrNull() ?: start
             if (end <= start) null else EpgEntry(b64(e.s("title")), b64(e.s("description")), start, end)
-        }.sortedBy { it.start }.distinctBy { it.start }
+        }.cleanGuide()
     }
 
     private fun b64(x: String): String {

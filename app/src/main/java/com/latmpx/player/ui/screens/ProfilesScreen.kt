@@ -169,7 +169,9 @@ fun ProfilesScreen(state: AppState, onChosen: (Profiles.Profile?) -> Unit, onBac
         )
 
         // perfiles grandes: en horizontal los 5 caben en la altura (con el título arriba y «Administrar perfiles» abajo)
-        val tileSize: Dp = if (wide) (((conf.screenHeightDp - 162) / rows.coerceAtLeast(1)) - 12).dp.coerceIn(56.dp, 140.dp)
+        // como Roku y webOS / Tizen / VIDAA / Vega: 150 px en 1080p (132 con cinco), aquí 100 dp del lienzo de la TV (88)
+        val tileSize: Dp = if (tv) (if (rows > 4) 88.dp else 100.dp)
+            else if (wide) (((conf.screenHeightDp - 162) / rows.coerceAtLeast(1)) - 12).dp.coerceIn(56.dp, 140.dp)
             else ((conf.screenWidthDp - 96) / 2).dp.coerceIn(96.dp, 150.dp)
         if (wide) {
             // perfiles en columna a la izquierda y «Administrar perfiles» debajo (si no caben, se desplaza: nunca se cortan)
@@ -328,7 +330,7 @@ private fun ProfileRow(p: Profiles.Profile, size: Dp, manage: Boolean, modifier:
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             AvatarBox(p, size, manage, f)
             Text(
-                p.name, color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (size.value * 0.2f).coerceIn(16f, 26f).sp,
+                p.name, color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (size.value * 0.26f).coerceIn(16f, 26f).sp,
                 fontWeight = if (f) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 18.dp, end = 12.dp).widthIn(max = 360.dp),
             )
@@ -343,7 +345,7 @@ private fun AddRow(size: Dp, onClick: () -> Unit) {
             Box(Modifier.size(size).avatarRing(f, size).background(Color(0xFF2A2A2A), RoundedCornerShape(avatarCorner(size))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(size * 0.4f))
             }
-            Text(stringResource(R.string.prof_add), color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (size.value * 0.2f).coerceIn(16f, 26f).sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 18.dp))
+            Text(stringResource(R.string.prof_add), color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (size.value * 0.26f).coerceIn(16f, 26f).sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 18.dp))
         }
     }
 }
