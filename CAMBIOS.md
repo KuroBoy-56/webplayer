@@ -4,6 +4,10 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Reparto, dirección y títulos en 26 escrituras más — versión 3.2.5 (29 de noviembre)
+- **Fuentes:** además de chino, japonés, coreano, árabe, hebreo, hindi, tailandés…, ahora tibetano, mongol, siríaco, thaana, n'ko, tifinagh, vai, adlam, bamum, cheroqui, silábico canadiense, yi, ol chiki, javanés, balinés, sundanés, meitei, tai viet, cham, tai le, nuevo tai lue, tai tham, lepcha, limbu, buginés y batak (Noto, SIL OFL, `assets/fonts/intl/intl-<id>.woff2` con su `unicode-range` en `assets/nf/app.css`). El navegador solo las baja si un texto las usa.
+- **Subir al hosting:** la carpeta `assets/fonts/intl/` (26 archivos nuevos), `assets/nf/app.css`, `includes/core.php` y los PHP que piden `app.css?v=18` (`login.php`, `video_player.php`, `includes/tenant_guard.php` y los demás que la cargan).
+
 ## «En vivo ahora» debajo del Top 10, sin montarse — versión 3.2.4 (29 de noviembre)
 - **Inicio:** la fila «En vivo ahora» quedaba montada encima de las carátulas del Top 10 (tenía `margin-top: -9vw`, de cuando iba en el lugar de las plataformas sobre la cartelera). Ahora va debajo, con su margen normal (`assets/nf/live.css`, `homex.php` la pide con `?v=4`).
 - **Subir al hosting:** `assets/nf/live.css`, `homex.php`, `includes/core.php`.
