@@ -238,6 +238,8 @@ export async function cloud(file: string, method: 'GET' | 'POST', payload: Recor
   if (!tok) return { code: 0, body: '', ok: false };
   const pid = file === 'progress.php' ? profileRef() : '';
   if (pid && pid !== 'main') payload = { ...(payload || {}), profile: pid };
+  // avisos: la app va siempre (el panel decide por app si hay perfiles y avisos; un token viejo sin ella daba «enabled: false»)
+  if (file === 'alerts.php') payload = { ...(payload || {}), platform: APP_ID };
   let r: HttpResult = { code: 0, body: '', ok: false };
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (method === 'GET') {
