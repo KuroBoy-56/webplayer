@@ -104,7 +104,7 @@ const Billboard = memo(function Billboard({ info, compact }: { info: Info; compa
   );
 });
 
-export default function Browse({ section, active = true }: { section: 'home' | 'series' | 'movies'; active?: boolean }) {
+export default function Browse({ section, active = true, back: menuBack = 0 }: { section: 'home' | 'series' | 'movies'; active?: boolean; back?: number }) {
   const nav = useNav();
   // solo lo que usa la pantalla (2.6.11: antes cualquier cambio del estado, como un aviso o la hora de la demo, volvía a
   // dibujar Inicio entero)
@@ -398,6 +398,12 @@ export default function Browse({ section, active = true }: { section: 'home' | '
     scrolledRow.current = -1;
     list.current?.scrollTo({ y: 0, animated: true });
   };
+  // Atrás desde las filas (Main): como Android, el contenido vuelve a la portada mientras el menú baja con el foco
+  const toHeroRef = useRef(toHero);
+  toHeroRef.current = toHero;
+  useEffect(() => {
+    if (menuBack > 0) toHeroRef.current();
+  }, [menuBack]);
 
   // un momento quieto (250 ms sin mover el foco, también de lado): la fila siguiente de la ventana, de a una cada 120 ms
   useEffect(() => {
