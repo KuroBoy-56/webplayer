@@ -58,6 +58,8 @@ import com.latmpx.player.ui.theme.NfBg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.withContext
 
 /** géneros en el orden de homex.php ($preferred) */
 private val preferredGenres get() = listOf(
@@ -66,6 +68,24 @@ private val preferredGenres get() = listOf(
 )
 
 private fun safe(cats: List<Category>) = Store.visibleCats(cats)
+
+/** filas de Inicio que salen del catálogo (armadas fuera del hilo de la pantalla) */
+private class HomeRows(val top10: List<Item>, val rest: List<BrowseRow>)
+
+/** de qué catálogo son: se comparan las listas por identidad (no elemento por elemento) */
+private class HomeRowsKey(val m: List<Item>, val s: List<Item>, val mc: List<Category>, val sc: List<Category>, val plats: List<Any>, val refresh: Int, val week: Int) {
+    fun same(o: HomeRowsKey?) = o != null && m === o.m && s === o.s && mc === o.mc && sc === o.sc && plats === o.plats && refresh == o.refresh && week == o.week
+    override fun equals(other: Any?) = other is HomeRowsKey && same(other)
+    override fun hashCode() = System.identityHashCode(m) * 31 + System.identityHashCode(s) + refresh * 7 + week
+}
+
+/** lo último armado: al volver a Inicio sale al momento, con las mismas filas (sin volver a mezclar «para ti») */
+private object HomeRowsCache {
+    private var key: HomeRowsKey? = null
+    private var rows: HomeRows? = null
+    fun get(k: HomeRowsKey): HomeRows? = rows.takeIf { k.same(key) }
+    fun put(k: HomeRowsKey, r: HomeRows) { key = k; rows = r }
+}
 
 /**
  * Inicio de la TV como Roku y Vega OS (portada fija y una sola fila abajo, TvBrowse), con las filas de homex.php:
@@ -105,39 +125,57 @@ fun TvHomeScreen(state: AppState) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Explorar (la lupa) queda armado en segundo plano: abre al momento
     LaunchedEffect(state.movies, state.series) { kotlinx.coroutines.delay(3000); ExploreCache.warm(state) }
-    val rows = remember(movies, series, platforms, state.movieCats, state.seriesCats, state.refresh, Cloud.rev, com.latmpx.player.data.WeekTop.rev, live, com.latmpx.player.data.SportsLive.hidesPlatforms) {
+    // las filas que salen del catálogo (Top 10, recién agregadas, plataformas, géneros, «para ti») se arman fuera del hilo
+    // de la pantalla y una sola vez por catálogo. Antes se rehacían todas en el hilo de la pantalla cada vez que llegaba
+    // «En vivo ahora» (cada 30 s) o cambiaba la nube: con un catálogo grande la navegación se trababa un par de segundos
+    // y «Series / Películas para ti» se volvían a mezclar
+    val week = com.latmpx.player.data.WeekTop.rev
+    val key = HomeRowsKey(movies, series, state.movieCats, state.seriesCats, platforms, state.refresh, week)
+    val catalog by produceState(HomeRowsCache.get(key), key) {
+        HomeRowsCache.get(key)?.let { value = it; return@produceState }
+        val built = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val top10 = com.latmpx.player.data.WeekTop.top10Home(movies, series)
+            val rest = ArrayList<BrowseRow>()
+            val rm = movies.sortedByDescending { it.added }.take(30)
+            if (rm.isNotEmpty()) rest += BrowseRow.Posters("rm", tNewMovies, rm, onViewAll = { state.push(Route.ExploreAt(type = 1)) })
+            val rs = series.sortedByDescending { it.added }.take(30)
+            if (rs.isNotEmpty()) rest += BrowseRow.Posters("rs", tNewSeries, rs, onViewAll = { state.push(Route.ExploreAt(type = 2)) })
+            platforms.filter { it.key != "xmas" && it.key != "halloween" }.map { p ->
+                val m = Platforms.categoriesFor(safe(state.movieCats), p.kw)
+                val se = Platforms.categoriesFor(safe(state.seriesCats), p.kw)
+                p to (movies.filter { it.categoryId in m } + series.filter { it.categoryId in se }).sortedByDescending { it.added }.take(30)
+            }.filter { it.second.size >= 4 }.take(5).forEach { (p, l) ->
+                rest += BrowseRow.Posters("p_${p.key}", bestOf.replace("%s", p.label), l, onViewAll = { state.push(Route.ExploreAt(platform = p.key)) })
+            }
+            val sfy = series.filter { it.poster.isNotBlank() }.shuffled().take(24)
+            if (sfy.isNotEmpty()) rest += BrowseRow.Posters("sfy", tSeriesForYou, sfy, onViewAll = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.SERIES })
+            preferredGenres.forEach { label ->
+                val kw = Platforms.genres.firstOrNull { it.first == label }?.second ?: return@forEach
+                val m = Platforms.categoriesFor(safe(state.movieCats), kw)
+                val se = Platforms.categoriesFor(safe(state.seriesCats), kw)
+                val l = (movies.filter { it.categoryId in m } + series.filter { it.categoryId in se }).sortedByDescending { it.added }.take(30)
+                if (l.size >= 4) rest += BrowseRow.Posters("g_$label", label, l, onViewAll = { state.push(Route.ExploreAt(genre = label)) })
+            }
+            val mfy = movies.filter { it.poster.isNotBlank() }.shuffled().take(24)
+            if (mfy.isNotEmpty()) rest += BrowseRow.Posters("mfy", tMoviesForYou, mfy, onViewAll = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.MOVIES })
+            HomeRows(top10, rest)
+        }
+        HomeRowsCache.put(key, built)
+        value = built
+    }
+    // lo liviano (plataformas, Continuar viendo, Mi lista y «En vivo ahora») se arma al momento sobre lo de arriba
+    val rows = remember(catalog, platforms, state.refresh, Cloud.rev, live, com.latmpx.player.data.SportsLive.hidesPlatforms) {
         val out = ArrayList<BrowseRow>()
         if (platforms.isNotEmpty() && !com.latmpx.player.data.SportsLive.hidesPlatforms) out += BrowseRow.Plats("plats", tPlats, platforms)
         continueRow(state, tCont) { state.push(Route.Saved(continueWatching = true)) }?.let { out += it }
         val favs = Cloud.favList().filter { it.kind != Kind.LIVE }
         if (favs.isNotEmpty()) out += BrowseRow.Posters("favs", tMyList, favs, onViewAll = { state.push(Route.Saved(continueWatching = false)) })
-        val top10 = com.latmpx.player.data.WeekTop.top10Home(movies, series)
+        val c = catalog
         // «Ver todo» de cada fila: Explorar con su filtro, como browse.php del web player (Top 10 = Mejor valorados)
-        if (top10.isNotEmpty()) out += BrowseRow.Top10("top", tTop, top10, onViewAll = { state.push(Route.ExploreAt(sort = 2)) })
+        if (c != null && c.top10.isNotEmpty()) out += BrowseRow.Top10("top", tTop, c.top10, onViewAll = { state.push(Route.ExploreAt(sort = 2)) })
         // un partido: el menú de canales (como en Deportes), no solo la primera coincidencia
-        if (live.isNotEmpty()) out += BrowseRow.Live("live", tLive, live, onSports = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.SPORTS }) { c -> liveMenu = c }
-        val rm = movies.sortedByDescending { it.added }.take(30)
-        if (rm.isNotEmpty()) out += BrowseRow.Posters("rm", tNewMovies, rm, onViewAll = { state.push(Route.ExploreAt(type = 1)) })
-        val rs = series.sortedByDescending { it.added }.take(30)
-        if (rs.isNotEmpty()) out += BrowseRow.Posters("rs", tNewSeries, rs, onViewAll = { state.push(Route.ExploreAt(type = 2)) })
-        platforms.filter { it.key != "xmas" && it.key != "halloween" }.map { p ->
-            val m = Platforms.categoriesFor(safe(state.movieCats), p.kw)
-            val se = Platforms.categoriesFor(safe(state.seriesCats), p.kw)
-            p to (movies.filter { it.categoryId in m } + series.filter { it.categoryId in se }).sortedByDescending { it.added }.take(30)
-        }.filter { it.second.size >= 4 }.take(5).forEach { (p, l) ->
-            out += BrowseRow.Posters("p_${p.key}", bestOf.replace("%s", p.label), l, onViewAll = { state.push(Route.ExploreAt(platform = p.key)) })
-        }
-        val sfy = series.filter { it.poster.isNotBlank() }.shuffled().take(24)
-        if (sfy.isNotEmpty()) out += BrowseRow.Posters("sfy", tSeriesForYou, sfy, onViewAll = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.SERIES })
-        preferredGenres.forEach { label ->
-            val kw = Platforms.genres.firstOrNull { it.first == label }?.second ?: return@forEach
-            val m = Platforms.categoriesFor(safe(state.movieCats), kw)
-            val se = Platforms.categoriesFor(safe(state.seriesCats), kw)
-            val l = (movies.filter { it.categoryId in m } + series.filter { it.categoryId in se }).sortedByDescending { it.added }.take(30)
-            if (l.size >= 4) out += BrowseRow.Posters("g_$label", label, l, onViewAll = { state.push(Route.ExploreAt(genre = label)) })
-        }
-        val mfy = movies.filter { it.poster.isNotBlank() }.shuffled().take(24)
-        if (mfy.isNotEmpty()) out += BrowseRow.Posters("mfy", tMoviesForYou, mfy, onViewAll = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.MOVIES })
+        if (live.isNotEmpty()) out += BrowseRow.Live("live", tLive, live, onSports = { state.stack.clear(); state.tab = com.latmpx.player.ui.Tab.SPORTS }) { cc -> liveMenu = cc }
+        if (c != null) out += c.rest
         out
     }
     TvBrowse(state, pool, "home", rows)

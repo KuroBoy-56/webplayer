@@ -55,7 +55,8 @@ import kotlinx.coroutines.coroutineScope
 
 /** lo que muestra la portada: un título (con su fondo y sinopsis si ya se encontraron) o un nombre y un texto */
 // live: con el foco en un partido de «En vivo ahora» (TvLiveRow.kt)
-data class StageInfo(val item: Item?, val art: TvHero? = null, val title: String = "", val plot: String = "", val live: com.latmpx.player.data.SportEvent? = null)
+/** bg: fondo sin título propio (un género: el fondo de su título más destacado, como Roku) */
+data class StageInfo(val item: Item?, val art: TvHero? = null, val title: String = "", val plot: String = "", val live: com.latmpx.player.data.SportEvent? = null, val bg: TvHero? = null)
 
 /** fondos ya buscados de los títulos enfocados (null = no tiene): al volver a enfocarlos salen al instante */
 internal object FocusArt {
@@ -99,10 +100,10 @@ fun TvStageView(info: StageInfo, compact: Boolean, h: Dp, w: Dp, pad: Dp) {
     var last by remember { mutableStateOf<TvHero?>(HeroCache.last) }
     val shown = when {
         artUrl.isNotBlank() -> art ?: TvHero(item!!, artUrl, "", item.plot, "")
-        item == null -> last
+        item == null -> info.bg?.takeIf { it.backdrop.isNotBlank() } ?: last
         else -> null
     }
-    LaunchedEffect(shown?.backdrop) { if (shown != null && item != null) { last = shown; HeroCache.last = shown } }
+    LaunchedEffect(shown?.backdrop) { if (shown != null && (item != null || info.bg != null)) { last = shown; HeroCache.last = shown } }
     Box(Modifier.fillMaxSize().background(NfBg)) {
         if (shown != null) {
             Crossfade(targetState = shown, animationSpec = tween(500), label = "portada") { hh -> HeroBackdrop(hh) }
