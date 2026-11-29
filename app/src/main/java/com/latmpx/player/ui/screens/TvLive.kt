@@ -213,7 +213,8 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
 
     Row(Modifier.fillMaxSize().background(LvBg)) {
         /* ---------- categorías ---------- */
-        Column(Modifier.width(196.dp).fillMaxHeight().background(LvPanel)) {
+        // anchos como webOS / Roku (carpetas 440 px, canales 760 px en 1080p): los nombres de las carpetas ya no se aprietan
+        Column(Modifier.width(250.dp).fillMaxHeight().background(LvPanel)) {
             Text(stringResource(R.string.categories).uppercase(), color = LvDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp)) {
                 items(cats, key = { it.first }) { (id, name) ->
@@ -222,7 +223,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
             }
         }
         /* ---------- canales ---------- */
-        Column(Modifier.width(372.dp).fillMaxHeight().background(LvBg)) {
+        Column(Modifier.width(420.dp).fillMaxHeight().background(LvBg)) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(cats.firstOrNull { it.first == cat }?.second ?: stringResource(R.string.channels), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(pluralStringResource(R.plurals.channels_count, shown.size, shown.size), color = LvDim, fontSize = 12.sp)
@@ -250,7 +251,8 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
           // la miniatura deja sitio a la guía: a lo sumo 46 % del alto
           val previewH = minOf(maxWidth * (9f / 16f), maxHeight * 0.46f)
           Column(Modifier.fillMaxSize()) {
-            PreviewBox(preview, selected, selected?.let { numbers[it.id] } ?: 0, Modifier.fillMaxWidth().height(previewH))
+            // siempre 16:9 (antes, con la altura limitada, ocupaba todo el ancho y el video se veía estirado)
+            PreviewBox(preview, selected, selected?.let { numbers[it.id] } ?: 0, Modifier.width(previewH * (16f / 9f)).height(previewH))
             // debajo de la miniatura: la guía del canal (antes aquí iban las instrucciones de las teclas)
             TvEpgTimeline(
                 selected, guide, now, timelineEntry,
@@ -276,10 +278,10 @@ private fun CategoryRow(name: String, count: Int, selected: Boolean, onSelect: (
             Box(Modifier.width(3.dp).height(16.dp).background(if (selected && !f) NfRed else Color.Transparent, RoundedCornerShape(2.dp)))
             Spacer(Modifier.width(8.dp))
             Text(
-                name, color = if (f) Color.Black else if (selected) Color.White else LvText.copy(alpha = 0.8f), fontSize = 14.sp,
+                name, color = if (f) Color.Black else if (selected) Color.White else LvText.copy(alpha = 0.8f), fontSize = 17.sp,
                 fontWeight = if (f || selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            Text("$count", color = if (f) Color(0xFF555555) else LvDim, fontSize = 12.sp)
+            Text("$count", color = if (f) Color(0xFF555555) else LvDim, fontSize = 14.sp)
         }
     }
 }
@@ -313,7 +315,7 @@ private fun LvChannelRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(4.dp).height(58.dp).background(if (f) NfRed else Color.Transparent))
-            Text("$number", color = if (f) Color.White else LvDim, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
+            Text("$number", color = if (f) Color.White else LvDim, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
             Spacer(Modifier.width(10.dp))
             ChannelLogoBox(ch.poster, Modifier.size(62.dp, 40.dp))
             Spacer(Modifier.width(12.dp))
@@ -321,10 +323,10 @@ private fun LvChannelRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (playing) Box(Modifier.size(7.dp).background(NfRed, CircleShape))
                     if (playing) Spacer(Modifier.width(6.dp))
-                    Text(ch.name, color = if (f) Color.White else LvText, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ch.name, color = if (f) Color.White else LvText, fontSize = 17.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (cur != null) {
-                    Text(cur.title, color = if (f) Color(0xFFCFCFD8) else LvDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text(cur.title, color = if (f) Color(0xFFCFCFD8) else LvDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     Spacer(Modifier.height(4.dp))
                     EpgBar(cur, now, Modifier.fillMaxWidth(0.9f))
                 }

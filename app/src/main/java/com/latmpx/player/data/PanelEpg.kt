@@ -53,7 +53,7 @@ object PanelEpg {
                     val s = e.optLong("s") * 1000
                     val en = e.optLong("e") * 1000
                     if (s <= 0 || en <= 0) null else EpgEntry(e.s("t"), e.s("d"), s, en)
-                }.sortedBy { it.start }
+                }.cleanGuide()
             }
             return current(cache[ch.id].orEmpty())
         }
