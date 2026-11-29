@@ -62,7 +62,7 @@ fun PanelAlertDialog(alert: Alerts.Alert, onClose: () -> Unit) {
             Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xCC1A0003), Color(0xF2000000)), radius = 1400f)),
             contentAlignment = Alignment.Center,
         ) {
-            // pantallas bajas (TV de 540 dp, celular acostado): todo un poco más chico
+            // pantallas bajas (TV de 480p con 540 dp, celular acostado): todo un poco más chico
             val small = maxHeight < 600.dp
             val margin = if (tv) 24.dp else 16.dp
             // TV: compacta, como mucho el 80 % del alto y ~42 % del ancho (entre 300 y 440 dp); celular: como siempre
