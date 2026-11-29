@@ -19,7 +19,7 @@
   <main>
     <h1>MPX Player para VIDAA (Hisense)</h1>
     <p>Este botón agrega MPX Player a las aplicaciones del televisor. Solo funciona si el televisor permite instalar
-      apps desde esta página (ver el README de la rama vidaaOS).</p>
+      apps desde esta página.</p>
     <button id="go" autofocus>Instalar en el televisor</button>
     <div id="msg"></div>
     <p>Si no se puede instalar, abre la app en el navegador del televisor con la dirección <code id="url"></code>
@@ -35,7 +35,7 @@
     function say(t) { document.getElementById('msg').textContent = t; }
     document.getElementById('go').onclick = function () {
       if (typeof window.Hisense_installApp !== 'function') {
-        say('Este televisor no deja instalar apps desde esta página. Usa la dirección de abajo en el navegador.');
+        say('Este televisor solo deja instalar apps desde páginas autorizadas por Hisense. Abre MPX Player en el navegador con la dirección de abajo y guárdala en favoritos.');
         return;
       }
       say('Instalando...');
