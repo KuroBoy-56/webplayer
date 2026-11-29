@@ -55,7 +55,7 @@ const clock = () => {
 // El reloj y el foco del menú no deben volver a dibujar toda la sección.
 const SectionContent = memo(function SectionContent({ section, active, back }: { section: Section; active: boolean; back: number }) {
   useBrandRev();
-  if (section === 'home' || section === 'series' || section === 'movies') return <Browse key={section} section={section} active={active} />;
+  if (section === 'home' || section === 'series' || section === 'movies') return <Browse key={section} section={section} active={active} back={back} />;
   if (section === 'live') return <Live active={active} />;
   if (section === 'sports') return <Sports active={active} back={back} />;
   if (section === 'mylist') return <MyList />;
