@@ -271,6 +271,9 @@ fun PhoneLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>
         value = g.take(15)
     }
     val nowProg = guide?.firstOrNull { it.start <= now && it.end > now }
+    // un toque en la guía: la guía completa del canal, para recorrerla y agendar avisos (la X la cierra)
+    var guideOpen by remember { mutableStateOf(false) }
+    if (guideOpen) sel?.let { ch -> PhoneGuideSheet(s, ch, shown) { guideOpen = false } }
     // la guía va dentro de la lista: el programa de ahora y los 2 siguientes (como la web en el teléfono)
     val side = LocalIsTablet.current && LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val progs = if (sel == null) emptyList() else guide.orEmpty().filter { it.end > now }.take(if (side) 10 else 3)
@@ -301,7 +304,7 @@ fun PhoneLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>
                     Text(stringResource(R.string.program_guide), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().background(TvCol).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp))
                 }
-                items(progs, key = { "g${it.start}" }) { p -> Box(Modifier.background(TvCol)) { ProgramRow(p, now) } }
+                items(progs, key = { "g${it.start}" }) { p -> Box(Modifier.background(TvCol)) { ProgramRow(p, now) { guideOpen = true } } }
             }
             // la categoría queda fija arriba de la lista al bajar por los canales
             stickyHeader(key = "cat") {
@@ -407,7 +410,7 @@ fun PhoneLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>
                     if (guide != null && progs.isEmpty()) item(key = "none") {
                         Text(stringResource(R.string.guide_unavailable), color = TvEmpty, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                     }
-                    items(progs, key = { "g${it.start}" }) { p -> ProgramRow(p, now) }
+                    items(progs, key = { "g${it.start}" }) { p -> ProgramRow(p, now) { guideOpen = true } }
                 }
             }
             if (side) channelList(Modifier.padding(start = leftW).fillMaxSize(), false)
@@ -622,9 +625,9 @@ private fun LiveRow(ch: Item, index: Int, shown: List<Item>, active: Boolean, fa
 
 /** programa de la guía, como .tv-prog de la web (el actual resaltado en rojo) */
 @Composable
-private fun ProgramRow(p: EpgEntry, now: Long) {
+private fun ProgramRow(p: EpgEntry, now: Long, onClick: () -> Unit) {
     val on = p.start <= now && p.end > now
-    Column(Modifier.fillMaxWidth().background(if (on) Color(0x1FE50914) else Color.Transparent)) {
+    Column(Modifier.fillMaxWidth().background(if (on) Color(0x1FE50914) else Color.Transparent).clickable { onClick() }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text("${hm(p.start)} - ${hm(p.end)}", color = if (on) NfRed else Color(0xFF999999), fontSize = 14.sp, modifier = Modifier.width(104.dp))
             Column(Modifier.weight(1f)) {
