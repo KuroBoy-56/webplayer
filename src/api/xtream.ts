@@ -311,6 +311,14 @@ export async function seriesInfo(s: Session, id: string): Promise<SeriesInfo | n
 
 export type EpgEntry = { t: string; d: string; s: number; e: number };
 
+/** guía ordenada y sin solapes: cada programa termina, como mucho, cuando empieza el siguiente (algunas guías traen un
+ * fin equivocado y un programa de las 23:00 seguía «en vivo» a la 1 de la mañana); sin repetidos ni sin duración */
+export function cleanGuide(list: EpgEntry[]): EpgEntry[] {
+  const seen = new Set<number>();
+  const l = list.filter(e => e.e > e.s).sort((a, b) => a.s - b.s).filter(e => (seen.has(e.s) ? false : (seen.add(e.s), true)));
+  return l.map((e, i) => (l[i + 1] && e.e > l[i + 1].s ? { ...e, e: l[i + 1].s } : e)).filter(e => e.e > e.s);
+}
+
 // La guía de la vista previa y la del reproductor comparten una petición.
 // Solo memoria, separada por sesión y limitada a 64 canales / 60 segundos.
 const epgCache = new Map<string, { until: number; entries: EpgEntry[] }>();
@@ -349,5 +357,5 @@ async function fetchChannelEpg(s: Session, ch: { id: string; epg: string; name: 
     const lst = pj && pj.epg && Array.isArray(pj.epg[ch.id]) ? pj.epg[ch.id] : [];
     out = lst.filter((e: any) => int(e.e) > now).map((e: any) => ({ t: str(e.t), d: str(e.d), s: int(e.s), e: int(e.e) }));
   }
-  return out.sort((a, b) => a.s - b.s).slice(0, 6);
+  return cleanGuide(out).slice(0, 6);
 }
