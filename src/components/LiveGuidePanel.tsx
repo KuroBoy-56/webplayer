@@ -345,6 +345,7 @@ export default function LiveGuidePanel({ channels, index, epg, guideFor, setGuid
       bump();
     });
   };
+  const hideList = inProgs && rows.length > 0;
   const marks = markedIds();
   const start = Math.max(0, focused - 3);
   const sc = useScroller(channels.map((_, i) => i * px(ROW)), channels.length * px(ROW));
@@ -356,6 +357,9 @@ export default function LiveGuidePanel({ channels, index, epg, guideFor, setGuid
     <View style={s.root}>
       <Text style={s.clock}>{clock(now)}</Text>
       <View style={s.cols}>
+        {/* en la programación (▶) la lista de canales se esconde: la programación, los días y la descripción (más ancha)
+            pasan a la izquierda; ◀ la vuelve a montar con el foco en el canal (chKey). Sin programas sigue a la vista */}
+        {hideList ? null : (
         <View style={s.colList}>
           <Text style={s.folder} numberOfLines={1}>
             {(folder || t('Canales')).toUpperCase()}
@@ -388,7 +392,8 @@ export default function LiveGuidePanel({ channels, index, epg, guideFor, setGuid
           />
           <Text style={s.hint}>{inProgs ? t('OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales') : t('OK: ver  ·  ▶: programación')}</Text>
         </View>
-        <View style={s.colMid}>
+        )}
+        <View style={[s.colMid, hideList && s.colMidWide]}>
           {ch ? <Header c={ch} n={focused + 1} folder={folder} /> : null}
           {rows.length ? (
             <FlatList
@@ -422,6 +427,7 @@ export default function LiveGuidePanel({ channels, index, epg, guideFor, setGuid
           ) : (
             <Text style={s.dimText}>{g ? t('Sin información') : t('Cargando guía…')}</Text>
           )}
+          {hideList ? <Text style={s.hint}>{t('OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales')}</Text> : null}
         </View>
         <View style={s.colDays}>
           {days.map(d => (
@@ -469,6 +475,7 @@ const s = themed(() =>
     cols: { flex: 1, flexDirection: 'row' },
     colList: { width: px(520) },
     colMid: { width: px(600), marginLeft: px(24), paddingTop: px(60), overflow: 'hidden' },
+    colMidWide: { marginLeft: 0 },
     colDays: { width: px(190), marginLeft: px(24), paddingTop: px(160) },
     colDesc: { flex: 1, marginLeft: px(24), marginTop: px(160) },
     folder: { color: '#fff', fontSize: px(30), fontWeight: '800', letterSpacing: px(1), marginLeft: px(10), marginBottom: px(16) },
