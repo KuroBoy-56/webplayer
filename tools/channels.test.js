@@ -52,3 +52,12 @@ test('similarity es el ratio normalizado de Levenshtein', () => {
   assert.ok(Math.abs(similarity('sport tyc', 'sports tyc') - 0.9) < 1e-9);
   assert.strictEqual(similarity('', 'a'), 0);
 });
+
+test('país de la emisión: entre varios «ESPN 2» se elige el del país que manda el panel', () => {
+  const list = ['ESPN 2 MX', 'HN: ESPN 2', 'ESPN 2 (AR)'];
+  assert.strictEqual(findTvIn(list, 'ESPN 2', 'Honduras'), 1);
+  assert.strictEqual(findTvIn(list, 'ESPN 2', 'Argentina'), 2);
+  assert.strictEqual(findTvIn(list, 'ESPN 2', 'México'), 0);
+  // sin canal de ese país: el de siempre
+  assert.strictEqual(findTvIn(list, 'ESPN 2', 'Chile'), findTvIn(list, 'ESPN 2'));
+});
