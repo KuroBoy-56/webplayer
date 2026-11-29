@@ -7,7 +7,7 @@ import { b64Decode } from '../lib/crypto';
 import { http, json } from '../lib/http';
 import { enc, int, nowSec, parseIso, str } from '../lib/util';
 import { cloud, Session } from '../api/panel';
-import { api, EpgEntry } from '../api/xtream';
+import { api, cleanGuide, EpgEntry } from '../api/xtream';
 
 export type GuideCh = { id: string; epg: string; name: string };
 
@@ -62,10 +62,9 @@ export async function panelBatch(list: GuideCh[]): Promise<void> {
         const lst = Array.isArray(epg[c.id]) ? epg[c.id] : [];
         panel.set(
           c.id,
-          lst
+          cleanGuide(lst
             .map((e: any) => ({ t: str(e.t), d: str(e.d), s: int(e.s), e: int(e.e) }))
-            .filter((e: EpgEntry) => e.s > 0 && e.e > e.s)
-            .sort((a: EpgEntry, b: EpgEntry) => a.s - b.s),
+            .filter((e: EpgEntry) => e.s > 0 && e.e > e.s)),
         );
       }
     } catch {
@@ -116,6 +115,7 @@ export async function fullGuide(s: Session, ch: GuideCh, neighbors: GuideCh[]): 
     const p = inWin(panel.get(ch.id) || []);
     if (p.some(e => e.e > nowSec())) g = p;
   }
+  g = cleanGuide(g);
   if (g.length) {
     full.delete(ch.id);
     full.set(ch.id, { at: Date.now(), g });
