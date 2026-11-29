@@ -565,6 +565,17 @@ const fr: Record<Key, string> = {
   "Sin guía de programación para {x}": "Aucun guide des programmes pour {x}",
   "OK: ver  ·  ▶: guía del canal": "OK : regarder  ·  ▶ : guide de la chaîne",
   "OK: ver el canal  ·  ◀: volver a la lista": "OK : regarder la chaîne  ·  ◀ : retour à la liste",
+  "Terminó: {x}": "Terminé : {x}",
+  "¡Empezó! {x}": "C’est parti ! {x}",
+  "Empieza en {n} min: {x}": "Commence dans {n} min : {x}",
+  "Este programa ya terminó": "Ce programme est déjà terminé",
+  "Listo: te avisaremos cuando empiece": "C’est fait : nous vous préviendrons au début",
+  "Aviso quitado": "Rappel supprimé",
+  "Empieza en menos de 5 minutos: ya no se puede agendar": "Il commence dans moins de 5 minutes : impossible de le programmer",
+  "No se pudo guardar el aviso. Inténtalo otra vez.": "Le rappel n’a pas pu être enregistré. Réessayez.",
+  "Los avisos de programas necesitan un perfil elegido": "Les rappels de programmes nécessitent un profil choisi",
+  "OK: ver  ·  ▶: programación": "OK : regarder  ·  ▶ : programmes",
+  "OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales": "OK : regarder le direct ou me rappeler un programme à venir  ·  ◀ : chaînes",
 };
 
 export default fr;

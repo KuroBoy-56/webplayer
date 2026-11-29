@@ -564,6 +564,17 @@ const en = {
   "Sin guía de programación para {x}": "No TV guide for {x}",
   "OK: ver  ·  ▶: guía del canal": "OK: watch  ·  ▶: channel guide",
   "OK: ver el canal  ·  ◀: volver a la lista": "OK: watch the channel  ·  ◀: back to the list",
+  "Terminó: {x}": "Ended: {x}",
+  "¡Empezó! {x}": "Started! {x}",
+  "Empieza en {n} min: {x}": "Starts in {n} min: {x}",
+  "Este programa ya terminó": "This program has already ended",
+  "Listo: te avisaremos cuando empiece": "Done: we will let you know when it starts",
+  "Aviso quitado": "Reminder removed",
+  "Empieza en menos de 5 minutos: ya no se puede agendar": "It starts in less than 5 minutes: it can no longer be scheduled",
+  "No se pudo guardar el aviso. Inténtalo otra vez.": "The reminder could not be saved. Please try again.",
+  "Los avisos de programas necesitan un perfil elegido": "Program reminders need a chosen profile",
+  "OK: ver  ·  ▶: programación": "OK: watch  ·  ▶: schedule",
+  "OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales": "OK: watch the live one or remind me of an upcoming one  ·  ◀: channels",
 };
 
 export default en;
