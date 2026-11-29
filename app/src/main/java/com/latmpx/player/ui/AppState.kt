@@ -146,6 +146,7 @@ class AppState {
                 if (shown.first.isNotEmpty() || kids) liveCats = shown.first
                 live = shown.second
                 com.latmpx.player.player.Play.liveFolders = shown.first.associate { it.id to it.name }
+                com.latmpx.player.data.Sports.folders = com.latmpx.player.player.Play.liveFolders
             }
         }
         shownKeys = if (kids) (movies + series + live).mapTo(HashSet()) { it.key } else emptySet()
