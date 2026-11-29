@@ -1,4 +1,6 @@
 package com.latmpx.player.ui
+
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.res.stringResource
 import com.latmpx.player.tr
 import com.latmpx.player.R
@@ -312,19 +314,19 @@ private fun TvProfileMenu(name: String, onDismiss: () -> Unit, onPick: (Int) -> 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color(0x8C000000)), contentAlignment = Alignment.TopStart) {
             Column(
-                Modifier.padding(start = (LocalConfiguration.current.screenWidthDp * 0.04f).dp, top = 64.dp).widthIn(min = 260.dp, max = 340.dp)
-                    .background(Color(0xFA1F1F1F), RoundedCornerShape(12.dp)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(12.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(start = 40.dp, top = 79.dp).width(339.dp)
+                    .background(Color(0xFA1F1F1F), RoundedCornerShape(12.dp)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(12.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                 listOf(R.string.prof_switch, R.string.prof_manage, R.string.account).forEachIndexed { i, res ->
                     FocusBox(
                         onClick = { onPick(i) }, modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                         shape = RoundedCornerShape(8.dp), focusScale = 1.03f,
                     ) { f ->
                         Text(
-                            stringResource(res), color = if (f) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth().background(if (f) Color.White else Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                            stringResource(res), color = if (f) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().height(37.dp).background(if (f) Color.White else Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp).wrapContentHeight(Alignment.CenterVertically),
                         )
                     }
                 }

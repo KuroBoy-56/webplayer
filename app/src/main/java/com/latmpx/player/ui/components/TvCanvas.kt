@@ -27,14 +27,15 @@ private const val TV_H = 720f
  */
 const val TV_FONT = 1.25f
 
-/** pantallas de menos de 720 de alto (480p, 576p): el lienzo de antes, si no las letras quedarían ilegibles */
+/** pantallas de menos de 600 de alto (480p, 576p): el lienzo de antes, si no las letras quedarían ilegibles. Un 720p con
+ * la barra de estado (690 de alto, emuladores y algunos TV Box) usa el de 1280 × 720: antes caía aquí y todo salía un tercio más grande */
 private const val SD_W = 960f
 private const val SD_H = 540f
 
 /** cuántos píxeles por dp usa la TV con esa pantalla: 480p ≈ 0,89, 720p = 1, 1080p = 1,5, 4K = 3 */
 fun tvScale(widthPx: Int, heightPx: Int): Float = when {
     widthPx <= 0 || heightPx <= 0 -> 0f
-    heightPx < 720 -> minOf(widthPx / SD_W, heightPx / SD_H)
+    heightPx < 600 -> minOf(widthPx / SD_W, heightPx / SD_H)
     else -> minOf(widthPx / TV_W, heightPx / TV_H)
 }
 
