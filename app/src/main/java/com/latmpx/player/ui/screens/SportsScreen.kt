@@ -231,7 +231,8 @@ fun SportsScreen(state: AppState) {
     // recordatorio en la nube (solo con perfiles): el celular de la misma línea y perfil avisa 30 y 10 min antes y al empezar
     fun remindOpt(e: SportEvent): MenuOpt? {
         val st = spStatus(e, d.sports[e.sport], now)
-        if (!MatchCloud.on || st == SpStatus.POSTPONED || st == SpStatus.FIN || now >= ending(e)) return null
+        // solo partidos que todavía no empezaron: uno en vivo ya no tiene nada que recordar
+        if (!MatchCloud.on || st == SpStatus.POSTPONED || st == SpStatus.FIN || st == SpStatus.LIVE || now >= e.start) return null
         val on = e.id in MatchCloud.marked
         return MenuOpt(tr(if (on) R.string.rm_off else R.string.rm_on), tr(R.string.rm_desc)) {
             menu = null
