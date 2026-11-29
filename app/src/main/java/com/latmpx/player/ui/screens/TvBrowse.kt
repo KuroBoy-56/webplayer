@@ -96,6 +96,7 @@ private const val BUTTONS_TOP = 700f
  * al bajar a las filas, la portada muestra el título enfocado y se ve una sola fila. Arriba desde la primera fila vuelve a
  * los botones; desde las demás, a la fila de arriba.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TvBrowse(state: AppState, pool: List<Item>, cacheKey: String, rows: List<BrowseRow>) {
     val ctx = LocalContext.current
@@ -165,6 +166,22 @@ fun TvBrowse(state: AppState, pool: List<Item>, cacheKey: String, rows: List<Bro
         infoJob?.cancel()
         info = StageInfo(null, title = title, plot = plot)
     }
+    // un género: su nombre y, de fondo, el de su título más destacado (como Roku); si ese título no tiene fondo propio
+    // se busca (servidor y luego TMDB) como al enfocar un póster y queda guardado
+    fun focusGenre(c: GenreCard, plot: String) {
+        infoJob?.cancel()
+        val f = c.feat
+        val known = f?.let { FocusArt.map[it.key] } ?: f?.takeIf { it.backdrop.isNotBlank() }?.let { TvHero(it, it.backdrop, "", it.plot, "") }
+        info = StageInfo(null, title = c.label, plot = plot, bg = known)
+        if (f == null || known != null || f.key in FocusArt.none || (f.kind != Kind.MOVIE && f.kind != Kind.SERIES)) return
+        infoJob = scope.launch {
+            delay(350)
+            val s = state.session ?: return@launch
+            val got = runCatching { resolveHero(s, f) }.getOrNull()
+            if (got != null) FocusArt.map[f.key] = got else FocusArt.none += f.key
+            if (got != null && info.item == null && info.title == c.label) info = info.copy(bg = got)
+        }
+    }
     // un partido: la portada muestra su imagen o la cancha con los dos escudos (sin nada de eso, el último fondo)
     fun focusLive(c: TvLiveCard, plot: String) {
         infoJob?.cancel()
@@ -207,22 +224,44 @@ fun TvBrowse(state: AppState, pool: List<Item>, cacheKey: String, rows: List<Bro
         // filas: una por ranura del alto de la zona de abajo
         val slot = h - (ROWS_IN * k).dp
         val top by animateDpAsState(((if (inRows || heroItem == null) ROWS_IN else ROWS_HERO) * k).dp, tween(300), label = "filas")
-        LazyColumn(
-            Modifier.fillMaxWidth().height(slot).offset(y = top).clipToBounds(),
-            state = list,
-        ) {
-            itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
-                Box(Modifier.fillMaxWidth().height(slot).onFocusChanged { if (it.hasFocus) focusRow(i) }) {
-                    RowSlot(state, r, slot, ::focusItem, ::focusLabel, ::focusLive)
+        // la fila enfocada la pone arriba solo focusRow (una por ranura): el sistema no corre la lista por su cuenta para
+        // mostrar la tarjeta enfocada (antes, al crecer con el foco o en «En vivo ahora», la corría un poco y se asomaba la
+        // fila de arriba, p. ej. el borde del Top 10); las filas de adentro siguen corriéndose solas de lado
+        val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides RowsNoAutoScroll) {
+            LazyColumn(
+                Modifier.fillMaxWidth().height(slot).offset(y = top).clipToBounds(),
+                state = list,
+            ) {
+                itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) {
+                        Box(Modifier.fillMaxWidth().height(slot).onFocusChanged { if (it.hasFocus) focusRow(i) }) {
+                            RowSlot(state, r, slot, ::focusItem, ::focusLabel, ::focusLive, ::focusGenre)
+                        }
+                    }
+                }
+            }
+        }
+        // si algo dejó la lista corrida (una fila a medias), al detenerse vuelve a la fila enfocada, entera y sola
+        LaunchedEffect(list) {
+            androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { moving ->
+                if (!moving && inRows && rowIdx < rows.size && (list.firstVisibleItemIndex != rowIdx || list.firstVisibleItemScrollOffset != 0)) {
+                    runCatching { list.animateScrollToItem(rowIdx) }
                 }
             }
         }
     }
 }
 
+/** la lista de filas no se corre sola para mostrar lo enfocado (solo focusRow la mueve, fila por fila) */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private object RowsNoAutoScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
 /** una fila dentro de su ranura: título y carátulas del alto justo para que se vea completa y sola */
 @Composable
-private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -> Unit, focusLabel: (String, String) -> Unit, focusLive: (TvLiveCard, String) -> Unit) {
+private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -> Unit, focusLabel: (String, String) -> Unit, focusLive: (TvLiveCard, String) -> Unit, focusGenre: (GenreCard, String) -> Unit) {
     val cardH = (slot - 78.dp).coerceAtLeast(120.dp)
     val cardW = cardH * (2f / 3f)
     val open: (Item) -> Unit = { state.push(Route.Detail(it)) }
@@ -272,7 +311,7 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 itemsIndexed(r.cards, key = { _, c -> c.label }) { i, c ->
                     val plot = genrePlot.replace("%s", c.label) + (c.feat?.let { "   ·   " + featured.replace("%s", it.name) } ?: "")
-                    TvGenreTile(c, cardH * 0.86f, onFocus = { focusLabel(c.label, plot) }) { r.onPick(i) }
+                    TvGenreTile(c, cardH * 0.86f, onFocus = { focusGenre(c, plot) }) { r.onPick(i) }
                 }
             }
         }

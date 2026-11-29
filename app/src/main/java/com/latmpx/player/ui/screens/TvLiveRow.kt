@@ -77,6 +77,21 @@ private val SOLO_SPORTS = setOf("fighting", "boxing", "wrestling", "mma", "motor
  * (elegidos en el celular o la computadora, en la nube), todos los de hoy de esos equipos. Se pregunta cada ttl
  * (30 s) mientras Inicio se ve. Solo salen los que tienen un canal en la lista del cliente.
  */
+/** índice de los canales en vivo para buscar los partidos: el mismo mientras no cambien los canales, sus carpetas visibles ni las reglas */
+private object LivePrepCache {
+    private var live: List<com.latmpx.player.data.Item>? = null
+    private var cats: List<com.latmpx.player.data.Category>? = null
+    private var sig: String? = null
+    private var sc: SpChans? = null
+    @Synchronized
+    fun get(l: List<com.latmpx.player.data.Item>, c: List<com.latmpx.player.data.Category>, r: com.latmpx.player.data.MatchRules): SpChans {
+        val k = r.eventCategory.pattern + "|" + r.stop.size + "|" + r.alias.size + "|" + r.fullName + "|" +
+            com.latmpx.player.data.Store.visibleCats(c).size + "|" + com.latmpx.player.data.Profiles.current?.id
+        sc?.let { if (l === live && c === cats && k == sig) return it }
+        return SpChans(l, Sports.prepare(l, c, r), c).also { live = l; cats = c; sig = k; sc = it }
+    }
+}
+
 @Composable
 fun rememberTvLive(state: AppState): List<TvLiveCard> {
     val active = MatchCloud.on && state.session != null
@@ -104,8 +119,9 @@ fun rememberTvLive(state: AppState): List<TvLiveCard> {
     val cards by produceState<List<TvLiveCard>>(emptyList(), d, agenda, state.live, state.liveCats, pref, lgs) {
         if (d == null || !d.enabled || state.live.isEmpty()) { value = emptyList(); return@produceState }
         value = withContext(Dispatchers.Default) {
-            val prepared = Sports.prepare(state.live, state.liveCats, d.rules)
-            val sc = SpChans(state.live, prepared, state.liveCats)
+            // el índice de los canales se arma una vez por lista de canales (antes cada 30 s: mucha memoria que limpiar)
+            val sc = LivePrepCache.get(state.live, state.liveCats, d.rules)
+            val prepared = sc.prepared
             val ids = d.events.map { it.id }.toHashSet()
             val now = System.currentTimeMillis()
             val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
