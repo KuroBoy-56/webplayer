@@ -1255,3 +1255,17 @@ test('guía dentro del canal: ventana de ayer a pasado mañana y días a las 00:
   assert.equal(to, Math.floor(new Date(2026, 10, 28).getTime() / 1000));
   assert.equal(g.dayStart(now), Math.floor(new Date(2026, 10, 25).getTime() / 1000));
 });
+
+test('guía sin solapes: un programa con fin equivocado ya no queda «en vivo» cuando empezó el siguiente', () => {
+  const { cleanGuide } = require('../src/api/xtream.ts');
+  const h = 3600;
+  const g = cleanGuide([
+    { t: 'Noticias', d: '', s: 23 * h, e: 23 * h + 8 * h },
+    { t: 'Película', d: '', s: 24 * h, e: 26 * h },
+    { t: 'Película', d: '', s: 24 * h, e: 26 * h },
+    { t: 'Vacío', d: '', s: 30 * h, e: 30 * h },
+  ]);
+  assert.deepEqual(g.map(e => [e.t, e.s, e.e]), [['Noticias', 23 * h, 24 * h], ['Película', 24 * h, 26 * h]]);
+  const now = 25 * h;
+  assert.equal(g.find(e => e.s <= now && now < e.e).t, 'Película');
+});
