@@ -42,6 +42,26 @@ object MatchCloud {
     fun brandName(): String = brand.ifBlank { Tenant.nameOr("MPX Player") }
 
     private fun url() = PanelUrl.api("alerts.php")
+
+    /** motivo del último aviso que el panel no guardó (su texto, p. ej. «solo más de 5 minutos antes»), o null */
+    @Volatile var lastError: String? = null
+
+    /**
+     * Envía a alerts.php con la app («platform»: el panel decide por app si hay perfiles y avisos; un token viejo sin la
+     * app daba «enabled: false» y el aviso no se guardaba). Si el panel no lo acepta, otra vez con un token nuevo.
+     */
+    private suspend fun send(body: JSONObject): JSONObject? = withContext(Dispatchers.IO) {
+        lastError = null
+        body.put("platform", Tenant.APP)
+        var j = Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) }?.json()
+        val code = j?.optString("code").orEmpty()
+        if ((j == null || !j.optBoolean("success") || !j.optBoolean("enabled")) && code != "too_late" && code != "profile_gone") {
+            Store.cloudToken = null
+            j = Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) }?.json()
+        }
+        if (j == null || !j.optBoolean("success")) lastError = j?.optString("error")?.takeIf { it.isNotBlank() }
+        j
+    }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private suspend fun apply(j: JSONObject?) = withContext(Dispatchers.Main) {
@@ -101,8 +121,7 @@ object MatchCloud {
             kotlinx.coroutines.delay(700)
             val body = JSONObject().put("action", "set_prefs").put("prefs", prefsJson())
             Profiles.param().takeIf { it.isNotEmpty() }?.let { body.put("profile", it) }
-            val r = Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) }
-            val j = r?.json()
+            val j = send(body)
             withContext(Dispatchers.Main) { if (j != null && j.optBoolean("success")) at = System.currentTimeMillis() }
         }
     }
@@ -114,7 +133,7 @@ object MatchCloud {
         if (!on || (!force && prof == atProf && System.currentTimeMillis() - at < 300_000L)) return
         atProf = prof
         val r = withContext(Dispatchers.IO) {
-            Cloud.call { t -> Net.get(url() + "?token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) }
+            Cloud.call { t -> Net.get(url() + "?platform=" + enc(Tenant.APP) + "&token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) }
         }
         apply(r?.json())
         // la primera vez: lo que este equipo tenía guardado sube a la nube (las otras apps lo toman de ahí)
@@ -128,8 +147,7 @@ object MatchCloud {
         list.forEach { t -> arr.put(JSONObject().put("n", t.name).put("l", t.label).put("b", t.badge).put("lg", t.league).put("sp", t.sport)) }
         val body = JSONObject().put("action", "set_teams").put("teams", arr)
         Profiles.param().takeIf { it.isNotEmpty() }?.let { body.put("profile", it) }
-        val r = withContext(Dispatchers.IO) { Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) } }
-        return apply(r?.json())
+        return apply(send(body))
     }
 
     /** marca o quita el recordatorio de un partido; true si quedó guardado en la nube */
@@ -139,8 +157,7 @@ object MatchCloud {
         val body = JSONObject().put("action", "event").put("id", id).put("on", wanted)
             .put("event", JSONObject().put("t", title).put("s", startMs).put("h", "").put("a", ""))
         Profiles.param().takeIf { it.isNotEmpty() }?.let { body.put("profile", it) }
-        val r = withContext(Dispatchers.IO) { Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) } }
-        return apply(r?.json())
+        return apply(send(body))
     }
 
     suspend fun set(e: SportEvent, wanted: Boolean): Boolean {
@@ -149,7 +166,6 @@ object MatchCloud {
         val body = JSONObject().put("action", "event").put("id", e.id).put("on", wanted)
             .put("event", JSONObject().put("t", title).put("s", e.start).put("h", e.home).put("a", e.away))
         Profiles.param().takeIf { it.isNotEmpty() }?.let { body.put("profile", it) }
-        val r = withContext(Dispatchers.IO) { Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) } }
-        return apply(r?.json())
+        return apply(send(body))
     }
 }

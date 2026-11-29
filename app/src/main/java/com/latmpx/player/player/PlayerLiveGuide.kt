@@ -385,7 +385,7 @@ private fun pickProgram(m: PlayerUiModel, c: Item, p: EpgEntry, idx: Int, play: 
             if (wanted && p.start <= now + 5 * 60_000L) { m.toast = com.latmpx.player.tr(R.string.prog_notify_soon); return }
             scope.launch {
                 val ok = cloud.setProgram(id, "${p.title} · ${c.name}", p.start, wanted)
-                m.toast = com.latmpx.player.tr(if (!ok) R.string.prog_notify_fail else if (wanted) R.string.prog_notify_on else R.string.prog_notify_off)
+                m.toast = if (!ok) (cloud.lastError ?: com.latmpx.player.tr(R.string.prog_notify_fail)) else com.latmpx.player.tr(if (wanted) R.string.prog_notify_on else R.string.prog_notify_off)
             }
         }
     }
