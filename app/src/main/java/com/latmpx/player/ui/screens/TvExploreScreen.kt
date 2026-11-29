@@ -190,7 +190,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                             FocusBox(onClick = { type = i; genre = ""; cat = "" }, shape = RoundedCornerShape(50), focusScale = 1.05f, ring = false,
                                 modifier = Modifier.focusProperties { if (cat.isEmpty()) down = genreFirst }) { f ->
                                 Text(
-                                    l, color = if (type == i) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (type == i) FontWeight.Bold else FontWeight.Normal,
+                                    l, color = if (type == i) Color.Black else Color.White, fontSize = 13.sp, fontWeight = if (type == i) FontWeight.Bold else FontWeight.Normal,
                                     modifier = Modifier.background(if (type == i) Color.White else if (f) Color(0x33FFFFFF) else Color.Transparent, RoundedCornerShape(50))
                                         .border(if (f) 2.dp else 0.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 7.dp),
                                 )
@@ -266,7 +266,7 @@ private fun TitleFilter(field: com.latmpx.player.ui.components.TvField, value: S
 private fun ExChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusBox(onClick = onClick, shape = RoundedCornerShape(50), focusScale = 1.08f, modifier = modifier) { f ->
         Text(
-            text, color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+            text, color = if (on) Color.Black else Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
             modifier = Modifier.background(if (on) Color.White else if (f) Color(0x33FFFFFF) else Color(0x99141414))
                 .border(1.dp, if (on || f) Color.White else Color(0x59FFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
         )
