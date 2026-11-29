@@ -4,6 +4,11 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## El ojito de la contraseña se nota — versión 3.2.1 (29 de noviembre)
+- **Inicio de sesión** (`login.php`): el ojito ya mostraba y ocultaba, pero el dibujo era el mismo en los dos casos; ahora con la contraseña a la vista es el **ojo tachado**, dice «Ocultar contraseña» (y «Mostrar contraseña» al revés), se resalta con el mouse o el teclado y no le quita el cursor al campo.
+- **«¿Olvidaste el PIN?»** de la pantalla de perfiles (`assets/nf/profiles.js`): la contraseña de la línea también tiene su ojito.
+- Archivos: `login.php`, `assets/nf/app.css`, `assets/nf/profiles.js`, `assets/nf/profiles.css`, `includes/lang/en.php`, `includes/lang/pt.php`, `includes/lang/fr.php`, `includes/core.php` y las páginas que piden `app.css?v=16` (`header.php`, `perfiles.php`, `play.php`, `video_player.php`, `includes/tenant_guard.php`).
+
 ## El fondo de «¿Quién está viendo?» ya no se queda quieto y el avatar va a la esquina — versión 3.2.0 (28 de noviembre)
 - **Fondo de perfiles** (`assets/nf/profiles.js`): si la caché de imágenes del panel tardaba en contestar (la primera vez arma el Full HD desde el original de TMDB) o fallaba antes de que la página terminara de cargar, la pantalla se quedaba en el primer título, solo con su nombre y sin imagen, y no avanzaba más. Ahora cada fondo prueba sus direcciones en orden (caché del panel → TMDB en 1280 → el original): la que da error o no contesta en 6 s se deja; si la caché del panel falla una vez, los títulos siguientes van directo a TMDB; un título que no carga se salta y, sin red, se vuelve a probar a los 30 s. Igual con el distribuidor y con Omitir (el dueño).
 - **Al elegir un perfil**: el avatar sigue en el centro con el circulito mientras se arma Inicio y, cuando Inicio aparece, va animado a la esquina de arriba, donde queda el avatar de la barra (transición entre páginas del navegador; en los que no la tienen, Inicio aparece como antes).

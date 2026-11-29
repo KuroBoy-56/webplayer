@@ -390,11 +390,23 @@
     function forgotPin(p, mode, done) {
         open('<h2 id="pfModalTitle">' + esc(tr('¿Olvidaste el PIN?')) + '</h2>'
             + '<p>' + esc(tr('Escribe la contraseña de tu cuenta (la que usas para iniciar sesión) y se quitará el PIN de {n}.', {n: p.name})) + '</p>'
-            + '<div class="pf-field"><label for="pfPass">' + esc(tr('Contraseña')) + '</label><input class="pf-input" id="pfPass" type="password" autocomplete="current-password" autofocus></div>'
+            + '<div class="pf-field"><label for="pfPass">' + esc(tr('Contraseña')) + '</label><span class="pf-passbox"><input class="pf-input" id="pfPass" type="password" autocomplete="current-password" autofocus>'
+            + '<button type="button" class="pf-eye" id="pfEye" aria-pressed="false" aria-label="' + esc(tr('Mostrar contraseña')) + '">'
+            + '<svg class="pf-eye-open" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5c-5 0-9 4.5-10 7 1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>'
+            + '<svg class="pf-eye-shut" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.44-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg></button></span></div>'
             + '<p class="pf-err" role="alert"></p>'
             + '<div class="pf-actions"><button type="button" class="pf-btn pf-btn-main" id="pfReset">' + esc(tr('Quitar el PIN')) + '</button>'
             + '<button type="button" class="pf-btn" data-close>' + esc(tr('Cancelar')) + '</button></div>');
-        var pass = d.getElementById('pfPass'), btn = d.getElementById('pfReset');
+        var pass = d.getElementById('pfPass'), btn = d.getElementById('pfReset'), eye = d.getElementById('pfEye');
+        // el ojito: muestra la contraseña y, otra vez, la vuelve a ocultar
+        eye.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        eye.addEventListener('click', function () {
+            var on = pass.type === 'password';
+            pass.type = on ? 'text' : 'password';
+            eye.classList.toggle('on', on);
+            eye.setAttribute('aria-pressed', on ? 'true' : 'false');
+            eye.setAttribute('aria-label', on ? tr('Ocultar contraseña') : tr('Mostrar contraseña'));
+        });
         function go() {
             if (!pass.value || busy) return;
             btn.disabled = true;

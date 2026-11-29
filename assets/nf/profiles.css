@@ -152,6 +152,14 @@
 .pf-link:hover, .pf-link:focus-visible { color: #fff; outline: none; }
 .pf-field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .pf-field label { font-size: 13px; color: #b3b3b3; }
+/* contraseña de la línea con el ojito a la derecha (como el inicio de sesión) */
+.pf-passbox { position: relative; display: block; }
+.pf-passbox .pf-input { padding-right: 46px; }
+.pf-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #b3b3b3; cursor: pointer; line-height: 0; display: flex; align-items: center; justify-content: center; }
+.pf-eye.on, .pf-eye:hover, .pf-eye:focus-visible { color: #fff; }
+.pf-eye:hover, .pf-eye:focus-visible { background: rgba(255,255,255,.12); outline: none; }
+.pf-eye .pf-eye-shut, .pf-eye.on .pf-eye-open { display: none; }
+.pf-eye.on .pf-eye-shut { display: inline; }
 .pf-input {
     width: 100%; min-height: 46px; padding: 0 14px; background: #262626; border: 1px solid #4a4a4a; border-radius: 6px;
     color: #fff; font: inherit; font-size: 16px; outline: none;

@@ -200,6 +200,7 @@ return [
     'Todavía no agregaste nada a Mi lista.' => 'You haven’t added anything to My List yet.',
     'Mi lista' => 'My List',
     'Mostrar contraseña' => 'Show password',
+    'Ocultar contraseña' => 'Hide password',
     'Motor' => 'Motorsport',
     'MPEG (ts)' => 'MPEG (ts)',
     'Más información' => 'More info',

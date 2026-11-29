@@ -200,6 +200,7 @@ return [
     'Todavía no agregaste nada a Mi lista.' => 'Você ainda não adicionou nada à Minha lista.',
     'Mi lista' => 'Minha lista',
     'Mostrar contraseña' => 'Mostrar senha',
+    'Ocultar contraseña' => 'Ocultar senha',
     'Motor' => 'Automobilismo',
     'MPEG (ts)' => 'MPEG (ts)',
     'Más información' => 'Mais informações',
