@@ -499,4 +499,6 @@
     <string name="register_device">Registrar este aparelho no painel</string>
     <string name="register_ok">Aparelho registrado no painel</string>
     <string name="register_fail">Não foi possível registrar o aparelho</string>
+    <string name="alerts_no_answer">O painel não respondeu ao salvar o aviso. Verifique a conexão e tente novamente.</string>
+    <string name="alerts_app_off">Os avisos não estão ativos para este app no painel (perfis desligados para este app).</string>
 </resources>

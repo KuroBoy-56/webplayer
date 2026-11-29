@@ -201,6 +201,15 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
     // el foco vuelve al último canal visto (al entrar y al volver de la pantalla completa)
     val chList = rememberLazyListState()
     val lastReq = remember { FocusRequester() }
+    // la carpeta se abre con OK (antes cada carpeta que tocaba el foco cargaba sus canales y el recorrido se trababa);
+    // al abrirla el foco baja a su primer canal
+    val firstCh = remember { FocusRequester() }
+    var openTick by remember { mutableStateOf(0) }
+    LaunchedEffect(openTick) {
+        if (openTick == 0) return@LaunchedEffect
+        delay(80)
+        runCatching { firstCh.requestFocus() }
+    }
     var catInit by remember { mutableStateOf(true) }
     LaunchedEffect(cat) { if (catInit) catInit = false else chList.scrollToItem(0) }
     LaunchedEffect(state.refresh) {
@@ -218,7 +227,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
             Text(stringResource(R.string.categories).uppercase(), color = LvDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp)) {
                 items(cats, key = { it.first }) { (id, name) ->
-                    CategoryRow(name, counts[id] ?: 0, id == cat) { cat = id }
+                    CategoryRow(name, counts[id] ?: 0, id == cat) { cat = id; openTick++ }
                 }
             }
         }
@@ -239,7 +248,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
                     LvChannelRow(
                         ch, numbers[ch.id] ?: (i + 1), i, shown, now,
                         playing = ch.id == selectedId, fav = Cloud.isFav(ch.key), provider = providerEpg[ch.id],
-                        modifier = if (ch.id == lastId) Modifier.focusRequester(lastReq) else Modifier,
+                        modifier = (if (ch.id == lastId) Modifier.focusRequester(lastReq) else Modifier).then(if (i == 0) Modifier.focusRequester(firstCh) else Modifier),
                         onFocus = { focusedId = ch.id }, onClick = { play(i) }, onFav = { toggleFav(ch) },
                         onRight = { guide.orEmpty().isNotEmpty() && runCatching { timelineEntry.requestFocus() }.isSuccess },
                     )
@@ -252,7 +261,8 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
           val previewH = minOf(maxWidth * (9f / 16f), maxHeight * 0.46f)
           Column(Modifier.fillMaxSize()) {
             // siempre 16:9 (antes, con la altura limitada, ocupaba todo el ancho y el video se veía estirado)
-            PreviewBox(preview, selected, selected?.let { numbers[it.id] } ?: 0, Modifier.width(previewH * (16f / 9f)).height(previewH))
+            // centrada en su columna (antes pegada a la izquierda, con mucho espacio libre a la derecha)
+            PreviewBox(preview, selected, selected?.let { numbers[it.id] } ?: 0, Modifier.align(Alignment.CenterHorizontally).width(previewH * (16f / 9f)).height(previewH))
             // debajo de la miniatura: la guía del canal (antes aquí iban las instrucciones de las teclas)
             TvEpgTimeline(
                 selected, guide, now, timelineEntry,
@@ -270,7 +280,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
 
 @Composable
 private fun CategoryRow(name: String, count: Int, selected: Boolean, onSelect: () -> Unit) {
-    TvFocusable(onClick = onSelect, onFocus = onSelect, scale = 1f, border = false, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) { f ->
+    TvFocusable(onClick = onSelect, scale = 1f, border = false, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) { f ->
         Row(
             Modifier.fillMaxWidth().background(if (f) Color.White else if (selected) LvFocus else Color.Transparent).padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,

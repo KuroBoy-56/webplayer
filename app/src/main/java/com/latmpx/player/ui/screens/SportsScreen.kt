@@ -240,7 +240,7 @@ fun SportsScreen(state: AppState) {
             if (!on && e.start <= System.currentTimeMillis() + 5 * 60_000L) remindNote = tr(R.string.rm_late_title) to tr(R.string.rm_late)
             else scope.launch {
                 val ok = runCatching { MatchCloud.set(e, !on) }.getOrDefault(false)
-                if (!ok) say(tr(R.string.rm_failed))
+                if (!ok) say(MatchCloud.lastError ?: tr(R.string.rm_failed))
                 else remindNote = tr(if (on) R.string.rm_removed else R.string.rm_saved) to tr(R.string.rm_phone, MatchCloud.brandName())
             }
         }
