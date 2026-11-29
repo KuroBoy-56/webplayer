@@ -279,7 +279,7 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
         is BrowseRow.Plats -> Column(Modifier.padding(top = 10.dp)) {
             val pad = tvPad()
             val platPlot = stringResource(R.string.browse_platform_plot, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(r.list, key = { it.key }) { p ->
                     TvPlatformTile(p, 181.dp, onFocus = { focusLabel(p.label, platPlot.replace("%s", p.label)) }) { state.push(Route.ExploreAt(platform = p.key)) }
@@ -289,7 +289,7 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
         is BrowseRow.Live -> Column(Modifier.padding(top = 10.dp)) {
             val pad = tvPad()
             val liveW = 293.dp
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(r.cards, key = { it.e.id }) { c ->
                     val e = c.e
@@ -309,7 +309,7 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
             val pad = tvPad()
             val genrePlot = stringResource(R.string.browse_genre_plot, "%s")
             val featured = stringResource(R.string.genre_featured, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 itemsIndexed(r.cards, key = { _, c -> c.label }) { i, c ->
                     val plot = genrePlot.replace("%s", c.label) + (c.feat?.let { "   ·   " + featured.replace("%s", it.name) } ?: "")
@@ -319,7 +319,7 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
         }
         is BrowseRow.Chips -> Column(Modifier.padding(top = 10.dp)) {
             val genrePlot = stringResource(R.string.browse_genre_plot, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = tvPad()))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = tvPad()))
             TvChipRow(r.chips, Modifier.padding(top = 8.dp), onFocus = { i -> r.chips.getOrNull(i)?.let { c -> focusLabel(c, genrePlot.replace("%s", c)) } }) { i -> r.onChip(i) }
         }
     }
