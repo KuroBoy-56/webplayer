@@ -5,6 +5,7 @@
 // animado a su lugar en la barra de Inicio (arriba a la izquierda) mientras el fondo se desvanece.
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, LayoutChangeEvent, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useAppSelector } from '../state';
 import { C, px, SIDE } from '../theme';
 
 const EXIT_MS = 560;
@@ -61,6 +62,26 @@ export function ProfileEnter({ name, avatar, leaving = false }: { name: string; 
   useEffect(() => {
     Animated.timing(t, { toValue: 1, duration: 480, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [t]);
+  // porcentaje: películas, series y canales son un tercio cada uno; el que se baja avanza solo con el tiempo sin llegar
+  // a su parte, y nunca vuelve atrás
+  const done = useAppSelector(st => (st.loaded.vod ? 1 : 0) + (st.loaded.series ? 1 : 0) + (st.loaded.live ? 1 : 0));
+  const [pct, setPct] = useState(0);
+  const doneRef = useRef({ n: -1, since: 0 });
+  useEffect(() => {
+    const tick = () => {
+      const r = doneRef.current;
+      if (r.n !== done) {
+        r.n = done;
+        r.since = Date.now();
+      }
+      const sec = (Date.now() - r.since) / 1000;
+      const target = done >= 3 ? 100 : Math.min(99, Math.floor(((done + 0.9 * (1 - Math.exp(-sec / 12))) / 3) * 100));
+      setPct(p => (target > p ? target : p));
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [done]);
   useEffect(() => {
     if (!leaving) return;
     // del centro (donde quedó el avatar) al de la barra
@@ -99,6 +120,7 @@ export function ProfileEnter({ name, avatar, leaving = false }: { name: string; 
         <Animated.View style={[s.below, below]}>
           <Text style={[s.name, { color: C.text }]} numberOfLines={1}>{name}</Text>
           <ActivityIndicator size="large" color={C.red} />
+          <Text style={[s.pct, { color: C.text }]}>{pct + '%'}</Text>
         </Animated.View>
       </View>
     </View>
@@ -111,4 +133,5 @@ const s = StyleSheet.create({
   av: { width: px(AV), height: px(AV), borderRadius: px(14), backgroundColor: '#333' },
   below: { alignItems: 'center', marginTop: px(26) },
   name: { fontSize: px(30), fontWeight: '700', marginBottom: px(26) },
+  pct: { fontSize: px(24), fontWeight: '700', opacity: 0.7, marginTop: px(18) },
 });

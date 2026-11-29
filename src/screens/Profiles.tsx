@@ -93,8 +93,8 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
   }, [active, open, managing, from]);
 
   // el avatar va al centro con el circulito (ProfileEnter) y, ya dibujado, se arma el perfil (el infantil filtra el
-  // catálogo, lo que más tarda). Se queda al menos 5 s (si el catálogo todavía carga, hasta que termine, como mucho
-  // 15 s) mientras se preparan «En vivo ahora» y Explorar: al entrar, Inicio y la lupa salen al momento
+  // catálogo, lo que más tarda). Se queda al menos 5 s mientras se preparan «En vivo ahora» y Explorar y, como Roku,
+  // hasta que estén películas, series y canales (con el porcentaje; como mucho 90 s): al entrar no queda nada cargando
   const enter = useCallback((p: Profile) => {
     busy.current = true;
     showProfileEnter(p.name, p.avatar);
@@ -110,7 +110,7 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
           liveAsked = true;
           loadLiveCardsCached().catch(() => null);
         }
-        if (ms < 15000 && !(ms >= 5000 && l.vod && l.series && l.live)) {
+        if (ms < 90000 && !(ms >= 5000 && l.vod && l.series && l.live)) {
           setTimeout(go, 250);
           return;
         }
