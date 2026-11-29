@@ -31,7 +31,7 @@ const refocus = (el: any) => {
   }, 80);
 };
 
-export default function Bell({ profile, iconStyle, focusStyle, active = true, section = '' }: { profile: string; iconStyle: any; focusStyle: any; active?: boolean; section?: string }) {
+export default function Bell({ profile, iconStyle, focusStyle, active = true, section = '', focus }: { profile: string; iconStyle: any; focusStyle: any; active?: boolean; section?: string; focus?: Record<string, any> }) {
   const [msgs, setMsgs] = useState<BellMsg[]>([]);
   const [fresh, setFresh] = useState<BellMsg[]>([]);
   const [open, setOpen] = useState(false);
@@ -101,7 +101,7 @@ export default function Bell({ profile, iconStyle, focusStyle, active = true, se
   const arrow = at ? Math.max(px(24), Math.min(at.x + at.w / 2 - left - px(11), W - px(46))) : W - px(60);
   return (
     <View ref={ref} collapsable={false}>
-      <Focusable onPress={openList} style={f => [iconStyle, f && focusStyle]}>
+      <Focusable {...(focus || {})} onPress={openList} style={f => [iconStyle, f && focusStyle]}>
         {f => (
           <>
             <Image source={require('../../assets/image/ic_bell.png')} style={[s.img, { tintColor: f ? C.onFocus : '#fff' }]} resizeMode="contain" />

@@ -85,7 +85,9 @@ export function matchesKw(name: string, kw: string[]): boolean {
 }
 
 export function isItem(x: Item | Special): x is Item {
-  return x.kind === 'vod' || x.kind === 'series' || x.kind === 'live';
+  // las tarjetas de «En vivo ahora» también son kind 'live', pero no tienen id (tienen key): antes salían como
+  // carátulas vacías en lugar de la cancha con los escudos
+  return (x.kind === 'vod' || x.kind === 'series' || x.kind === 'live') && (x as Item).id !== undefined;
 }
 
 type KindData = { cats: { id: string; name: string }[]; items: any[]; byCat: Map<string, number[]>; index: Map<string, number> };
