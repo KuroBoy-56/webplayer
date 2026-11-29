@@ -11,6 +11,7 @@ GitHub Actions la compila sola en cada cambio de la rama `vega-os`.
 
 ## Qué trae
 
+- (3.0.2) **Deportes: sin recordatorio en los partidos en vivo:** «Recordarme este partido» solo aparece antes de que empiece (uno que ya se juega no tiene nada que recordar; `remindOpt` en `Sports.tsx`).
 - (3.0.1) **Carga del perfil con porcentaje, como Roku:** el circulito muestra el **porcentaje** (películas, series y canales, un tercio cada uno; `ProfileEnter.tsx`) y la carga espera a que esté todo, como mucho 90 s (antes 15): al entrar no queda nada cargando. El catálogo ya empieza a bajar con la pantalla de perfiles. El ojito de la contraseña ya alternaba bien (al lado del campo y «Mostrar / Ocultar» en el teclado).
 - (3.0.0) **Entrada al perfil:** la carga del perfil elegido pasa a ser una capa de la app (`ProfileEnterLayer` en `App.tsx`, `src/components/ProfileEnter.tsx`): el avatar va al centro con el circulito mientras todo se arma y, con todo listo, Inicio aparece por debajo y el avatar va animado a su lugar en la barra (arriba a la izquierda) mientras el fondo se desvanece (antes la pantalla de carga se quitaba de golpe).
 - (2.9.9) **Acerca de y letras de todas las escrituras:** **Cuenta › Acerca de** (al final) con los términos y condiciones de MPX Player en los 4 idiomas (solo un reproductor: no da listas ni contenido; cada distribuidor responde por lo que transmite y las denuncias van al servidor que lo transmite; `src/components/AboutModal.tsx`).

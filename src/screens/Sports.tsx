@@ -342,7 +342,8 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
     });
   };
   const remindOpt = (e: Ev): MenuOpt | null => {
-    if (!stadium || e.pp === true || isFinal(str(e.st)) || !e.s || nowSec() >= e.s + minutes(str(e.sp)) * 60) return null;
+    // solo partidos que todavía no empezaron: uno en vivo ya no tiene nada que recordar
+    if (!stadium || e.pp === true || isFinal(str(e.st)) || !e.s || nowSec() >= e.s) return null;
     const on = isReminded(str(e.id));
     return { title: '🔔  ' + (on ? t('Quitar el recordatorio') : t('Recordarme este partido')), sub: t('Te avisaremos en tu celular 30 min y 10 min antes y al empezar'), onPress: () => remind(e, !on) };
   };
