@@ -20,6 +20,13 @@ import kotlin.math.roundToInt
 private const val TV_W = 1280f
 private const val TV_H = 720f
 
+/**
+ * letra de la TV: con el lienzo de 1280 × 720 los textos quedaban un cuarto más chicos que en Roku y webOS / Tizen / VIDAA /
+ * Vega (el menú de arriba 24 px en 1080p contra 28, Cuenta 22 contra 30); los textos van 1,25 veces más grandes y las cajas,
+ * pósteres y márgenes siguen igual. Fijo: la letra del sistema no lo cambia (en la TV desbordaba)
+ */
+const val TV_FONT = 1.25f
+
 /** pantallas de menos de 720 de alto (480p, 576p): el lienzo de antes, si no las letras quedarían ilegibles */
 private const val SD_W = 960f
 private const val SD_H = 540f
@@ -55,6 +62,6 @@ fun TvCanvas(tv: Boolean, content: @Composable () -> Unit) {
                 densityDpi = (s * 160f).roundToInt()
             }
         }
-        CompositionLocalProvider(LocalDensity provides Density(s, 1f), LocalConfiguration provides conf) { content() }
+        CompositionLocalProvider(LocalDensity provides Density(s, TV_FONT), LocalConfiguration provides conf) { content() }
     }
 }

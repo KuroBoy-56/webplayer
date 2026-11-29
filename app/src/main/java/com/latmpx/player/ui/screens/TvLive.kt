@@ -278,10 +278,10 @@ private fun CategoryRow(name: String, count: Int, selected: Boolean, onSelect: (
             Box(Modifier.width(3.dp).height(16.dp).background(if (selected && !f) NfRed else Color.Transparent, RoundedCornerShape(2.dp)))
             Spacer(Modifier.width(8.dp))
             Text(
-                name, color = if (f) Color.Black else if (selected) Color.White else LvText.copy(alpha = 0.8f), fontSize = 17.sp,
+                name, color = if (f) Color.Black else if (selected) Color.White else LvText.copy(alpha = 0.8f), fontSize = 14.sp,
                 fontWeight = if (f || selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            Text("$count", color = if (f) Color(0xFF555555) else LvDim, fontSize = 14.sp)
+            Text("$count", color = if (f) Color(0xFF555555) else LvDim, fontSize = 12.sp)
         }
     }
 }
@@ -315,7 +315,7 @@ private fun LvChannelRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(4.dp).height(58.dp).background(if (f) NfRed else Color.Transparent))
-            Text("$number", color = if (f) Color.White else LvDim, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
+            Text("$number", color = if (f) Color.White else LvDim, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
             Spacer(Modifier.width(10.dp))
             ChannelLogoBox(ch.poster, Modifier.size(62.dp, 40.dp))
             Spacer(Modifier.width(12.dp))
@@ -323,10 +323,10 @@ private fun LvChannelRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (playing) Box(Modifier.size(7.dp).background(NfRed, CircleShape))
                     if (playing) Spacer(Modifier.width(6.dp))
-                    Text(ch.name, color = if (f) Color.White else LvText, fontSize = 17.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ch.name, color = if (f) Color.White else LvText, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (cur != null) {
-                    Text(cur.title, color = if (f) Color(0xFFCFCFD8) else LvDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text(cur.title, color = if (f) Color(0xFFCFCFD8) else LvDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     Spacer(Modifier.height(4.dp))
                     EpgBar(cur, now, Modifier.fillMaxWidth(0.9f))
                 }
