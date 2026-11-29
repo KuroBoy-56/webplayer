@@ -43,7 +43,21 @@ object TvBell {
             }
         }
         // marcados que la agenda ya no trae (otro día de la semana pasada no): solo si son de hoy y faltan
-        for (m in marked.values) if (m.id !in byId && day(m.start) == today && m.start > now) out += Msg(m.id, tr(R.string.tb_today, spTime(m.start), m.title), 1, m.start)
+        for (m in marked.values) if (!m.id.startsWith("tv:") && m.id !in byId && day(m.start) == today && m.start > now) out += Msg(m.id, tr(R.string.tb_today, spTime(m.start), m.title), 1, m.start)
+        // programas de la guía dentro del canal con aviso («tv:canal:inicio:fin», en segundos): empieza en, empezó, terminó
+        for (m in marked.values) {
+            if (!m.id.startsWith("tv:")) continue
+            val parts = m.id.split(':')
+            val s = (parts.getOrNull(parts.size - 2)?.toLongOrNull() ?: 0L) * 1000
+            val e = (parts.lastOrNull()?.toLongOrNull() ?: 0L) * 1000
+            if (s <= 0 || e <= s || now - e > 6 * 3_600_000L || s - now > 18 * 3_600_000L) continue
+            out += when {
+                now >= e -> Msg(m.id, tr(R.string.tb_prog_ended, m.title), 2, s)
+                now >= s -> Msg(m.id, tr(R.string.tb_prog_started, m.title), 0, s)
+                s - now <= 30 * 60_000L -> Msg(m.id, tr(R.string.tb_prog_soon, ((s - now) / 60_000).coerceAtLeast(1).toInt(), m.title), 1, s)
+                else -> Msg(m.id, tr(R.string.tb_today, spTime(s), m.title), 1, s)
+            }
+        }
         return out.sortedWith(compareBy({ it.order }, { if (it.order == 2) -it.start else it.start }))
     }
 }

@@ -491,4 +491,7 @@
     <string name="prog_notify_soon">Empieza en menos de 5 minutos: ya no se puede agendar</string>
     <string name="prog_notify_fail">No se pudo guardar el aviso. Inténtalo otra vez.</string>
     <string name="prog_notify_na">Los avisos de programas necesitan un perfil elegido</string>
+    <string name="tb_prog_ended">Terminó: %1$s</string>
+    <string name="tb_prog_started">¡Empezó! %1$s</string>
+    <string name="tb_prog_soon">Empieza en %1$d min: %2$s</string>
 </resources>

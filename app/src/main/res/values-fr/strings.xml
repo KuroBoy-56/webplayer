@@ -490,4 +490,7 @@
     <string name="prog_notify_soon">Il commence dans moins de 5 minutes : impossible de le programmer</string>
     <string name="prog_notify_fail">Le rappel n\'a pas pu être enregistré. Réessayez.</string>
     <string name="prog_notify_na">Les rappels de programmes nécessitent un profil choisi</string>
+    <string name="tb_prog_ended">Terminé : %1$s</string>
+    <string name="tb_prog_started">C\'est parti ! %1$s</string>
+    <string name="tb_prog_soon">Commence dans %1$d min : %2$s</string>
 </resources>

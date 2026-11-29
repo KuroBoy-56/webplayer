@@ -490,4 +490,7 @@
     <string name="prog_notify_soon">It starts in less than 5 minutes: it can no longer be scheduled</string>
     <string name="prog_notify_fail">The reminder could not be saved. Please try again.</string>
     <string name="prog_notify_na">Program reminders need a chosen profile</string>
+    <string name="tb_prog_ended">Ended: %1$s</string>
+    <string name="tb_prog_started">Started! %1$s</string>
+    <string name="tb_prog_soon">Starts in %1$d min: %2$s</string>
 </resources>
