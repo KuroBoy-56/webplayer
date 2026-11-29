@@ -97,7 +97,7 @@ function Billboard({ info, compact }: { info: Info; compact: boolean }) {
   );
 }
 
-export default function Browse({ section, active = true }: { section: 'home' | 'series' | 'movies'; active?: boolean }) {
+export default function Browse({ section, active = true, back = 0 }: { section: 'home' | 'series' | 'movies'; active?: boolean; back?: number }) {
   const nav = useNav();
   const st = useAppState();
   // el distribuidor puede no separar su contenido por plataformas
@@ -308,6 +308,12 @@ export default function Browse({ section, active = true }: { section: 'home' | '
     setInfo({ item: hero });
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
+  // Atrás desde las filas (Main): como Android, el contenido vuelve a la portada mientras el menú baja con el foco
+  const toHeroRef = useRef(toHero);
+  toHeroRef.current = toHero;
+  useEffect(() => {
+    if (back > 0) toHeroRef.current();
+  }, [back]);
 
   const selectItem = useCallback((it: Item) => openItem(nav, it), [nav]);
   // un partido de «En vivo ahora»: el menú de canales (como en Deportes), no solo la primera coincidencia

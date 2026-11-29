@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.2.8) **Atrás desde las filas, como Android TV:** con perfiles, recorriendo las filas de Inicio / Series / Películas el menú de arriba sigue escondido y queda solo la fila; Atrás ahora además lleva el contenido de vuelta al destacado (antes quedaba abajo y al bajar desde el menú se volvía a las filas): baja el menú con el foco y desde ahí se llega a los botones del destacado (`Main.tsx` pasa `back` a `Browse.tsx`, que llama a `toHero`).
 - (1.2.7) **Deportes: sin recordatorio en los partidos en vivo:** «Recordarme este partido» solo aparece antes de que empiece (uno que ya se juega no tiene nada que recordar; `remindOpt` en `Sports.tsx`).
 - (1.2.6) **Carga del perfil con porcentaje, como Roku:** el circulito muestra el **porcentaje** (películas, series y canales, un tercio cada uno; `ProfileEnter.tsx`) y la carga espera a que esté todo, como mucho 90 s (antes 15): al entrar no queda nada cargando. El catálogo ya empieza a bajar con la pantalla de perfiles. El ojito de la contraseña ya alternaba bien (al lado del campo y «Mostrar / Ocultar» en el teclado).
 - (1.2.5) **instalar.html sin notas internas:** la página ya no menciona el README ni la rama; si el televisor no da `Hisense_installApp` (solo lo da a páginas que Hisense autoriza, nunca a la dirección del panel), explica eso y lleva a abrir la app en el navegador y guardarla en favoritos.
