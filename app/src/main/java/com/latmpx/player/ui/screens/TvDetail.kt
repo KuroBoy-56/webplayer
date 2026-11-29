@@ -152,7 +152,8 @@ fun TvDetailScreen(state: AppState, media: Item) {
         val k = maxHeight.value / 1080f
         val px: (Float) -> androidx.compose.ui.unit.Dp = { (it * k).dp }
         // la imagen fija (medidas de Roku, DetailView.xml): no se mueve al recorrer la ficha
-        Box(Modifier.offset(x = px(480f)).width(px(1440f)).height(px(810f))) {
+        // hasta el borde derecho de cualquier pantalla (antes 1440 de 1920 fijos: en una más ancha que 16:9 quedaba una franja negra)
+        Box(Modifier.offset(x = px(480f)).width(maxWidth - px(480f)).height(px(810f))) {
             if (wide.isNotBlank()) com.latmpx.player.ui.components.ChainImage(
                 remember(wide) { com.latmpx.player.data.PanelImg.backdropSources(wide) }, Modifier.fillMaxSize(), alignment = BiasAlignment(0f, -0.6f),
             ) else ItemPoster(media.copy(poster = media.poster.ifBlank { tmdb?.poster.orEmpty() }), Modifier.fillMaxSize().blur(18.dp).alpha(0.6f))
@@ -166,14 +167,14 @@ fun TvDetailScreen(state: AppState, media: Item) {
             item(key = "head") {
                 Column(Modifier.padding(start = pad, top = px(110f)).width(px(1300f))) {
                     Text(
-                        media.name, color = Color.White, fontSize = (72 * k).sp, lineHeight = (80 * k).sp, fontWeight = FontWeight.Black,
+                        media.name, color = Color.White, fontSize = (72 * k / com.latmpx.player.ui.components.TV_FONT).sp, lineHeight = (80 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.Black,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     DetailMeta(media, det, seasons.size, k)
-                    det?.genre?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFB3B3B3), fontSize = (26 * k).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = px(8f))) }
+                    det?.genre?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFB3B3B3), fontSize = (26 * k / com.latmpx.player.ui.components.TV_FONT).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = px(8f))) }
                     Text(
-                        plot.ifBlank { if (det == null) stringResource(R.string.loading_info) else "" }, color = Color.White, fontSize = (30 * k).sp,
-                        lineHeight = (42 * k).sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = px(18f)),
+                        plot.ifBlank { if (det == null) stringResource(R.string.loading_info) else "" }, color = Color.White, fontSize = (30 * k / com.latmpx.player.ui.components.TV_FONT).sp,
+                        lineHeight = (42 * k / com.latmpx.player.ui.components.TV_FONT).sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = px(18f)),
                     )
                     if (castList.isEmpty()) det?.cast?.takeIf { it.isNotBlank() }?.let { ExtraLine(stringResource(R.string.cast) + ": ", it, k) }
                     det?.director?.takeIf { it.isNotBlank() }?.let { ExtraLine(stringResource(R.string.director) + ": ", it, k) }
@@ -218,7 +219,7 @@ fun TvDetailScreen(state: AppState, media: Item) {
 
             if (castList.isNotEmpty()) item(key = "cast") {
                 Column(Modifier.padding(top = px(30f))) {
-                    Text(stringResource(R.string.cast), color = Color.White, fontSize = (34 * k).sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = pad))
+                    Text(stringResource(R.string.cast), color = Color.White, fontSize = (34 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = pad))
                     LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(px(26f))) {
                         // OK sobre un actor: su biografía y sus películas y series en el servidor
                         items(castList) { c -> CastChip(c.name, c.character, c.profile, k) { state.push(Route.ActorPage(c.name, c.id, c.profile)) } }
@@ -244,14 +245,14 @@ private fun DetailMeta(media: Item, det: Details?, seasons: Int, k: Float) {
         det?.duration?.takeIf { it.isNotBlank() },
         if (media.kind == Kind.SERIES && seasons > 0) pluralStringResource(R.plurals.seasons, seasons, seasons) else null,
     )
-    if (parts.isNotEmpty()) Text(parts.joinToString("   "), color = Color(0xFF46D369), fontSize = (28 * k).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = (12 * k).dp))
+    if (parts.isNotEmpty()) Text(parts.joinToString("   "), color = Color(0xFF46D369), fontSize = (28 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = (12 * k).dp))
 }
 
 @Composable
 private fun ExtraLine(label: String, value: String, k: Float) {
     Row(Modifier.padding(top = (10 * k).dp)) {
-        Text(label, color = Color(0xFF808080), fontSize = (24 * k).sp)
-        Text(value, color = Color(0xFFB3B3B3), fontSize = (24 * k).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Color(0xFF808080), fontSize = (24 * k / com.latmpx.player.ui.components.TV_FONT).sp)
+        Text(value, color = Color(0xFFB3B3B3), fontSize = (24 * k / com.latmpx.player.ui.components.TV_FONT).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -265,14 +266,14 @@ private fun CastChip(name: String, character: String, photo: String, k: Float, o
                 Modifier.size(size).clip(CircleShape).background(Color(0xFF262626)).border(if (f) 3.dp else 0.dp, if (f) Color.White else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(name.take(1).uppercase(), color = Color.White, fontSize = (56 * k).sp, fontWeight = FontWeight.ExtraBold)
+                Text(name.take(1).uppercase(), color = Color.White, fontSize = (56 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.ExtraBold)
                 if (photo.isNotBlank()) AsyncImage(model = photo, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Text(
-                name, color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (22 * k).sp, fontWeight = FontWeight.Bold,
+                name, color = if (f) Color.White else Color(0xFFB3B3B3), fontSize = (22 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = (10 * k).dp),
             )
-            if (character.isNotBlank()) Text(character, color = Color(0xFF808080), fontSize = (20 * k).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (character.isNotBlank()) Text(character, color = Color(0xFF808080), fontSize = (20 * k / com.latmpx.player.ui.components.TV_FONT).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }
@@ -290,10 +291,10 @@ private fun TvEpisodeCard(e: Episode, series: Item, progress: Float, current: Bo
                 }
             }
             Text(
-                "${e.num}. " + e.title.ifBlank { stringResource(R.string.episode_n, e.num) }, color = Color.White, fontSize = (26 * k).sp,
+                "${e.num}. " + e.title.ifBlank { stringResource(R.string.episode_n, e.num) }, color = Color.White, fontSize = (26 * k / com.latmpx.player.ui.components.TV_FONT).sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = (10 * k).dp),
             )
-            if (e.plot.isNotBlank()) Text(e.plot, color = Color(0xFFB3B3B3), fontSize = (22 * k).sp, lineHeight = (30 * k).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = (4 * k).dp))
+            if (e.plot.isNotBlank()) Text(e.plot, color = Color(0xFFB3B3B3), fontSize = (22 * k / com.latmpx.player.ui.components.TV_FONT).sp, lineHeight = (30 * k / com.latmpx.player.ui.components.TV_FONT).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = (4 * k).dp))
         }
     }
 }
