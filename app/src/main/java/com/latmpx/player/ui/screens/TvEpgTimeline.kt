@@ -1,4 +1,6 @@
 package com.latmpx.player.ui.screens
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.stringResource
 import com.latmpx.player.tr
 import com.latmpx.player.R
@@ -163,7 +165,7 @@ private fun TimelineBody(guide: List<EpgEntry>, now: Long, entry: FocusRequester
 @Composable
 private fun ProgramInfo(p: EpgEntry?, now: Long, modifier: Modifier) {
     // alto para estado, título, horario con su barra y dos líneas de sinopsis (con 86 dp la sinopsis quedaba cortada)
-    Column(modifier.fillMaxWidth().height(108.dp)) {
+    Column(modifier.fillMaxWidth().height(150.dp)) {
         if (p == null) return@Column
         val live = p.start <= now && p.end > now
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,10 +185,8 @@ private fun ProgramInfo(p: EpgEntry?, now: Long, modifier: Modifier) {
             Spacer(Modifier.width(8.dp))
             Bar(p, now, Modifier.weight(1f))
         }
-        if (p.desc.isNotBlank()) Text(
-            p.desc, color = Color(0xFFB4B4BE), fontSize = 12.sp, lineHeight = 16.sp, maxLines = if (live) 2 else 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
-        )
+        // la sinopsis completa: si no cabe, sube despacio hasta el final y vuelve a empezar
+        if (p.desc.isNotBlank()) AutoScrollText(p.desc, Modifier.padding(top = 3.dp).weight(1f))
     }
 }
 
@@ -237,5 +237,24 @@ private fun Bar(p: EpgEntry, now: Long, modifier: Modifier) {
     val pct = if (p.end > p.start) ((now - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f) else 0f
     Box(modifier.height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF34343F))) {
         Box(Modifier.fillMaxWidth(pct).fillMaxHeight().background(NfRed))
+    }
+}
+
+/** texto que, si no cabe en su alto, sube despacio hasta el final, espera y vuelve a empezar (sinopsis largas) */
+@Composable
+internal fun AutoScrollText(text: String, modifier: Modifier, size: androidx.compose.ui.unit.TextUnit = 13.sp, color: Color = Color(0xFFB4B4BE)) {
+    val sc = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(text, sc.maxValue) {
+        sc.scrollTo(0)
+        if (sc.maxValue <= 0) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(2500)
+            sc.animateScrollTo(sc.maxValue, androidx.compose.animation.core.tween(durationMillis = (sc.maxValue * 45).coerceAtLeast(1500), easing = androidx.compose.animation.core.LinearEasing))
+            kotlinx.coroutines.delay(2500)
+            sc.scrollTo(0)
+        }
+    }
+    Box(modifier.fillMaxWidth().clipToBounds()) {
+        Text(text, color = color, fontSize = size, lineHeight = (size.value * 1.35f).sp, modifier = Modifier.verticalScroll(sc, enabled = false))
     }
 }

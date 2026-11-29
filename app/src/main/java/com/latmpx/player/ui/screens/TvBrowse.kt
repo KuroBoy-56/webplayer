@@ -262,8 +262,10 @@ private object RowsNoAutoScroll : androidx.compose.foundation.gestures.BringInto
 /** una fila dentro de su ranura: título y carátulas del alto justo para que se vea completa y sola */
 @Composable
 private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -> Unit, focusLabel: (String, String) -> Unit, focusLive: (TvLiveCard, String) -> Unit, focusGenre: (GenreCard, String) -> Unit) {
-    val cardH = (slot - 78.dp).coerceAtLeast(120.dp)
-    val cardW = cardH * (2f / 3f)
+    // mismas medidas que Roku y webOS / Tizen / VIDAA / Vega (en 1080p: póster 210 × 315, plataforma 272 × 153, género 268 × 184,
+    // «En vivo» 440 × 248; aquí en dp del lienzo de 1280 × 720, un tercio menos)
+    val cardW = 140.dp
+    val cardH = 210.dp
     val open: (Item) -> Unit = { state.push(Route.Detail(it)) }
     val seeAll = stringResource(R.string.browse_row_plot)
     when (r) {
@@ -277,17 +279,17 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
         is BrowseRow.Plats -> Column(Modifier.padding(top = 10.dp)) {
             val pad = tvPad()
             val platPlot = stringResource(R.string.browse_platform_plot, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(r.list, key = { it.key }) { p ->
-                    TvPlatformTile(p, cardW * 1.6f, onFocus = { focusLabel(p.label, platPlot.replace("%s", p.label)) }) { state.push(Route.ExploreAt(platform = p.key)) }
+                    TvPlatformTile(p, 181.dp, onFocus = { focusLabel(p.label, platPlot.replace("%s", p.label)) }) { state.push(Route.ExploreAt(platform = p.key)) }
                 }
             }
         }
         is BrowseRow.Live -> Column(Modifier.padding(top = 10.dp)) {
             val pad = tvPad()
-            val liveW = (cardH * 0.82f) / 0.5625f
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            val liveW = 293.dp
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(r.cards, key = { it.e.id }) { c ->
                     val e = c.e
@@ -307,17 +309,17 @@ private fun RowSlot(state: AppState, r: BrowseRow, slot: Dp, focusItem: (Item) -
             val pad = tvPad()
             val genrePlot = stringResource(R.string.browse_genre_plot, "%s")
             val featured = stringResource(R.string.genre_featured, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = pad))
             LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 itemsIndexed(r.cards, key = { _, c -> c.label }) { i, c ->
                     val plot = genrePlot.replace("%s", c.label) + (c.feat?.let { "   ·   " + featured.replace("%s", it.name) } ?: "")
-                    TvGenreTile(c, cardH * 0.86f, onFocus = { focusGenre(c, plot) }) { r.onPick(i) }
+                    TvGenreTile(c, 179.dp, onFocus = { focusGenre(c, plot) }) { r.onPick(i) }
                 }
             }
         }
         is BrowseRow.Chips -> Column(Modifier.padding(top = 10.dp)) {
             val genrePlot = stringResource(R.string.browse_genre_plot, "%s")
-            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = tvPad()))
+            Text(r.title, color = Color(0xFFE5E5E5), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = tvPad()))
             TvChipRow(r.chips, Modifier.padding(top = 8.dp), onFocus = { i -> r.chips.getOrNull(i)?.let { c -> focusLabel(c, genrePlot.replace("%s", c)) } }) { i -> r.onChip(i) }
         }
     }

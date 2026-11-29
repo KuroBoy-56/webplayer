@@ -24,7 +24,19 @@ object LiveGuide {
             val panel = inWindow(PanelEpg.full(ch, neighbors))
             if (panel.any { it.end > System.currentTimeMillis() }) g = panel
         }
+        g = g.cleanGuide()
         if (g.isNotEmpty()) map[ch.id] = System.currentTimeMillis() to g
         return g
     }
+}
+
+/**
+ * Guía ordenada y sin solapes: cada programa termina, como mucho, cuando empieza el siguiente (algunas guías traen un fin
+ * equivocado o de horas de más, y un programa de las 23:00 seguía marcado «en vivo» a la 1 de la mañana); sin repetidos
+ * ni programas sin duración.
+ */
+fun List<EpgEntry>.cleanGuide(): List<EpgEntry> {
+    val l = filter { it.end > it.start }.sortedBy { it.start }.distinctBy { it.start }
+    return l.mapIndexed { i, e -> l.getOrNull(i + 1)?.let { n -> if (e.end > n.start) e.copy(end = n.start) else e } ?: e }
+        .filter { it.end > it.start }
 }

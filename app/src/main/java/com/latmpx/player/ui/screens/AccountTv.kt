@@ -80,13 +80,13 @@ fun AccountTv(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(58.dp).background(NfRed, CircleShape), contentAlignment = Alignment.Center) {
-                Text(user.take(1).uppercase(), color = NfOnRed, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text(user.take(1).uppercase(), color = NfOnRed, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
             }
-            Text(user, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(user, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Text(
                 if (Store.demo) stringResource(R.string.demo_account) + Store.demoLength().let { if (it.isEmpty()) "" else " · $it" } else stringResource(R.string.subscription_active),
-                color = if (Store.demo) Color(0xFFF5C518) else Color(0xFF46D369), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                color = if (Store.demo) Color(0xFFF5C518) else Color(0xFF46D369), fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             )
             Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -109,14 +109,14 @@ fun AccountTv(
                 Modifier.fillMaxWidth().background(Color(0x14FFFFFF), RoundedCornerShape(6.dp)).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(stringResource(R.string.mac_address), color = Color(0xFF9A9A9A), fontSize = 11.sp)
-                Text(Device.id(LocalContext.current), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                Text(stringResource(R.string.mac_address), color = Color(0xFF9A9A9A), fontSize = 14.sp)
+                Text(Device.id(LocalContext.current), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp))
             }
         }
         // ajustes (margen a la izquierda y arriba: la fila enfocada crece un poco y no se corta)
         Column(Modifier.weight(1f).padding(start = 13.dp).verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 3.dp, bottom = 30.dp, end = sidePad())) {
-            Text(stringResource(R.string.settings), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 9.dp))
+            Text(stringResource(R.string.settings), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 9.dp))
             // perfiles: Cambiar perfil y Administrar perfiles están en el submenú del avatar de la barra (como Vega y Roku)
             Setting(stringResource(R.string.app_language), languageChoiceLabel(), onLang)
             Setting(stringResource(R.string.parental_control), stringResource(R.string.parental_control_desc), onParental)
@@ -170,7 +170,7 @@ fun AccountTv(
             var aboutOpen by remember { mutableStateOf(false) }
             Setting(stringResource(R.string.about), stringResource(R.string.about_desc)) { aboutOpen = true }
             if (aboutOpen) com.latmpx.player.ui.components.AboutDialog { aboutOpen = false }
-            Text("${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}", color = Color(0xFF808080), fontSize = 11.sp, modifier = Modifier.padding(top = 20.dp))
+            Text("${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}", color = Color(0xFF808080), fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
         }
     }
 }
@@ -178,8 +178,8 @@ fun AccountTv(
 @Composable
 private fun Line(k: String, v: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(k, color = Color(0xFFB3B3B3), fontSize = 12.sp, maxLines = 1)
-        Text(v.ifBlank { "—" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(k, color = Color(0xFFB3B3B3), fontSize = 16.sp, maxLines = 1)
+        Text(v.ifBlank { "—" }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp))
     }
 }
@@ -194,11 +194,11 @@ private fun Setting(label: String, value: String, onClick: () -> Unit) {
 private fun BoxScope.SettingRow(label: String, value: String, f: Boolean) {
     // nombre completo a la izquierda (nunca se corta) y el valor pegado a la derecha (si no cabe, termina en «…»)
     Row(
-        Modifier.fillMaxWidth().height(38.dp).background(Color.White.copy(alpha = if (f) 0.25f else 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(42.dp).background(Color.White.copy(alpha = if (f) 0.25f else 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(value, color = if (f) Color.White else NfGray2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(value, color = if (f) Color.White else NfGray2, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
     }
 }

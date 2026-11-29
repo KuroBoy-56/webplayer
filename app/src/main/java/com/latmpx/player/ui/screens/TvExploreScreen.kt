@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -138,7 +140,9 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     // pósters más chicos que en las filas (más columnas, como el web player) y de un alto en que entran tres filas
     // enteras en la pantalla, con el foco agrandado incluido: nunca queda una fila cortada abajo (480p a 4K)
     val rowGap = 14.dp
-    val pw = (((maxHeight - EX_TOP - rowGap * 2 - 18.dp) / 3) / 1.5f).coerceIn(72.dp, 108.dp)
+    // como Roku (232 × 342 en 1080p): unas 8 por fila, no 10
+    val pw = 140.dp
+    val genreFirst = androidx.compose.runtime.remember { FocusRequester() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(pw), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(rowGap),
@@ -182,16 +186,20 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.border(1.dp, Color(0xFF444444), RoundedCornerShape(50)).clip(RoundedCornerShape(50))) {
                         listOf(stringResource(R.string.ex_all), stringResource(R.string.movies), stringResource(R.string.series)).forEachIndexed { i, l ->
-                            FocusBox(onClick = { type = i; genre = ""; cat = "" }, shape = RoundedCornerShape(50), focusScale = 1.05f) { f ->
+                            // el foco como en los géneros y plataformas (sin tapar las letras); abajo va a los géneros
+                            FocusBox(onClick = { type = i; genre = ""; cat = "" }, shape = RoundedCornerShape(50), focusScale = 1.05f, ring = false,
+                                modifier = Modifier.focusProperties { if (cat.isEmpty()) down = genreFirst }) { f ->
                                 Text(
-                                    l, color = if (type == i) Color.Black else Color(0xFFDDDDDD), fontSize = 13.sp, fontWeight = if (type == i) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier.background(if (type == i || f) Color.White else Color.Transparent).padding(horizontal = 14.dp, vertical = 6.dp),
+                                    l, color = if (type == i) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (type == i) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.background(if (type == i) Color.White else if (f) Color(0x33FFFFFF) else Color.Transparent, RoundedCornerShape(50))
+                                        .border(if (f) 2.dp else 0.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 7.dp),
                                 )
                             }
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    FocusBox(onClick = { sortOpen = true }, shape = RoundedCornerShape(4.dp), focusScale = 1.05f) { f ->
+                    FocusBox(onClick = { sortOpen = true }, shape = RoundedCornerShape(4.dp), focusScale = 1.05f,
+                        modifier = Modifier.focusProperties { if (cat.isEmpty()) down = genreFirst }) { f ->
                         Text(
                             sortLabels[sort].orEmpty() + "  ▾", color = Color.White, fontSize = 13.sp, maxLines = 1,
                             modifier = Modifier.background(Color.Black).border(1.dp, if (f) Color.White else Color(0xFF555555), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -203,7 +211,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                     if (shown.isNotEmpty()) Text(stringResource(R.string.ex_count, shown.size), color = NfGray2, fontSize = 12.sp)
                 }
                 if (cat.isEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 2.dp)) {
-                    item { ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty()) { genre = "" } }
+                    item { ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty(), Modifier.focusRequester(genreFirst)) { genre = "" } }
                     items(genres, key = { it.first }) { (label, _) -> ExChip(label, genre == label) { genre = label } }
                 }
                 if (cat.isEmpty() && platforms.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 2.dp)) {
@@ -255,10 +263,10 @@ private fun TitleFilter(field: com.latmpx.player.ui.components.TvField, value: S
 }
 
 @Composable
-private fun ExChip(text: String, on: Boolean, onClick: () -> Unit) {
-    FocusBox(onClick = onClick, shape = RoundedCornerShape(50), focusScale = 1.08f) { f ->
+private fun ExChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FocusBox(onClick = onClick, shape = RoundedCornerShape(50), focusScale = 1.08f, modifier = modifier) { f ->
         Text(
-            text, color = if (on) Color.Black else Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+            text, color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
             modifier = Modifier.background(if (on) Color.White else if (f) Color(0x33FFFFFF) else Color(0x99141414))
                 .border(1.dp, if (on || f) Color.White else Color(0x59FFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
         )
