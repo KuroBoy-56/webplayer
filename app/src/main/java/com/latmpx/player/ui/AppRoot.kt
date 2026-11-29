@@ -500,7 +500,7 @@ private fun MainShell(state: AppState, onLogout: () -> Unit, onChangeDistributor
     } else {
         // teléfono: barra de abajo flotante como la app de Netflix (PhoneBar.kt). En Inicio, Películas y Series el contenido
         // pasa por detrás de la barra (esas pantallas dejan su espacio al final); en las demás se reserva el espacio abajo.
-        val overlay = top == null && (state.tab == Tab.HOME || state.tab == Tab.MOVIES || state.tab == Tab.SERIES)
+        val overlay = top == null && (state.tab == Tab.HOME || state.tab == Tab.MOVIES || state.tab == Tab.SERIES || state.tab == Tab.SPORTS)
         val barSpace = com.latmpx.player.ui.screens.phoneBarSpace()
         // Android 15+ dibuja de borde a borde: el contenido empieza bajo la barra de estado (hora, señal, batería) y el
         // buscador y el perfil quedaban tapados. Se deja ese espacio arriba; las pantallas que ya lo tenían no se duplican.

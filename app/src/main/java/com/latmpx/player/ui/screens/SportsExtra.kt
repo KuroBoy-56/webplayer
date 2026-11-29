@@ -157,7 +157,7 @@ fun SportsTablesView(d: SportsData) {
             if (league.badge.isNotEmpty()) AsyncImage(model = tiny(league.badge), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp).padding(end = 6.dp))
             Text(league.name + (if (league.season.isNotEmpty()) " · " + league.season else ""), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp + phoneBarSpace())) {
             league.groups.forEachIndexed { gi, g ->
                 if (league.groups.size > 1 || g.name.isNotEmpty()) item(key = "g$gi") {
                     Text(g.name, color = SpMute, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
@@ -348,7 +348,7 @@ fun SportsTeamsView(
         }
         when {
             f == null && loading -> Loading(stringResource(R.string.loading_matches))
-            list.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+            list.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 40.dp + phoneBarSpace())) {
                 items(list, key = { "f" + it.id + it.start }) { e ->
                     val c = chanOf?.invoke(e)
                     SportCardView(e, d.sports[e.sport], now, compact, chan = c?.first, chanFound = c?.second == true, onLong = { if (com.latmpx.player.data.Profiles.current != null && !com.latmpx.player.data.Profiles.kids && com.latmpx.player.data.MatchAlerts.canAsk(e)) alertFor = e }) { onOpen(e) }
