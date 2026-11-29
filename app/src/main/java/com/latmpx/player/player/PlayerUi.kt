@@ -124,6 +124,11 @@ class PlayerUiModel(val player: ExoPlayer, val live: Boolean, val tv: Boolean) {
     /** canal en vivo: los canales de la carpeta y la guía del que suena (panel de la TV, PlayerLiveTv.kt) */
     var channels by mutableStateOf<List<String>>(emptyList())
     var epg by mutableStateOf<List<com.latmpx.player.data.EpgEntry>>(emptyList())
+    /** canal en vivo: los canales de la carpeta como fichas (logo e id de guía) y el nombre de la carpeta */
+    var liveItems by mutableStateOf<List<com.latmpx.player.data.Item>>(emptyList())
+    var folder by mutableStateOf("")
+    /** guía de un canal abierta desde la lista (derecha sobre el canal): su posición en la carpeta; -1 = cerrada */
+    var guideFor by mutableIntStateOf(-1)
     var index by mutableIntStateOf(0)
     var seekHint by mutableStateOf<String?>(null)
     var quality by mutableStateOf("")
@@ -257,12 +262,12 @@ fun PlayerOverlay(m: PlayerUiModel, a: PlayerActions) {
     }
     // se esconden solos a los 4 s mientras reproduce (no si hay un panel abierto)
     LaunchedEffect(m.visible, m.lastTouch, m.playing, m.panel) {
-        // canal en la TV: 8 s (se recorre la lista de canales)
-        val wait = if (m.live && m.tv) 8000L else 4000L
+        // canal en la TV: 8 s; con la lista de canales y la guía abiertas, 20 s (se leen las sinopsis)
+        val wait = if (m.live && m.tv) (if (m.liveList) 20_000L else 8000L) else 4000L
         if (m.visible && m.playing && m.panel == null) { delay(wait); if (System.currentTimeMillis() - m.lastTouch >= wait - 100) m.visible = false }
     }
     // al esconderse la información del canal también se cierra la lista de canales
-    LaunchedEffect(m.visible) { if (!m.visible) m.liveList = false }
+    LaunchedEffect(m.visible) { if (!m.visible) { m.liveList = false; m.guideFor = -1 } }
     LaunchedEffect(m.toast) { if (m.toast != null) { delay(2600); m.toast = null } }
     LaunchedEffect(m.seekHint) { if (m.seekHint != null) { delay(700); m.seekHint = null } }
 

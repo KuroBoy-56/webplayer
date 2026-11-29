@@ -157,6 +157,10 @@ class PlayerActivity : ComponentActivity() {
         ui2 = PlayerUiModel(player, kind == Kind.LIVE, tv).apply {
             episodes = if (kind == Kind.SERIES) queue.map { q -> q.title.removePrefix(saveTitle).trim().trimStart('·').trim().ifEmpty { q.title } } else emptyList()
             channels = if (kind == Kind.LIVE) queue.map { it.title } else emptyList()
+            if (kind == Kind.LIVE) {
+                liveItems = queue.mapIndexed { j, e -> com.latmpx.player.data.Item(e.id, e.title, e.poster, Kind.LIVE, epgId = epgIds.getOrElse(j) { "" }) }
+                folder = intent.getStringExtra(Play.X_FOLDER).orEmpty()
+            }
             resize = Store.resizeMode
         }
         buildUi()
@@ -208,8 +212,10 @@ class PlayerActivity : ComponentActivity() {
                 when {
                     ui2.panel != null -> { ui2.panel = null; ui2.poke() }
                     ui2.locked -> { ui2.poke() }
-                    // canal en la TV: Atrás primero esconde la lista y la información; sin nada a la vista, sale del canal
-                    tv && ui2.live && ui2.visible -> { ui2.visible = false; ui2.liveList = false }
+                    // canal en la TV: Atrás primero cierra la guía del canal (vuelve a la lista), después esconde la lista y la
+                    // información; sin nada a la vista, sale del canal
+                    tv && ui2.live && ui2.visible && ui2.liveList && ui2.guideFor >= 0 -> { ui2.guideFor = -1; ui2.poke() }
+                    tv && ui2.live && ui2.visible -> { ui2.visible = false; ui2.liveList = false; ui2.guideFor = -1 }
                     // TV: el primer Atrás solo oculta los controles si el video se está viendo y el usuario los
                     // estaba usando. Con el canal cargando, reconectando o con error, sale directo: antes los
                     // controles volvían a aparecer con cada reintento y Atrás nunca salía del canal (deportes).
