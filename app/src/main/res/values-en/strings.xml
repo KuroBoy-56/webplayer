@@ -503,4 +503,6 @@
     <string name="register_device">Register this device in the panel</string>
     <string name="register_ok">Device registered in the panel</string>
     <string name="register_fail">Could not register the device</string>
+    <string name="alerts_no_answer">The panel did not answer while saving the reminder. Check the connection and try again.</string>
+    <string name="alerts_app_off">Reminders are not active for this app in the panel (profiles are off for this app).</string>
 </resources>
