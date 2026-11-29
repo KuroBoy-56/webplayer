@@ -442,7 +442,7 @@ internal fun searchChannels(q: String, c: SpChans): List<Item> {
 /** Abre el canal con su categoría como lista, para cambiar de canal con arriba/abajo. */
 internal fun playInCategory(ctx: android.content.Context, all: List<Item>, ch: Item) {
     val list = all.filter { it.categoryId == ch.categoryId }.ifEmpty { listOf(ch) }
-    Play.live(ctx, list, list.indexOfFirst { it.id == ch.id }.coerceAtLeast(0))
+    Play.live(ctx, list, list.indexOfFirst { it.id == ch.id }.coerceAtLeast(0), folder = Play.liveFolders[ch.categoryId].orEmpty())
 }
 
 /** Menú del partido (o de una búsqueda): las opciones en una lista; en verde los canales que tiene el cliente. */
