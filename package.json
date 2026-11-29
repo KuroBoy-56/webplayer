@@ -1,6 +1,6 @@
 {
   "name": "mpx-vidaa",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "description": "MPX Player para Hisense Smart TV (VIDAA OS): la app de Vega OS con react-native-web",
   "scripts": {
@@ -13,7 +13,7 @@
     "test": "node --test tools/*.test.js"
   },
   "dependencies": {
-    "@noble/ciphers": "^1.3.0",
+    "@noble/ciphers": "^1.3.1",
     "@noble/hashes": "^1.8.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
