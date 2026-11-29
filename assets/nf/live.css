@@ -1,5 +1,5 @@
 /* «En vivo ahora» de Inicio (assets/nf/live.js): en el lugar de las plataformas, sobre el final del destacado */
-.nf-live { position: relative; z-index: 4; margin-top: -9vw; margin-bottom: 8px; }
+.nf-live { position: relative; z-index: 4; margin-top: 8px; margin-bottom: 8px; /* debajo del Top 10, nunca encima (antes -9vw, del lugar de las plataformas sobre la cartelera) */ }
 .nf-live[hidden] { display: none; }
 .nf-live-title { display: flex; align-items: center; gap: 10px; padding: 0 var(--nf-pad); margin: 0; }
 .nf-live-dot { width: 10px; height: 10px; border-radius: 50%; background: #e50914; animation: nfLvPulse .8s ease-in-out infinite alternate; }

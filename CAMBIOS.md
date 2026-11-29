@@ -4,6 +4,10 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## «En vivo ahora» debajo del Top 10, sin montarse — versión 3.2.4 (29 de noviembre)
+- **Inicio:** la fila «En vivo ahora» quedaba montada encima de las carátulas del Top 10 (tenía `margin-top: -9vw`, de cuando iba en el lugar de las plataformas sobre la cartelera). Ahora va debajo, con su margen normal (`assets/nf/live.css`, `homex.php` la pide con `?v=4`).
+- **Subir al hosting:** `assets/nf/live.css`, `homex.php`, `includes/core.php`.
+
 ## Deportes: el canal del país de la emisión — versión 3.2.3 (29 de noviembre)
 - **Canal correcto:** el panel manda el país de cada canal que transmite («ESPN 2» + «Honduras»). Entre los canales del cliente con el mismo nombre (uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta (`spm_pick_country` en `includes/sports_match.php`; `sportsschedule.php` y `includes/sports_live.php` le pasan `{n, c}`). Antes ganaba el de nombre más corto, de otro país, y un partido de fútbol abría un canal que daba otra cosa (MotoGP). Prueba: `php tools/channel_match_test.php`.
 - **Horas:** las del dispositivo (el panel manda la hora en UTC), sin cambios.
