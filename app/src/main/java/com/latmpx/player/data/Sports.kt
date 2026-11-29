@@ -290,6 +290,41 @@ object Sports {
         return out
     }
 
+
+    // País de la emisión: desde el 26 nov el panel manda «ESPN 2» + «Honduras». Entre los canales con el mismo nombre (la
+    // lista suele tener uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta;
+    // antes ganaba el primero, de otro país, y el partido abría un canal que daba otra cosa (MotoGP)
+    private val COUNTRY = mapOf(
+        "mexico" to listOf("mx", "mex"), "argentina" to listOf("ar", "arg"), "colombia" to listOf("co", "col"), "chile" to listOf("cl", "chi"),
+        "peru" to listOf("pe", "per"), "ecuador" to listOf("ec", "ecu"), "venezuela" to listOf("ve", "ven"), "uruguay" to listOf("uy", "uru"),
+        "paraguay" to listOf("py", "par"), "bolivia" to listOf("bo", "bol"), "brasil" to listOf("br", "bra", "brazil"), "brazil" to listOf("br", "bra", "brasil"),
+        "honduras" to listOf("hn", "hon"), "guatemala" to listOf("gt", "gua"), "el salvador" to listOf("sv", "slv", "salvador"),
+        "nicaragua" to listOf("ni", "nic"), "costa rica" to listOf("cr", "crc"), "panama" to listOf("pa", "pan"),
+        "republica dominicana" to listOf("do", "dom", "rd", "dominicana"), "dominican republic" to listOf("do", "dom", "rd", "dominicana"),
+        "puerto rico" to listOf("pr"), "cuba" to listOf("cu"), "espana" to listOf("es", "esp", "spain"), "spain" to listOf("es", "esp", "espana"),
+        "estados unidos" to listOf("us", "usa", "eeuu"), "usa" to listOf("us", "eeuu"), "united states" to listOf("us", "usa", "eeuu"),
+        "canada" to listOf("ca", "can"), "portugal" to listOf("pt", "por"), "francia" to listOf("fr", "fra", "france"), "france" to listOf("fr", "fra", "francia"),
+        "italia" to listOf("it", "ita", "italy"), "italy" to listOf("it", "ita", "italia"), "alemania" to listOf("de", "ger", "germany"),
+        "germany" to listOf("de", "ger", "alemania"), "reino unido" to listOf("uk", "gb"), "united kingdom" to listOf("uk", "gb"), "uk" to listOf("gb"),
+        "latinoamerica" to listOf("latam", "latino", "la"), "latin america" to listOf("latam", "latino", "la"), "latam" to listOf("latino", "la"),
+    )
+
+    /** nombres de las carpetas de TV en vivo (id -> nombre), para reconocer el país por la carpeta */
+    @Volatile var folders: Map<String, String> = emptyMap()
+
+    fun countryTokens(country: String): List<String> {
+        val n = norm(country)
+        return if (n.isEmpty()) emptyList() else listOf(n) + (COUNTRY[n] ?: emptyList())
+    }
+
+    /** de los canales con ese nombre, el del país de la emisión; sin ninguno de ese país, el primero de siempre */
+    fun pickByCountry(list: List<Item>, country: String): Item? {
+        val toks = countryTokens(country)
+        if (toks.isEmpty() || list.size < 2) return list.firstOrNull()
+        fun has(t: String) = " $t ".let { w -> toks.any { w.contains(" $it ") } }
+        return list.firstOrNull { has(norm(it.name)) || has(norm(folders[it.categoryId].orEmpty())) } ?: list.firstOrNull()
+    }
+
     /**
      * Canales del cliente que son el canal que transmite: primero los que se llaman igual (sin calidad
      * ni país), después los que contienen todas sus palabras. "ESPN 2" nunca da "ESPN" ni "ESPN 3".
@@ -403,7 +438,7 @@ object Sports {
     fun match(ev: SportEvent, chans: List<Chan>, r: MatchRules): SportMatch {
         // sin los canales de la agenda: los habituales de su equipo de local o de su liga, como último recurso
         val usual = ev.tv.isEmpty()
-        val tv = (if (usual) ev.tvh else ev.tv).map { t -> t to findByChannel(t.name, chans).firstOrNull() }
+        val tv = (if (usual) ev.tvh else ev.tv).map { t -> t to pickByCountry(findByChannel(t.name, chans), t.country) }
         val teams = find(ev, chans, r)
         val owned = tv.firstOrNull { it.second != null }?.second
         if (usual) return SportMatch(teams ?: owned, teams, tv, guess = teams == null && owned != null)
@@ -429,9 +464,9 @@ object Sports {
 
     /** El canal del partido: el primero de sus canales de TV que tiene el cliente; si no, por equipos o nombre del evento. */
     fun best(ev: SportEvent, chans: List<Chan>, r: MatchRules): Item? {
-        for (t in ev.tv) findByChannel(t.name, chans).firstOrNull()?.let { return it }
+        for (t in ev.tv) pickByCountry(findByChannel(t.name, chans), t.country)?.let { return it }
         find(ev, chans, r)?.let { return it }
-        for (t in if (ev.tv.isEmpty()) ev.tvh else emptyList()) findByChannel(t.name, chans).firstOrNull()?.let { return it }
+        for (t in if (ev.tv.isEmpty()) ev.tvh else emptyList()) pickByCountry(findByChannel(t.name, chans), t.country)?.let { return it }
         return null
     }
 

@@ -149,7 +149,11 @@ class AppState {
         when (kind) {
             Kind.MOVIE -> { if (shown.first.isNotEmpty() || kids) movieCats = shown.first; movies = shown.second }
             Kind.SERIES -> { if (shown.first.isNotEmpty() || kids) seriesCats = shown.first; series = shown.second }
-            Kind.LIVE -> { if (shown.first.isNotEmpty() || kids) liveCats = shown.first; live = shown.second }
+            Kind.LIVE -> {
+                if (shown.first.isNotEmpty() || kids) liveCats = shown.first
+                live = shown.second
+                com.latmpx.player.data.Sports.folders = shown.first.associate { it.id to it.name }
+            }
         }
         shownKeys = if (kids) (movies + series + live).mapTo(HashSet()) { it.key } else emptySet()
     }
