@@ -289,7 +289,7 @@ const en = {
   "Tu cuenta está vencida": "Your account has expired",
   "Tu cuenta está {st}": "Your account is {st}",
   "Tu proveedor actualizó la aplicación. Se borrará la caché y se reiniciará.": "Your provider updated the app. The cache will be cleared and the app will restart.",
-  "Tu lista está vacía. Agrega películas, series o canales con «Mi lista».": "Your list is empty. Add movies, series or channels with “My list”.",
+  "Tu lista está vacía. Agrega películas o series con «Mi lista».": "Your list is empty. Add movies or series with “My list”.",
   "TV en vivo": "Live TV",
   "Títulos, series, canales…": "Titles, series, channels…",
   "Usuario": "Username",
