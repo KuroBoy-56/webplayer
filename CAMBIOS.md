@@ -4,6 +4,15 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Top 10 solo de lado, «En vivo» debajo, menú al centro, campanita, avisos de partidos y «Mi lista» en la cartelera — versión 3.2.2 (29 de noviembre)
+- **Top 10 (Inicio, Películas y Series):** el número grande sobresalía por debajo de la fila y la fila se volvía desplazable hacia arriba / abajo: con las flechas subía la misma portada del Top 10 y se cortaba. Ahora las filas solo se mueven de lado (`overflow-y: hidden` en `.nf-slider`, el número ya no sobresale y, si algo la desplaza, vuelve sola a su lugar en `assets/nf/app.js`); arriba / abajo pasan a la fila de arriba o de abajo.
+- **«En vivo ahora»** va debajo del Top 10 (`homex.php`), como en las apps de TV.
+- **Con perfiles, el menú de arriba va al centro** (el avatar a la izquierda y el logo a la derecha; `assets/nf/app.css`).
+- **Campanita** (con perfiles, perfil no infantil y Deportes del distribuidor): junto al reloj, con los partidos de hoy de los equipos favoritos, los partidos marcados y los programas con aviso de la guía dentro del canal de las apps de TV — «Hoy 20:00: …», «Empieza en N min: …», «¡En vivo! …», «Final: …» / «Terminó: …» — y un punto rojo con avisos sin ver (`assets/nf/bell.js`). Los avisos son los mismos de la TV y el celular: nube del panel por línea y perfil (`alerts_api.php` → `api/alerts.php`).
+- **Deportes: «Avisarme sobre este evento»** en el menú de un partido que todavía no empezó (de hoy o de otro día; «Quitar el aviso» si ya está). Solo con más de 5 minutos para empezar; el celular avisa con la app cerrada y la campanita lo muestra (`sportsschedule.php`). La agenda es la que manda el panel para ese dueño o distribuidor (`api/sports.php`, solo sus deportes encendidos).
+- **«Mi lista» en la cartelera** de Inicio, Películas y Series, sin entrar a la ficha (`includes/ui.php`, `includes/hero.php`, `assets/nf/app.js`).
+- Archivos: `homex.php`, `header.php`, `sportsschedule.php`, `alerts_api.php` (nuevo), `assets/nf/bell.js` (nuevo), `assets/nf/app.css`, `assets/nf/app.js`, `includes/ui.php`, `includes/hero.php`, `includes/core.php`, `includes/lang/en.php`, `includes/lang/pt.php`, `includes/lang/fr.php` y las páginas que piden `app.css?v=17` / `app.js?v=16` (`video_player.php`, `includes/tenant_guard.php`, `login.php`, `perfiles.php`, `play.php`).
+
 ## El ojito de la contraseña se nota — versión 3.2.1 (29 de noviembre)
 - **Inicio de sesión** (`login.php`): el ojito ya mostraba y ocultaba, pero el dibujo era el mismo en los dos casos; ahora con la contraseña a la vista es el **ojo tachado**, dice «Ocultar contraseña» (y «Mostrar contraseña» al revés), se resalta con el mouse o el teclado y no le quita el cursor al campo.
 - **«¿Olvidaste el PIN?»** de la pantalla de perfiles (`assets/nf/profiles.js`): la contraseña de la línea también tiene su ojito.

@@ -393,6 +393,9 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
         typeHint: <?php echo tj('Canal, equipo o evento'); ?>, go: <?php echo tj('Buscar'); ?>, chWith: <?php echo tj('Canales con «{q}»'); ?>,
         noChWith: <?php echo tj('No hay canales con «{q}» en tu lista'); ?>, missing: <?php echo tj('No tienes {c}; te mostramos {d}'); ?>,
         notYet: <?php echo tj('Aún no aparece el canal exacto, te mostramos {c}'); ?>, notFound: <?php echo tj('No encontramos un canal para este evento'); ?>,
+        remindOn: <?php echo tj('Avisarme sobre este evento'); ?>, remindOff: <?php echo tj('Quitar el aviso'); ?>,
+        remindSub: <?php echo tj('Te avisamos en el celular y en la campanita'); ?>, remindLate: <?php echo tj('Solo se puede avisar de un partido que empieza en más de 5 minutos.'); ?>,
+        remindSaved: <?php echo tj('Aviso guardado'); ?>, remindRemoved: <?php echo tj('Aviso quitado'); ?>, remindFail: <?php echo tj('No se pudo guardar el aviso. Inténtalo otra vez.'); ?>,
         event: <?php echo tj('Evento'); ?>, close: <?php echo tj('Cerrar'); ?>, events: <?php echo tj('eventos'); ?>,
         finEmpty: <?php echo tj('Todavía no terminó ningún evento hoy. Aquí aparecen los de hoy cuando terminan (se vacía a las 00:00).'); ?>
     };
@@ -678,12 +681,35 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
     }
     // el automático, los canales que lo transmiten, los de la guía y los equipos (en verde los que tiene el cliente),
     // buscar por el nombre de cada equipo y escribir otro nombre
+    // aviso del partido en la nube (alerts_api.php -> api/alerts.php, como la TV y el celular): solo antes de que empiece
+    var ALERTS = <?php echo json_encode(wp_sports_live_allowed()); ?>;
+    function remindOpt(e) {
+        if (!ALERTS || status(e) === 'pp' || Date.now() >= e.t.getTime()) return null;
+        var id = String(e.id), on = !!(window.NF_ALERTS && window.NF_ALERTS[id]);
+        var who = e.h && e.a ? e.h + ' vs ' + e.a : (e.ev || e.lg || '');
+        return { title: on ? '🔕  ' + T.remindOff : '🔔  ' + T.remindOn, sub: on ? '' : T.remindSub, run: function () {
+            if (!on && e.t.getTime() <= Date.now() + 300000) { closeMenu(); NF.toast(T.remindLate); return; }
+            closeMenu();
+            fetch('alerts_api.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ id: id, on: !on, event: { t: who, s: e.t.getTime(), h: e.h || '', a: e.a || '' } }) })
+                .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return { st: r.status, j: j }; }); })
+                .catch(function () { return { st: 0, j: null }; })
+                .then(function (x) {
+                    if (x.j && x.j.ok) { window.NF_ALERTS = x.j.events || {}; NF.toast(on ? T.remindRemoved : T.remindSaved); window.dispatchEvent(new Event('nf-alerts')); }
+                    else NF.toast(x.st === 409 ? T.remindLate : T.remindFail);
+                });
+        } };
+    }
     function open(e, from) {
         back = from;
+        // uno que todavía no empezó (hoy o otro día): primero «Avisarme sobre este evento»
+        var rem = remindOpt(e);
+        if (rem && status(e) !== 'live' && e.dk !== dayKey(new Date())) { showMenu(e.h && e.a ? e.h + ' vs ' + e.a : (e.ev || T.event), '', [rem]); return; }
         if (!playable(e)) return;
         if (!ready || !M[e.k]) { if (ready) needFx(e); NF.toast(T.loading); return; }
         var r = resolve(e), best = r.best && CH[r.best] ? r.best : '';
         var list = [{ title: '▶  ' + T.auto, sub: best ? CH[best][0] : T.autoSub, green: !!best, run: function () { if (best) play(best); else folder(); } }];
+        if (rem) list.unshift(rem);
         var seen = {};
         r.tv.forEach(function (x) {
             var t = x[0], ch = x[1] && CH[x[1]] ? x[1] : '';

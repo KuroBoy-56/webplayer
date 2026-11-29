@@ -120,6 +120,10 @@ function wp_hero_item(array $it, array $info, $bd)
         'play_link' => $link,
         'info_link' => $link,
         'kind' => $isS ? 'Serie' : 'Película',
+        // «Mi lista» en la cartelera: sin tener que entrar a la ficha
+        'id' => (string)$it['id'],
+        'type' => $isS ? 'series' : 'movie',
+        'fav' => function_exists('wp_is_favorite') ? (bool)wp_is_favorite($isS ? 'series' : 'movie', (string)$it['id']) : false,
         'tm' => is_scalar($info['tmdb_id'] ?? ($info['tmdb'] ?? '')) ? (string)($info['tmdb_id'] ?? ($info['tmdb'] ?? '')) : '',
     ];
 }

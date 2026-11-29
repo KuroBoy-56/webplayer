@@ -386,6 +386,25 @@
             });
             $$('[data-h=play]', root).forEach(function (e) { e.href = it.play_link; });
             $$('[data-h=info]', root).forEach(function (e) { e.href = it.info_link || it.play_link; });
+            // «Mi lista» del destacado (como en la ficha)
+            $$('[data-h=fav]', root).forEach(function (b) {
+                b.hidden = !it.id;
+                b._it = it;
+                b.classList.toggle('on', !!it.fav);
+                var ic = b.querySelector('.ic'), lbl = b.querySelector('.lbl');
+                if (ic) ic.innerHTML = it.fav ? NF.svg.check : NF.svg.plus;
+                if (lbl) lbl.textContent = it.fav ? tr('En mi lista') : tr('Mi lista');
+                if (!b._bound) {
+                    b._bound = true;
+                    b.addEventListener('click', function (ev) {
+                        ev.preventDefault();
+                        var x = b._it;
+                        if (!x) return;
+                        NF.fav(b, { id: x.id, type: x.type, title: x.title, poster: x.icon || x.poster });
+                        x.fav = b.classList.contains('on');
+                    });
+                }
+            });
             $$('[data-h=kicker]', root).forEach(function (e) { e.innerHTML = '<span class="n">' + esc(letter) + '</span>' + esc(it.kind || tr('Destacado')); });
             var p = $('.nf-hero-poster', root);
             if (p) NF.firstImage([it.poster].concat(it.poster_fb || [], [it.background_image]), function (u) { if (u) p.style.backgroundImage = "url('" + u + "')"; });
@@ -661,3 +680,10 @@
     }
     if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* las filas solo se mueven de lado: si el foco o el navegador desplazan una fila hacia arriba / abajo (el número del
+   Top 10 sobresalía), vuelve a su lugar al instante; así arriba / abajo pasan a la fila de arriba o abajo */
+document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('nf-slider') && t.scrollTop) t.scrollTop = 0;
+}, true);

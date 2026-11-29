@@ -120,11 +120,11 @@ function wp_hero_html($kindLabel = null)
     $o .= '<div class="nf-hero-info">';
     // vista celular (póster centrado como la app)
     $o .= '<div class="nf-hero-poster m-only"><div class="in"><div class="nf-hero-kicker" data-h="kicker"><span class="n">' . $n . '</span>' . e($kindLabel) . '</div><h2 class="nf-hero-title" data-h="title">&nbsp;</h2><div class="nf-hero-meta" data-h="meta"></div></div></div>';
-    $o .= '<div class="nf-hero-btns m-only"><a class="nf-btn nf-btn-white" data-h="play" href="#">' . wp_icon('play') . e(t('Reproducir')) . '</a><a class="nf-btn nf-btn-gray" data-h="info" href="#">' . wp_icon('info') . e(t('Info')) . '</a></div>';
+    $o .= '<div class="nf-hero-btns m-only"><a class="nf-btn nf-btn-white" data-h="play" href="#">' . wp_icon('play') . e(t('Reproducir')) . '</a><a class="nf-btn nf-btn-gray" data-h="info" href="#">' . wp_icon('info') . e(t('Info')) . '</a><button type="button" class="nf-btn nf-btn-gray nf-hero-fav" data-h="fav" hidden><span class="ic"></span><span class="lbl">' . e(t('Mi lista')) . '</span></button></div>';
     // vista PC
     $o .= '<div class="d-only"><div class="nf-hero-kicker" data-h="kicker"><span class="n">' . $n . '</span>' . e($kindLabel) . '</div>';
     $o .= '<h1 class="nf-hero-title" data-h="title">&nbsp;</h1><div class="nf-hero-meta" data-h="meta"></div><p class="nf-hero-desc" data-h="desc"></p>';
-    $o .= '<div class="nf-hero-btns"><a class="nf-btn nf-btn-white" data-h="play" href="#">' . wp_icon('play') . e(t('Reproducir')) . '</a><a class="nf-btn nf-btn-gray" data-h="info" href="#">' . wp_icon('info') . e(t('Más información')) . '</a></div></div>';
+    $o .= '<div class="nf-hero-btns"><a class="nf-btn nf-btn-white" data-h="play" href="#">' . wp_icon('play') . e(t('Reproducir')) . '</a><a class="nf-btn nf-btn-gray" data-h="info" href="#">' . wp_icon('info') . e(t('Más información')) . '</a><button type="button" class="nf-btn nf-btn-gray nf-hero-fav" data-h="fav" hidden><span class="ic"></span><span class="lbl">' . e(t('Mi lista')) . '</span></button></div></div>';
     $o .= '</div><div class="nf-hero-dots"></div></section>';
     return $o;
 }

@@ -22,12 +22,17 @@ $live_expected = $live_allowed && wp_sports_live_expected();
 ?>
 
 <?php echo wp_hero_html(t('Destacado')); ?>
-
-<?php if ($live_allowed): ?>
+<?php
+// «En vivo ahora» va debajo del Top 10 (como las apps de TV)
+$live_section = '';
+if ($live_allowed) { ob_start(); ?>
 <section class="nf-live" id="nfLive" aria-labelledby="nfLiveT" hidden>
     <h2 class="nf-row-title nf-live-title" id="nfLiveT"><span class="nf-live-dot" aria-hidden="true"></span><?php echo e(t('En vivo ahora')); ?></h2>
     <div class="nf-plats-row"><button class="nf-arrow l" type="button" aria-label="<?php echo e(t('Anterior')); ?>" hidden><?php echo wp_icon('left'); ?></button><div class="nf-slider nf-live-slider"></div><button class="nf-arrow r" type="button" aria-label="<?php echo e(t('Siguiente')); ?>" hidden><?php echo wp_icon('right'); ?></button></div>
 </section>
+<?php $live_section = ob_get_clean(); } ?>
+
+<?php if ($live_allowed): ?>
 <div id="nfPlatWrap"<?php echo $live_expected ? ' hidden' : ''; ?>><?php echo wp_platform_tiles(); ?></div>
 <script>/* Ajustes › Habilitar tarjetas de plataformas: las plataformas siguen debajo de «En vivo ahora» */
 try { if (localStorage.getItem(<?php echo json_encode(wp_sports_live_plat_key()); ?>) === '1') document.getElementById('nfPlatWrap').hidden = false; } catch (x) {}</script>
@@ -57,6 +62,7 @@ if (window.NFPrefs) NFPrefs.pull(window.NF_LIVE.key, function (changed) { if (ch
     if ($fav_html) echo wp_row(t('Mi lista'), [], 'mylist.php?k=fav', '', 'sec_favoritos', $fav_html);
 
     echo wp_row(t('Top 10 de hoy'), [], 'browse.php?type=all&sort=rating', 'api.php?action=row&type=movie&sort=top', 'sec_top', null, 'top');
+    echo $live_section;
     echo wp_row(t('Películas agregadas recientemente'), [], 'browse.php?type=movie&sort=recent', 'api.php?action=row&type=movie&sort=recent&limit=30', 'sec_peliculas');
     echo wp_row(t('Series nuevas'), [], 'browse.php?type=series&sort=recent', 'api.php?action=row&type=series&sort=recent&limit=30', 'sec_series');
 

@@ -58,12 +58,12 @@ if (!function_exists('wp_nav_cls')) {
     <title><?php echo e($page_title); ?> - <?php echo e($sitename); ?></title>
     <link rel="icon" href="assets/img/Favicon.ico">
     <link rel="stylesheet" href="assets/vendor/fa/css/all.min.css">
-    <link rel="stylesheet" href="assets/nf/app.css?v=16">
+    <link rel="stylesheet" href="assets/nf/app.css?v=17">
     <?php echo wp_tenant_css($wp_dist_cfg); ?>
     <?php if (wp_panel_tenant() !== '' || wp_dist_choice() === 'skip') echo wp_brand_store_script($wp_dist_cfg); ?>
     <script>window.NF={demo:<?php echo $wp_demo ? 'true' : 'false'; ?>,ck:<?php echo json_encode(wp_client_cache_key()); ?>,sk:<?php echo json_encode(substr(sha1(strtolower((string)parse_url(wp_user()['server'], PHP_URL_HOST))), 0, 8)); ?>,login:<?php echo json_encode(wp_login_url()); ?>,imgErr:function(i){i.onerror=null;i.src='assets/nf/noposter.svg';i.classList.add('ok');var c=i.closest&&i.closest('.nf-card');if(c)c.classList.add('noimg');}};</script>
     <?php echo wp_i18n_script(); ?>
-    <script src="assets/nf/app.js?v=15" defer></script>
+    <script src="assets/nf/app.js?v=16" defer></script>
     <script src="assets/nf/alert.js?v=5" defer></script>
     <?php if (!empty($wp_head_extra)) echo $wp_head_extra; ?>
     <?php if ($wp_pv_here): /* al venir de «¿Quién está viendo?»: el avatar del centro (assets/nf/profiles.css, .pf-enter-av) va animado a la esquina */ ?>
@@ -125,6 +125,15 @@ if (!function_exists('wp_nav_cls')) {
             </form>
             <div class="nf-suggest" id="nfSuggest"></div>
         </div>
+<?php
+require_once __DIR__ . '/includes/sports_live.php';
+if (wp_sports_live_allowed()): ?>
+        <div class="nf-bell-wrap" id="nfBellWrap" style="position:relative">
+            <button type="button" class="nf-icon-btn nf-bell" id="nfBell" hidden data-prof="<?php echo e((string)(wp_prof_state()['id'] ?? '')); ?>" aria-label="<?php echo e(t('Avisos')); ?>"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg><span class="dot" hidden></span></button>
+            <div class="nf-bell-box" id="nfBellBox" hidden></div>
+        </div>
+        <script src="assets/nf/bell.js?v=1" defer></script>
+<?php endif; ?>
         <div class="nf-clock fecha-hora-container" id="nfClock" title="<?php echo e(t('Clic para cambiar 12h/24h')); ?>">
             <div class="t hora-display" id="clockDisplay"></div>
             <div class="d fecha-display" id="dateDisplay"></div>
