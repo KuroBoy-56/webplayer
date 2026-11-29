@@ -229,6 +229,9 @@ enum Sports {
             }
         }
 
+        /** carpeta (id) -> nombre normalizado, para reconocer el país de la emisión */
+        var folders: [String: String] = [:]
+
         func remembered(_ k: String) -> [Item]? { lock.lock(); defer { lock.unlock() }; return memo[k] }
         func remember(_ k: String, _ v: [Item]) { lock.lock(); memo[k] = v; lock.unlock() }
     }
@@ -243,6 +246,7 @@ enum Sports {
         if let c = ixCache, c.sig == sig { ixLock.unlock(); return c.ix }
         ixLock.unlock()
         let ix = Index(prepare(channels, cats, r))
+        ix.folders = Dictionary(cats.map { ($0.id, norm($0.name)) }, uniquingKeysWith: { a, _ in a })
         ixLock.lock(); ixCache = (sig, ix); ixLock.unlock()
         return ix
     }
@@ -286,6 +290,42 @@ enum Sports {
             let n = norm(it.name)
             return Chan(item: it, norm: n, isEvent: eventCats.contains(it.categoryId), key: it.name.contains("+") ? channelKey(it.name) : channelKey(normalized: n))
         }
+    }
+
+    // País de la emisión: desde el 26 nov el panel manda «ESPN 2» + «Honduras». Entre los canales con el mismo nombre (la
+    // lista suele tener uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta;
+    // antes ganaba el de nombre más corto, de otro país, y el partido abría un canal que daba otra cosa (MotoGP)
+    private static let countries: [String: [String]] = [
+        "mexico": ["mx", "mex"], "argentina": ["ar", "arg"], "colombia": ["co", "col"], "chile": ["cl", "chi"], "peru": ["pe", "per"],
+        "ecuador": ["ec", "ecu"], "venezuela": ["ve", "ven"], "uruguay": ["uy", "uru"], "paraguay": ["py", "par"], "bolivia": ["bo", "bol"],
+        "brasil": ["br", "bra", "brazil"], "brazil": ["br", "bra", "brasil"], "honduras": ["hn", "hon"], "guatemala": ["gt", "gua"],
+        "el salvador": ["sv", "slv", "salvador"], "nicaragua": ["ni", "nic"], "costa rica": ["cr", "crc"], "panama": ["pa", "pan"],
+        "republica dominicana": ["do", "dom", "rd", "dominicana"], "dominican republic": ["do", "dom", "rd", "dominicana"],
+        "puerto rico": ["pr"], "cuba": ["cu"], "espana": ["es", "esp", "spain"], "spain": ["es", "esp", "espana"],
+        "estados unidos": ["us", "usa", "eeuu"], "usa": ["us", "eeuu"], "united states": ["us", "usa", "eeuu"], "canada": ["ca", "can"],
+        "portugal": ["pt", "por"], "francia": ["fr", "fra", "france"], "france": ["fr", "fra", "francia"], "italia": ["it", "ita", "italy"],
+        "italy": ["it", "ita", "italia"], "alemania": ["de", "ger", "germany"], "germany": ["de", "ger", "alemania"],
+        "reino unido": ["uk", "gb"], "united kingdom": ["uk", "gb"], "uk": ["gb"], "latinoamerica": ["latam", "latino", "la"],
+        "latin america": ["latam", "latino", "la"], "latam": ["latino", "la"],
+    ]
+
+    static func countryTokens(_ country: String) -> [String] {
+        let n = norm(country)
+        return n.isEmpty ? [] : [n] + (countries[n] ?? [])
+    }
+
+    /** el canal que transmite en el cliente, el de su país si hay varios con el mismo nombre */
+    static func findTv(_ t: TvChannel, _ ix: Index) -> Item? {
+        let list = findByChannel(t.name, ix)
+        let toks = countryTokens(t.country)
+        guard let first = list.first, !toks.isEmpty else { return list.first }
+        func has(_ text: String) -> Bool { let w = " \(text) "; return toks.contains { w.contains(" \($0) ") } }
+        func ok(_ it: Item) -> Bool { has(norm(it.name)) || has(ix.folders[it.categoryId] ?? "") }
+        if ok(first) { return first }
+        if let f = list.first(where: ok) { return f }
+        let compact = channelKey(first.name).joined()
+        for i in ix.keys[compact] ?? [] where ok(ix.chans[i].item) { return ix.chans[i].item }
+        return first
     }
 
     /**
@@ -410,7 +450,7 @@ enum Sports {
     static func match(_ ev: SportEvent, _ ix: Index, _ r: MatchRules) -> SportMatch {
         // sin los canales de la agenda: los habituales de su equipo de local o de su liga, como último recurso
         let usual = ev.tv.isEmpty
-        let tv = (usual ? ev.tvh : ev.tv).map { t in (t, findByChannel(t.name, ix).first) }
+        let tv = (usual ? ev.tvh : ev.tv).map { t in (t, findTv(t, ix)) }
         let teams = find(ev, ix, r)
         let owned = tv.first(where: { $0.1 != nil })?.1
         return SportMatch(best: usual ? (teams ?? owned) : (owned ?? teams), teams: teams, tv: tv)
@@ -418,9 +458,9 @@ enum Sports {
 
     /** El canal del partido: el primero de sus canales de TV que tiene el cliente; si no, por equipos o nombre del evento. */
     static func best(_ ev: SportEvent, _ ix: Index, _ r: MatchRules) -> Item? {
-        for t in ev.tv { if let f = findByChannel(t.name, ix).first { return f } }
+        for t in ev.tv { if let f = findTv(t, ix) { return f } }
         if let f = find(ev, ix, r) { return f }
-        for t in ev.tv.isEmpty ? ev.tvh : [] { if let f = findByChannel(t.name, ix).first { return f } }
+        for t in ev.tv.isEmpty ? ev.tvh : [] { if let f = findTv(t, ix) { return f } }
         return nil
     }
 

@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.2 (canal del país de la emisión)
+
+- **Deportes:** el panel manda el país de cada canal que transmite («ESPN 2» + «Honduras»); entre los canales del cliente con el mismo nombre se elige el de ese país, por su nombre o su carpeta (`Sports.findTv`). Antes ganaba el de nombre más corto, de otro país, y un partido de fútbol abría un canal que daba otra cosa (MotoGP). Las horas siguen siendo las del teléfono (el panel manda la hora en UTC).
+
 ## Novedades de la 1.2.1 (ojito de la contraseña)
 
 - El **ojito** de la contraseña del inicio de sesión tiene ahora 44 × 44 puntos para tocarlo (el mínimo de Apple; antes 36 y a veces no respondía): muestra la contraseña y al tocarlo otra vez la vuelve a ocultar (`LoginView.swift`).
