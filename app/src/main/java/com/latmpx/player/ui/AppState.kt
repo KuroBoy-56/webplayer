@@ -57,6 +57,8 @@ class AppState {
     var loading by mutableStateOf(false)
     /** el catálogo (películas, series y canales) todavía se está bajando del servidor */
     var catalogLoading by mutableStateOf(false)
+    /** cuántos tipos (películas, series, canales) ya terminaron en esta carga: el porcentaje de la carga del perfil */
+    var catalogDone by mutableStateOf(0)
     /** cambia cada vez que se vuelve del reproductor, para refrescar "Continuar viendo" */
     var refresh by mutableStateOf(0)
     /** Cuenta › «Actualizar catálogo» (como Roku): cada toque sube el número y AppRoot vuelve a bajar todo del servidor */

@@ -170,39 +170,100 @@ private fun TvLayer(visible: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun TvTopBar(state: AppState, tabFocus: Map<Tab, FocusRequester>, modifier: Modifier, solid: Boolean) {
     val bg by animateColorAsState(if (solid) NfBg else Color.Transparent, animationSpec = androidx.compose.animation.core.tween(350), label = "menu")
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(bg)
-            .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x59000000), Color.Transparent)))
-            .padding(horizontal = (LocalConfiguration.current.screenWidthDp * 0.04f).dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // perfiles (docs/PERFILES.md del panel): el avatar del perfil a la izquierda y el logo arriba a la derecha; sin
-        // perfiles, el logo a la izquierda como siempre
-        val prof = com.latmpx.player.data.Profiles.current
-        var profMenu by remember { mutableStateOf(false) }
-        if (prof == null) {
-            LogoHeader(height = 34.dp)
-            Spacer(Modifier.width(24.dp))
-        } else {
-            // perfiles (como Vega): el avatar en todas las secciones, con las esquinas redondeadas, se elige con el control
-            // y abre Cambiar perfil / Administrar perfiles / Cuenta. No hay ícono de cuenta: el FocusRequester de Cuenta es
-            // el del avatar (Atrás desde Cuenta vuelve aquí)
-            FocusBox(
-                onClick = { profMenu = true }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.ACCOUNT)),
-                shape = RoundedCornerShape(8.dp), focusScale = 1.12f,
-            ) { _ -> Box(Modifier.onGloballyPositioned { com.latmpx.player.ui.screens.profileHomeBounds = it.boundsInRoot() }) { com.latmpx.player.ui.screens.ProfileAvatar(prof, 40.dp) } }
-            Spacer(Modifier.width(20.dp))
+    val barModifier = modifier
+        .fillMaxWidth()
+        .background(bg)
+        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x59000000), Color.Transparent)))
+        .padding(horizontal = (LocalConfiguration.current.screenWidthDp * 0.04f).dp, vertical = 12.dp)
+    // perfiles (docs/PERFILES.md del panel): el avatar del perfil a la izquierda, las secciones, la lupa y la campanita al
+    // centro de la pantalla (como Roku, el web player y la computadora) y el reloj y el logo a la derecha; sin perfiles,
+    // el logo a la izquierda y todo seguido, como siempre
+    val prof = com.latmpx.player.data.Profiles.current
+    var profMenu by remember { mutableStateOf(false) }
+    if (profMenu && prof != null) TvProfileMenu(prof.name, onDismiss = { profMenu = false }) { k ->
+        profMenu = false
+        when (k) {
+            0 -> state.openProfiles(false)
+            1 -> state.openProfiles(true)
+            else -> { state.billboardFocusedTab = null; state.tab = Tab.ACCOUNT }
         }
-        if (profMenu && prof != null) TvProfileMenu(prof.name, onDismiss = { profMenu = false }) { k ->
-            profMenu = false
-            when (k) {
-                0 -> state.openProfiles(false)
-                1 -> state.openProfiles(true)
-                else -> { state.billboardFocusedTab = null; state.tab = Tab.ACCOUNT }
+    }
+    if (prof != null) {
+        androidx.compose.foundation.layout.BoxWithConstraints(barModifier) {
+            if (maxWidth >= 1100.dp) {
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                    FocusBox(
+                        onClick = { profMenu = true }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.ACCOUNT)),
+                        shape = RoundedCornerShape(8.dp), focusScale = 1.12f,
+                    ) { _ -> Box(Modifier.onGloballyPositioned { com.latmpx.player.ui.screens.profileHomeBounds = it.boundsInRoot() }) { com.latmpx.player.ui.screens.ProfileAvatar(prof, 40.dp) } }
+                }
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // sports=false del distribuidor: sin Deportes; el perfil infantil nunca tiene Deportes, y sin canales de niños
+                        // tampoco TV en vivo
+                        tvTabs.filter { (it != Tab.SPORTS || (com.latmpx.player.data.Tenant.sportsEnabled && !com.latmpx.player.data.Profiles.kids)) && (it != Tab.LIVE || !state.hideLive) }
+                            .forEach { t -> TopTab(t.label, state.tab == t, Modifier.focusRequester(tabFocus.getValue(t))) { state.billboardFocusedTab = null; state.tab = t } }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    FocusBox(
+                        onClick = { state.tab = Tab.SEARCH }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.SEARCH)),
+                        shape = CircleShape, focusScale = 1.12f,
+                    ) { f ->
+                        Box(Modifier.size(40.dp).background(if (f) Color.White else if (state.tab == Tab.SEARCH) Color(0x33FFFFFF) else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Search, stringResource(R.string.search), tint = if (f) Color.Black else Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    // con perfiles: la campanita con los partidos de hoy de los equipos favoritos y los marcados
+                    if (com.latmpx.player.data.MatchCloud.on) {
+                        Spacer(Modifier.width(10.dp))
+                        com.latmpx.player.ui.screens.TvBellButton(state)
+                    }
+                }
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                    Clock()
+                    Spacer(Modifier.width(18.dp))
+                    LogoHeader(height = 30.dp)
+                }
+            } else {
+                // pantalla angosta (480p): no entra todo centrado sin tocar el reloj; todo seguido
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FocusBox(
+                        onClick = { profMenu = true }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.ACCOUNT)),
+                        shape = RoundedCornerShape(8.dp), focusScale = 1.12f,
+                    ) { _ -> Box(Modifier.onGloballyPositioned { com.latmpx.player.ui.screens.profileHomeBounds = it.boundsInRoot() }) { com.latmpx.player.ui.screens.ProfileAvatar(prof, 40.dp) } }
+                    Spacer(Modifier.width(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // sports=false del distribuidor: sin Deportes; el perfil infantil nunca tiene Deportes, y sin canales de niños
+                        // tampoco TV en vivo
+                        tvTabs.filter { (it != Tab.SPORTS || (com.latmpx.player.data.Tenant.sportsEnabled && !com.latmpx.player.data.Profiles.kids)) && (it != Tab.LIVE || !state.hideLive) }
+                            .forEach { t -> TopTab(t.label, state.tab == t, Modifier.focusRequester(tabFocus.getValue(t))) { state.billboardFocusedTab = null; state.tab = t } }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    FocusBox(
+                        onClick = { state.tab = Tab.SEARCH }, modifier = Modifier.focusRequester(tabFocus.getValue(Tab.SEARCH)),
+                        shape = CircleShape, focusScale = 1.12f,
+                    ) { f ->
+                        Box(Modifier.size(40.dp).background(if (f) Color.White else if (state.tab == Tab.SEARCH) Color(0x33FFFFFF) else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Search, stringResource(R.string.search), tint = if (f) Color.Black else Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    // con perfiles: la campanita con los partidos de hoy de los equipos favoritos y los marcados
+                    if (com.latmpx.player.data.MatchCloud.on) {
+                        Spacer(Modifier.width(10.dp))
+                        com.latmpx.player.ui.screens.TvBellButton(state)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Clock()
+                    Spacer(Modifier.width(18.dp))
+                    LogoHeader(height = 30.dp)
+                }
             }
         }
+        return
+    }
+    Row(barModifier, verticalAlignment = Alignment.CenterVertically) {
+        LogoHeader(height = 34.dp)
+        Spacer(Modifier.width(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             // sports=false del distribuidor: sin Deportes; el perfil infantil nunca tiene Deportes, y sin canales de niños
             // tampoco TV en vivo
@@ -239,10 +300,6 @@ private fun TvTopBar(state: AppState, tabFocus: Map<Tab, FocusRequester>, modifi
             ) {
                 Text(com.latmpx.player.data.Store.shownUser(state.session).take(1).uppercase().ifEmpty { "U" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
-        }
-        if (prof != null) {
-            Spacer(Modifier.width(18.dp))
-            LogoHeader(height = 30.dp)
         }
     }
 }

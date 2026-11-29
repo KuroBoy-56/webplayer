@@ -83,10 +83,12 @@ fun tvKeyboard(opts: KeyboardOptions = KeyboardOptions.Default): KeyboardOptions
 
 /** TV: OK sobre el campo de texto abre el teclado (usar junto con [tvKeyboard]) */
 @Composable
-fun Modifier.tvTextInput(): Modifier {
+fun Modifier.tvTextInput(skip: () -> Boolean = { false }): Modifier {
     if (!LocalIsTv.current) return this
     val kb = LocalSoftwareKeyboardController.current
     return this.onPreviewKeyEvent { e ->
+        // el foco está en un botón dentro del campo (el ojito de la contraseña): el OK es suyo
+        if (skip()) return@onPreviewKeyEvent false
         val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
         if (ok && e.type == KeyEventType.KeyUp) kb?.show()
         ok
@@ -111,6 +113,8 @@ class TvField {
     internal var ask by mutableIntStateOf(0)
     internal var boxFocused = false
     internal var shown: FocusInteraction.Focus? = null
+    /** el foco está en el ojito de la contraseña (dentro del campo): OK lo atiende el ojito */
+    var eyeFocused = false
 
     /** empieza a escribir en este campo: el foco pasa al campo y se abre el teclado */
     fun edit() {
@@ -178,7 +182,7 @@ fun TvTextFieldBox(tf: TvField, modifier: Modifier = Modifier, content: @Composa
                 // el control nunca entra solo al campo: solo después de OK (edit)
                 .focusProperties { canFocus = tf.editing }
                 .onFocusChanged { if (!it.isFocused && !it.hasFocus) tf.editing = false }
-                .tvTextInput(),
+                .tvTextInput { tf.eyeFocused },
         )
     }
 }

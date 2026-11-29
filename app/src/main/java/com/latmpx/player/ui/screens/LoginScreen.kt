@@ -284,9 +284,9 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                         value = pass, onValueChange = { pass = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true, colors = fieldColors,
                         visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            androidx.compose.material3.IconButton(
-                                onClick = { showPass = !showPass },
-                                modifier = Modifier.focusRequester(eyeFocus).then(if (tv) Modifier.onPreviewKeyEvent { e ->
+                            com.latmpx.player.ui.components.PasswordEye(
+                                showPass, { showPass = !showPass }, focus = eyeFocus, onFocus = { passField.eyeFocused = it },
+                                modifier = if (tv) Modifier.onPreviewKeyEvent { e ->
                                     // TV: desde el ojito, izquierda vuelve a la contraseña, arriba a Usuario y abajo a «Iniciar sesión»
                                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
                                     else when (e.key) {
@@ -295,13 +295,8 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                                         androidx.compose.ui.input.key.Key.DirectionDown -> { runCatching { firstFocus.requestFocus() }; true }
                                         else -> false
                                     }
-                                } else Modifier),
-                            ) {
-                                androidx.compose.material3.Icon(
-                                    if (showPass) androidx.compose.material.icons.Icons.Filled.VisibilityOff else androidx.compose.material.icons.Icons.Filled.Visibility,
-                                    stringResource(if (showPass) R.string.hide_password else R.string.show_password), tint = Color.White,
-                                )
-                            }
+                                } else Modifier,
+                            )
                         },
                         keyboardOptions = com.latmpx.player.ui.components.tvKeyboard(KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)),
                         // TV: Listo / Siguiente cierran el teclado y llevan a «Iniciar sesión»; Anterior vuelve a Usuario
