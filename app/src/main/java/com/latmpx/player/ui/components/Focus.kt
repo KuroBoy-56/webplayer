@@ -69,10 +69,12 @@ fun tvKeyboard(opts: KeyboardOptions = KeyboardOptions.Default): KeyboardOptions
 
 /** TV: OK sobre el campo de texto abre el teclado (usar junto con [tvKeyboard]) */
 @Composable
-fun Modifier.tvTextInput(): Modifier {
+fun Modifier.tvTextInput(skip: () -> Boolean = { false }): Modifier {
     if (!LocalIsTv.current) return this
     val kb = LocalSoftwareKeyboardController.current
     return this.onPreviewKeyEvent { e ->
+        // el foco está en un botón dentro del campo (el ojito de la contraseña): el OK es suyo
+        if (skip()) return@onPreviewKeyEvent false
         val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
         if (ok && e.type == KeyEventType.KeyUp) kb?.show()
         ok
