@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             LatMpxTheme {
-                // TV: el mismo lienzo de 960 × 540 dp en 480p, 1080p y 4K (ui/components/TvCanvas.kt)
+                // TV: el mismo lienzo de 1280 × 720 dp en 720p, 1080p y 4K (ui/components/TvCanvas.kt)
                 com.latmpx.player.ui.components.TvCanvas(tv) { CompositionLocalProvider(LocalIsTv provides tv) { AppRoot() } }
             }
         }

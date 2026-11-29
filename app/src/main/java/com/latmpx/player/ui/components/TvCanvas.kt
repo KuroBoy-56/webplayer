@@ -12,20 +12,31 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import kotlin.math.roundToInt
 
-/** el lienzo de la TV en dp: el de un televisor 1080p de Android TV (960 × 540) */
-private const val TV_W = 960f
-private const val TV_H = 540f
+/**
+ * el lienzo de la TV en dp: 1280 × 720 (en 1080p, 1,5 píxeles por dp). Antes era 960 × 540 (2 píxeles por dp en 1080p):
+ * todo salía un tercio más grande y en varias pantallas (inicio de sesión, distribuidor, Cuenta…) había que bajar para
+ * verlo entero. Ahora los textos, botones y márgenes quedan al 75 % y todo entra en la pantalla
+ */
+private const val TV_W = 1280f
+private const val TV_H = 720f
 
-/** cuántos píxeles por dp usa la TV con esa pantalla: 480p ≈ 0,89, 720p ≈ 1,33, 1080p = 2, 4K = 4 */
-fun tvScale(widthPx: Int, heightPx: Int): Float =
-    if (widthPx <= 0 || heightPx <= 0) 0f else minOf(widthPx / TV_W, heightPx / TV_H)
+/** pantallas de menos de 720 de alto (480p, 576p): el lienzo de antes, si no las letras quedarían ilegibles */
+private const val SD_W = 960f
+private const val SD_H = 540f
+
+/** cuántos píxeles por dp usa la TV con esa pantalla: 480p ≈ 0,89, 720p = 1, 1080p = 1,5, 4K = 3 */
+fun tvScale(widthPx: Int, heightPx: Int): Float = when {
+    widthPx <= 0 || heightPx <= 0 -> 0f
+    heightPx < 720 -> minOf(widthPx / SD_W, heightPx / SD_H)
+    else -> minOf(widthPx / TV_W, heightPx / TV_H)
+}
 
 /**
- * TV: toda la interfaz se dibuja sobre el mismo lienzo de 960 × 540 dp, cualquiera sea la resolución y la densidad que
- * informe el equipo. Antes un televisor de 480p (o un TV Box con una densidad rara) tenía menos espacio y todo se
- * desbordaba (tarjetas cortadas, textos encimados); un 4K se ve igual de ordenado y con todo el detalle (cada dp son 4
- * píxeles: pósters y textos nítidos). Los textos no se agrandan con la letra del sistema (en la TV desbordaban).
- * En el celular y la tablet no cambia nada.
+ * TV: toda la interfaz se dibuja sobre el mismo lienzo de 1280 × 720 dp, cualquiera sea la resolución y la densidad que
+ * informe el equipo: en 720p, 1080p y 4K se ve igual de ordenada, del mismo tamaño en la pantalla, y un 4K con todo el
+ * detalle (cada dp son 3 píxeles: pósters y textos nítidos). Un televisor de 480p (o un TV Box con una densidad rara)
+ * usa el de 960 × 540 para que las letras se lean. Los textos no se agrandan con la letra del sistema (en la TV
+ * desbordaban). En el celular y la tablet no cambia nada.
  */
 @Composable
 fun TvCanvas(tv: Boolean, content: @Composable () -> Unit) {
