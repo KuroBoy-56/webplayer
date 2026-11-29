@@ -196,6 +196,50 @@ function teamCandidates(ev: any, ix: Index, r: Rules): Chan[] {
 // el mejor canal del cliente para un canal que transmite: primero el que se llama igual (sin calidad
 // ni país), después el que contiene todas sus palabras y, al final, el que las tiene pegadas ("La Liga
 // Hypermotion" = "laligahypermotion"). "ESPN 2" nunca da "ESPN" ni "ESPN 3". Cada nombre se busca una vez.
+// País de la emisión: desde el 26 nov el panel manda «ESPN 2» + «Honduras». Entre los canales con el mismo nombre (la
+// lista suele tener uno por país: «ESPN 2 MX», «HN: ESPN 2»…) se elige el de ese país, por su nombre o su carpeta;
+// antes ganaba el de nombre más corto, de otro país, y el partido abría un canal que daba otra cosa (MotoGP)
+const COUNTRY: Record<string, string[]> = {
+  mexico: ['mx', 'mex'], argentina: ['ar', 'arg'], colombia: ['co', 'col'], chile: ['cl', 'chi'], peru: ['pe', 'per'],
+  ecuador: ['ec', 'ecu'], venezuela: ['ve', 'ven'], uruguay: ['uy', 'uru'], paraguay: ['py', 'par'], bolivia: ['bo', 'bol'],
+  brasil: ['br', 'bra', 'brazil'], brazil: ['br', 'bra', 'brasil'], honduras: ['hn', 'hon'], guatemala: ['gt', 'gua'],
+  'el salvador': ['sv', 'slv', 'salvador'], nicaragua: ['ni', 'nic'], 'costa rica': ['cr', 'crc'], panama: ['pa', 'pan'],
+  'republica dominicana': ['do', 'dom', 'rd', 'dominicana'], 'dominican republic': ['do', 'dom', 'rd', 'dominicana'],
+  'puerto rico': ['pr'], cuba: ['cu'], espana: ['es', 'esp', 'spain'], spain: ['es', 'esp', 'espana'],
+  'estados unidos': ['us', 'usa', 'eeuu'], usa: ['us', 'eeuu'], 'united states': ['us', 'usa', 'eeuu'], canada: ['ca', 'can'],
+  portugal: ['pt', 'por'], francia: ['fr', 'fra', 'france'], france: ['fr', 'fra', 'francia'], italia: ['it', 'ita', 'italy'],
+  italy: ['it', 'ita', 'italia'], alemania: ['de', 'ger', 'germany'], germany: ['de', 'ger', 'alemania'],
+  'reino unido': ['uk', 'gb'], 'united kingdom': ['uk', 'gb'], uk: ['gb'], latinoamerica: ['latam', 'latino', 'la'],
+  'latin america': ['latam', 'latino', 'la'], latam: ['latino', 'la'],
+};
+
+export function countryTokens(country: string): string[] {
+  const n = norm(country);
+  if (!n) return [];
+  return [n].concat(COUNTRY[n] || []);
+}
+
+function inCountry(text: string, toks: string[]): boolean {
+  const w = ' ' + text + ' ';
+  return toks.some(t => w.includes(' ' + t + ' '));
+}
+
+/** el canal i o, si hay otro con el mismo nombre del país de la emisión, ese */
+function preferCountry(i: number, country: string, ix: Index, items: any[], catName: (id: string) => string): number {
+  const toks = i >= 0 ? countryTokens(country) : [];
+  if (!toks.length) return i;
+  const byIdx: Map<number, Chan> = (ix as any).byIdx || ((ix as any).byIdx = new Map(ix.chans.map(c => [c.idx, c] as [number, Chan])));
+  const c0 = byIdx.get(i);
+  if (!c0) return i;
+  const ok = (c: Chan) => inCountry(c.norm, toks) || inCountry(norm(catName(str(items[c.idx].category_id))), toks);
+  if (ok(c0)) return i;
+  for (const ci of ix.keys.get(c0.key.join('')) || []) {
+    const c = ix.chans[ci];
+    if (ok(c)) return c.idx;
+  }
+  return i;
+}
+
 function findByChannel(tvName: string, ix: Index, items: any[]): number {
   const memo = (ix as any).memo || ((ix as any).memo = new Map<string, number>());
   const hit = memo.get(tvName);
@@ -291,9 +335,11 @@ export function similarity(a: string, b: string): number {
 }
 
 /** para las pruebas: la posición del canal de una lista de nombres para un canal que transmite (-1 = ninguno) */
-export function findTvIn(names: string[], tvName: string): number {
+export function findTvIn(names: string[], tvName: string, country = ''): number {
   const chans: Chan[] = names.map((n, i) => ({ norm: norm(n), isEvent: false, idx: i, key: channelKey(n) }));
-  return findByChannel(tvName, buildIndex(chans), names.map(name => ({ name })));
+  const ix = buildIndex(chans);
+  const items = names.map(name => ({ name }));
+  return preferCountry(findByChannel(tvName, ix, items), country, ix, items, () => '');
 }
 
 // último intento: las palabras del canal pegadas contienen cada palabra buscada, sin que la siga un número
@@ -374,13 +420,15 @@ export function matchSports(data: SportsData): { map: Record<string, SportMatch>
   }
   const chans = ixCache.chans;
   const ix = ixCache.ix;
+  const cats: Map<string, string> = (ix as any).cats || ((ix as any).cats = new Map(d.cats.map((c: any) => [str(c.id), str(c.name)] as [string, string])));
+  const catName = (id: string) => cats.get(id) || '';
   for (const ev of data.events) {
     const tv: SportMatch['tv'] = [];
     let best: Item | null = null;
     // sin los canales de la agenda: los habituales de su equipo de local o de su liga, como último recurso
     const usual = !(Array.isArray(ev.tv) && ev.tv.length);
     for (const t of usual ? (Array.isArray(ev.tvh) ? ev.tvh : []) : ev.tv) {
-      const i = findByChannel(str(t.n), ix, d.items);
+      const i = preferCountry(findByChannel(str(t.n), ix, d.items), str(t.c), ix, d.items, catName);
       const ch = i >= 0 ? toItem('live', d.items[i]) : null;
       tv.push(usual ? { n: str(t.n), c: str(t.c), ch, u: true } : { n: str(t.n), c: str(t.c), ch });
       if (!best && ch) best = ch;
