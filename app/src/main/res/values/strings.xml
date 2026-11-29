@@ -487,6 +487,12 @@
     <string name="about_h8">8. Aceptación</string>
     <string name="about_p8">Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.</string>
     <string name="epg_no_info">Sin información</string>
-    <string name="live_hint_list">OK: ver  ·  →: guía del canal</string>
-    <string name="live_hint_guide">OK: ver el canal  ·  ←: volver a la lista</string>
+    <string name="live_hint_list">OK: ver  ·  →: programación</string>
+    <string name="live_hint_guide">OK: ver el de ahora o avisarme de uno que viene  ·  ←: canales</string>
+    <string name="prog_ended">Este programa ya terminó</string>
+    <string name="prog_notify_on">Listo: te avisaremos cuando empiece</string>
+    <string name="prog_notify_off">Aviso quitado</string>
+    <string name="prog_notify_soon">Empieza en menos de 5 minutos: ya no se puede agendar</string>
+    <string name="prog_notify_fail">No se pudo guardar el aviso. Inténtalo otra vez.</string>
+    <string name="prog_notify_na">Los avisos de programas necesitan un perfil elegido</string>
 </resources>

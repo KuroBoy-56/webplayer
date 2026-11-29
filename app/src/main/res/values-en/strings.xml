@@ -486,6 +486,12 @@
     <string name="about_h8">8. Acceptance</string>
     <string name="about_p8">By using MPX Player, you declare that you have read and accepted these terms. If you do not agree, do not use the app.</string>
     <string name="epg_no_info">No information</string>
-    <string name="live_hint_list">OK: watch  ·  →: channel guide</string>
-    <string name="live_hint_guide">OK: watch the channel  ·  ←: back to the list</string>
+    <string name="live_hint_list">OK: watch  ·  →: schedule</string>
+    <string name="live_hint_guide">OK: watch the live one or remind me of an upcoming one  ·  ←: channels</string>
+    <string name="prog_ended">This program has already ended</string>
+    <string name="prog_notify_on">Done: we will let you know when it starts</string>
+    <string name="prog_notify_off">Reminder removed</string>
+    <string name="prog_notify_soon">It starts in less than 5 minutes: it can no longer be scheduled</string>
+    <string name="prog_notify_fail">The reminder could not be saved. Please try again.</string>
+    <string name="prog_notify_na">Program reminders need a chosen profile</string>
 </resources>
