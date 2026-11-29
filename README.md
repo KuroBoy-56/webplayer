@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.1 (ojito de la contraseña)
+
+- El **ojito** de la contraseña del inicio de sesión tiene ahora 44 × 44 puntos para tocarlo (el mínimo de Apple; antes 36 y a veces no respondía): muestra la contraseña y al tocarlo otra vez la vuelve a ocultar (`LoginView.swift`).
+
 ## Novedades de la 1.2.0 (Acerca de)
 
 - **Cuenta › Acerca de** (al final, debajo de «Cerrar sesión»): los términos y condiciones de MPX Player en español, inglés, portugués y francés (solo un reproductor: no da listas ni contenido; cada distribuidor responde por lo que transmite y las denuncias van al servidor que lo transmite; `LatMpx/UI/AboutView.swift`). El iPhone y el iPad ya tienen letras para todas las escrituras (chino, coreano, árabe…): los nombres del reparto se ven bien sin fuentes extra.

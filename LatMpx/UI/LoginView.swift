@@ -170,14 +170,15 @@ struct LoginView: View {
             .foregroundColor(.white)
             if secure {
                 Button { showPass.toggle() } label: {
+                    // 44 × 44: el mínimo de Apple para tocarlo sin errar (antes 36 y a veces no respondía)
                     Image(systemName: showPass ? "eye.slash" : "eye").font(.system(size: 18)).foregroundColor(Theme.muted)
-                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr(showPass ? "Ocultar contraseña" : "Ver contraseña"))
             }
         }
-        .padding(.leading, 14).padding(.trailing, secure ? 6 : 14).frame(height: 52)
+        .padding(.leading, 14).padding(.trailing, secure ? 4 : 14).frame(height: 52)
         .background(Color(hex: 0x333333)).clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0x555555)))
     }
