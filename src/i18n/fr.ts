@@ -559,6 +559,12 @@ const fr: Record<Key, string> = {
   "Los títulos, sinopsis, repartos e imágenes pueden provenir de servicios públicos como TMDB. Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB. Las marcas mencionadas pertenecen a sus respectivos dueños.": "Les titres, synopsis, distributions et images peuvent provenir de services publics comme TMDB. Ce produit utilise l'API TMDB, mais n'est ni approuvé ni certifié par TMDB. Les marques citées appartiennent à leurs propriétaires respectifs.",
   "8. Aceptación": "8. Acceptation",
   "Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.": "En utilisant MPX Player, vous déclarez avoir lu et accepté ces conditions. Si vous n'êtes pas d'accord, n'utilisez pas l'application.",
+  "Ayer": "Hier",
+  "Sin información": "Aucune information",
+  "Cargando guía…": "Chargement du guide…",
+  "Sin guía de programación para {x}": "Aucun guide des programmes pour {x}",
+  "OK: ver  ·  ▶: guía del canal": "OK : regarder  ·  ▶ : guide de la chaîne",
+  "OK: ver el canal  ·  ◀: volver a la lista": "OK : regarder la chaîne  ·  ◀ : retour à la liste",
 };
 
 export default fr;

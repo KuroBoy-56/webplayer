@@ -13,6 +13,8 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 let requests = 0;
 let panelRequests = 0;
 let respond;
+const guidePanel = [];
+let guideReply = null;
 let configured;
 const fixture = () => ({ epg_listings: [{ title: Buffer.from('Programa de prueba').toString('base64'), description: '', start_timestamp: Math.floor(Date.now() / 1000) - 60, stop_timestamp: Math.floor(Date.now() / 1000) + 3600 }] });
 class TestShaka {
@@ -32,6 +34,8 @@ class TestMediaSource {
 Module._load = function(request, parent, isMain) {
   if (request === '../lib/http') return { UA: 'fixture', json: body => typeof body === 'string' ? JSON.parse(body) : body, http: async () => { requests++; return respond ? respond() : fixture(); } };
   if (request === './panel') return { cloud: async () => { panelRequests++; return {}; } };
+  // guía dentro del canal (src/data/liveGuide.ts): epg.php del panel por lotes
+  if (request === '../api/panel') return { cloud: async (_f, _m, payload) => { guidePanel.push(payload); return guideReply ? guideReply(payload) : {}; } };
   if (request === '../lib/i18n' || request === './i18n') return { t: key => key };
   if (request === '@amazon-devices/react-native-w3cmedia') return { MediaSource: TestMediaSource, get WebCrypto() { return global.__webcrypto; } };
   if (request === 'react-native') return { AppState: { currentState: 'active' }, Platform: { get constants() { return global.__rnConstants || {}; } } };
@@ -1199,4 +1203,55 @@ test('control parental como Roku: adultos visibles u ocultos, bloquear categorí
   assert.ok(lock.includes("writeJson('blocked_cats'"), 'las bloqueadas se guardan donde las lee el catálogo');
   const cat = fs.readFileSync(require.resolve('../src/data/catalog.ts'), 'utf8');
   assert.ok(cat.includes("readJson<string[]>('blocked_cats')"));
+});
+
+test('guía dentro del canal: lo de ahora de toda la carpeta en un solo pedido al panel, sin repetir los ya pedidos', async () => {
+  const g = require('../src/data/liveGuide.ts');
+  const now = Math.floor(Date.now() / 1000);
+  guidePanel.length = 0;
+  guideReply = payload => ({ epg: Object.fromEntries(payload.channels.map(c => [c.id, [{ t: 'Ahora ' + c.id, d: '', s: now - 60, e: now + 600 }]])) });
+  const chans = Array.from({ length: 30 }, (_, i) => ({ id: 'g' + i, epg: 'e' + i, name: 'Canal ' + i }));
+  await g.panelBatch(chans);
+  assert.equal(guidePanel.length, 1);
+  assert.equal(guidePanel[0].channels.length, 30);
+  assert.equal(g.nowOf(g.panelCached('g7')).t, 'Ahora g7');
+  await g.panelBatch(chans.slice(5, 20));
+  assert.equal(guidePanel.length, 1, 'los ya pedidos no se vuelven a pedir');
+  guideReply = null;
+});
+
+test('guía dentro del canal: la completa sale del servidor y queda guardada; sin nada por venir usa la del panel', async () => {
+  const g = require('../src/data/liveGuide.ts');
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = x => Buffer.from(x).toString('base64');
+  respond = () => ({ epg_listings: [
+    { title: b64('Antes'), description: '', start_timestamp: now - 7200, stop_timestamp: now - 60 },
+    { title: b64('Ahora'), description: b64('Sinopsis'), start_timestamp: now - 60, stop_timestamp: now + 3600 },
+    { title: b64('Mañana'), description: '', start_timestamp: now + 86400, stop_timestamp: now + 90000 },
+  ] });
+  const before = requests;
+  const full = await g.fullGuide(session, { id: 'full1', epg: '', name: 'Uno' }, []);
+  assert.equal(requests - before, 1, 'una sola consulta (get_simple_data_table)');
+  assert.deepEqual(full.map(e => e.t), ['Antes', 'Ahora', 'Mañana']);
+  assert.equal(g.nowOf(full, now).d, 'Sinopsis');
+  await g.fullGuide(session, { id: 'full1', epg: '', name: 'Uno' }, []);
+  assert.equal(requests - before, 1, 'la segunda vez sale de la memoria');
+  // el servidor no tiene nada por venir: get_short_epg y después el panel
+  respond = () => ({ epg_listings: [] });
+  guidePanel.length = 0;
+  guideReply = () => ({ epg: { full2: [{ t: 'Del panel', d: '', s: now - 30, e: now + 900 }] } });
+  const viaPanel = await g.fullGuide(session, { id: 'full2', epg: 'x', name: 'Dos' }, []);
+  assert.equal(viaPanel[0].t, 'Del panel');
+  assert.equal(guidePanel.length, 1);
+  respond = null;
+  guideReply = null;
+});
+
+test('guía dentro del canal: ventana de ayer a pasado mañana y días a las 00:00 del equipo', () => {
+  const g = require('../src/data/liveGuide.ts');
+  const now = Math.floor(new Date(2026, 10, 25, 20, 30).getTime() / 1000);
+  const [from, to] = g.guideWindow(now);
+  assert.equal(from, Math.floor(new Date(2026, 10, 24).getTime() / 1000));
+  assert.equal(to, Math.floor(new Date(2026, 10, 28).getTime() / 1000));
+  assert.equal(g.dayStart(now), Math.floor(new Date(2026, 10, 25).getTime() / 1000));
 });

@@ -10,13 +10,13 @@ import { KeplerCaptionsView, KeplerVideoSurfaceView, VideoPlayer } from '@amazon
 import { reportError } from '../api/report';
 import { engineDenied, warmTracks } from '../api/media';
 import { viaDns } from '../lib/securedns';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Image, StyleSheet, Text, View } from 'react-native';
 import { channelEpg, EpgEntry, episodeUrl, LIVE_FORMATS, liveUrl, movieUrl, otherScheme, setStreamFlip, streamFlip } from '../api/xtream';
+import LiveGuidePanel from '../components/LiveGuidePanel';
 import TrackMenu from '../components/TrackMenu';
 import { Button, Focusable, Loader } from '../components/ui';
 import { catalog, Item } from '../data/catalog';
-import { useListScroll } from '../lib/listscroll';
 import { clock, hms, nowSec } from '../lib/util';
 import { PlayParams, useNav } from '../nav';
 import { Hooks, MenuItem, nativeLivePlanned, Playback, seedTitleLang, titlePlayHint } from '../player/playback-live';
@@ -48,26 +48,6 @@ function serverText(r: StreamCheck, live: boolean): string {
 
 // películas y episodios que ya avisaron al panel que tardaron en empezar (una vez por archivo mientras la app está abierta)
 const slowSent = new Set<string>();
-
-// alto de cada canal de la lista (fijo: la lista abre ya en el canal que suena)
-const CH_ROW = 76;
-
-// canal de la lista de pantalla grande (memorizado: recorrerla solo redibuja la fila que pierde y la que gana el foco)
-const ChRow = memo(function ChRow({ c, i, on, pick, focus }: { c: Item; i: number; on: boolean; pick: (i: number) => void; focus: (i: number) => void }) {
-  return (
-    <Focusable preferred={on} onPress={() => pick(i)} onFocus={() => focus(i)} style={f => [s.chRow, on && s.chRowOn, f && s.chRowF]}>
-      {f => (
-        <>
-          <Text style={[s.chNum, f && s.chTextF]}>{i + 1}</Text>
-          {c.poster ? <Image source={{ uri: c.poster }} style={s.chRowLogo} resizeMode="contain" /> : <View style={s.chRowLogo} />}
-          <Text style={[s.chName, f && s.chTextF]} numberOfLines={1}>
-            {c.name}
-          </Text>
-        </>
-      )}
-    </Focusable>
-  );
-});
 
 function PlayerLiveScreen({ params }: { params: PlayParams }) {
   const nav = useNav();
@@ -433,14 +413,10 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
   const [chList, setChList] = useState(false);
   const chListRef = useRef(false);
   chListRef.current = chList;
-  const chScroll = useListScroll<Item>(px(CH_ROW), params.kind === 'live' ? params.channels.length : 0);
-  const pickCh = useCallback(
-    (i: number) => {
-      setChList(false);
-      goTo(i);
-    },
-    [goTo],
-  );
+  // guía de un canal abierta desde la lista (▶ sobre el canal): su posición en la carpeta; -1 = cerrada
+  const [guideFor, setGuideFor] = useState(-1);
+  const guideRef = useRef(-1);
+  guideRef.current = guideFor;
 
   useEffect(() => {
     // el canal que ya suena en la miniatura: la pantalla grande se queda con ese reproductor (sin cerrarlo ni abrir el
@@ -1136,6 +1112,11 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (leaving.current) return true;
+      if (chListRef.current && guideRef.current >= 0) {
+        guideRef.current = -1;
+        setGuideFor(-1);
+        return true;
+      }
       if (chListRef.current) {
         chListRef.current = false;
         setChList(false);
@@ -1244,7 +1225,7 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
     } else if (live) {
       showOverlay();
       if (params.kind === 'live' && params.channels.length > 1) {
-        chScroll.reset(Math.max(0, indexRef.current - 3) * px(CH_ROW));
+        setGuideFor(-1);
         setChList(true);
       }
     } else togglePause();
@@ -1456,26 +1437,18 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
         />
       ) : null}
       {chList && params.kind === 'live' ? (
-        <View style={s.chPanel}>
-          <Text style={s.chHead} numberOfLines={1}>
-            {t('Canales')} · {index + 1}/{params.channels.length}
-          </Text>
-          <FlatList
-            ref={chScroll.ref}
-            data={params.channels}
-            keyExtractor={(c, i) => c.id + ':' + i}
-            initialScrollIndex={Math.max(0, index - 3)}
-            getItemLayout={(_, i) => ({ length: px(CH_ROW), offset: px(CH_ROW) * i, index: i })}
-            initialNumToRender={14}
-            windowSize={7}
-            // la mueve la app al cambiar el foco (src/lib/listscroll.ts)
-            scrollEnabled={false}
-            onLayout={chScroll.onLayout}
-            onScroll={chScroll.onScroll}
-            extraData={index}
-            renderItem={({ item: c, index: i }) => <ChRow c={c} i={i} on={i === index} pick={pickCh} focus={chScroll.show} />}
-          />
-        </View>
+        <LiveGuidePanel
+          channels={params.channels}
+          index={index}
+          epg={epg}
+          guideFor={guideFor}
+          setGuideFor={setGuideFor}
+          onPlay={i => {
+            setGuideFor(-1);
+            setChList(false);
+            goTo(i);
+          }}
+        />
       ) : null}
       {/* «¿Salir del video?» al frente de todo (aviso de error, barra, menú) con fondo oscuro: antes el aviso de error
           se dibujaba encima y los dos textos se mezclaban */}
@@ -1586,15 +1559,6 @@ const s = themed(() =>
     toast: { position: 'absolute', bottom: px(200), alignSelf: 'center', maxWidth: px(1300), backgroundColor: alpha(C.bg2, 0.95), borderRadius: px(12), borderLeftWidth: px(6), borderLeftColor: C.red, paddingHorizontal: px(30), paddingVertical: px(16), zIndex: 9 },
     toastText: { color: C.text, fontSize: px(26) },
     nextCard: { position: 'absolute', right: px(80), bottom: px(140), backgroundColor: alpha(C.bg2, 0.95), borderRadius: px(12), padding: px(30), zIndex: 10 },
-    chPanel: { position: 'absolute', left: 0, top: 0, bottom: 0, width: px(620), zIndex: 40, backgroundColor: alpha(C.bg, 0.94), paddingTop: px(40), paddingHorizontal: px(20) },
-    chHead: { color: C.text, fontSize: px(32), fontWeight: '800', marginLeft: px(16), marginBottom: px(16) },
-    chRow: { height: px(CH_ROW - 8), marginBottom: px(8), flexDirection: 'row', alignItems: 'center', borderRadius: px(8), paddingHorizontal: px(16), borderWidth: px(3), borderColor: 'transparent' },
-    chRowOn: { backgroundColor: alpha(C.text, 0.1) },
-    chRowF: { backgroundColor: C.focus, borderColor: C.focus },
-    chNum: { color: C.sub, fontSize: px(26), width: px(70) },
-    chRowLogo: { width: px(80), height: px(50), marginRight: px(16) },
-    chName: { color: C.text, fontSize: px(28), flex: 1 },
-    chTextF: { color: C.onFocus },
     centerCtl: { position: 'absolute', left: 0, right: 0, top: px(430), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: px(70), zIndex: 7 },
     ctlBtn: { width: px(130), height: px(130), borderRadius: px(65), backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: px(3), borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
     ctlBig: { width: px(170), height: px(170), borderRadius: px(85) },

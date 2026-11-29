@@ -558,6 +558,12 @@ const en = {
   "Los títulos, sinopsis, repartos e imágenes pueden provenir de servicios públicos como TMDB. Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB. Las marcas mencionadas pertenecen a sus respectivos dueños.": "Titles, synopses, cast and images may come from public services such as TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. The trademarks mentioned belong to their respective owners.",
   "8. Aceptación": "8. Acceptance",
   "Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.": "By using MPX Player, you declare that you have read and accepted these terms. If you do not agree, do not use the app.",
+  "Ayer": "Yesterday",
+  "Sin información": "No information",
+  "Cargando guía…": "Loading guide…",
+  "Sin guía de programación para {x}": "No TV guide for {x}",
+  "OK: ver  ·  ▶: guía del canal": "OK: watch  ·  ▶: channel guide",
+  "OK: ver el canal  ·  ◀: volver a la lista": "OK: watch the channel  ·  ◀: back to the list",
 };
 
 export default en;
