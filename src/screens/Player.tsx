@@ -12,6 +12,7 @@ import { viaDns } from '../lib/securedns';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Image, StyleSheet, Text, View } from 'react-native';
 import { channelEpg, EpgEntry, episodeUrl, LIVE_FORMATS, liveFormatStart, liveUrl, movieUrl, otherScheme, setLiveFormat, setStreamFlip, streamFlip } from '../api/xtream';
+import LiveGuidePanel from '../components/LiveGuidePanel';
 import TrackMenu from '../components/TrackMenu';
 import { Button, ChannelLogo, Focusable, Loader } from '../components/ui';
 import { catalog, Item } from '../data/catalog';
@@ -376,6 +377,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const [chList, setChList] = useState(false);
   const chListRef = useRef(false);
   chListRef.current = chList;
+  // guía de un canal abierta desde la lista (▶ sobre el canal): su posición en la carpeta; -1 = cerrada
+  const [guideFor, setGuideFor] = useState(-1);
+  const guideRef = useRef(-1);
+  guideRef.current = guideFor;
 
   // Al salir con el canal sonando (abierto desde TV en vivo): el video se queda en la página, en su lugar, antes de que se
   // quite esta pantalla (quitarlo de la página lo pausaría); el cierre de abajo se lo da a la miniatura
@@ -1004,6 +1009,11 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (leaving.current) return true;
+      if (chListRef.current && guideRef.current >= 0) {
+        guideRef.current = -1;
+        setGuideFor(-1);
+        return true;
+      }
       if (chListRef.current) {
         chListRef.current = false;
         setChList(false);
@@ -1121,7 +1131,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   };
   // en vivo, ◀: la lista de canales de la carpeta a la izquierda (como Roku)
   const openChList = () => {
-    if (params.kind === 'live' && params.channels.length > 1) setChList(true);
+    if (params.kind === 'live' && params.channels.length > 1) {
+      setGuideFor(-1);
+      setChList(true);
+    }
     else showOverlay();
   };
   // ancla de foco: un botón invisible a pantalla completa que tiene el foco mientras no hay menú ni aviso. Sin él, al
@@ -1129,11 +1142,6 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const anchorOn = !menu && !askExit && !chList && !(nextSecs > 0) && !controlsFocused;
   useTVEventHandler((evt: HWEvent) => {
     if (evt.eventKeyAction !== undefined && evt.eventKeyAction !== 0) return;
-    // lista de canales abierta: ▶ la cierra (Atrás también)
-    if (chList && !menu && !askExit && evt.eventType === 'right') {
-      setChList(false);
-      return;
-    }
     if (menu || askExit || nextSecs > 0 || chList) return; // menú, lista de canales, aviso del siguiente y «¿Salir?» usan el foco normal
     if (controlsFocused) {
       if (evt.eventType === 'down') { setControlsFocused(false); showOverlay(); }
@@ -1335,38 +1343,18 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         />
       ) : null}
       {chList && params.kind === 'live' ? (
-        <View style={s.chPanel}>
-          <Text style={s.chHead} numberOfLines={1}>
-            {t('Canales')} · {index + 1}/{params.channels.length}
-          </Text>
-          <FlatList
-            data={params.channels}
-            keyExtractor={(c, i) => c.id + ':' + i}
-            initialScrollIndex={Math.max(0, index - 3)}
-            getItemLayout={(_, i) => ({ length: px(CH_ROW), offset: px(CH_ROW) * i, index: i })}
-            initialNumToRender={14}
-            windowSize={7}
-            renderItem={({ item: c, index: i }) => (
-              <Focusable
-                preferred={i === index}
-                onPress={() => {
-                  setChList(false);
-                  goTo(i);
-                }}
-                style={f => [s.chRow, i === index && s.chRowOn, f && s.chRowF]}>
-                {f => (
-                  <>
-                    <Text style={[s.chNum, f && s.chTextF]}>{i + 1}</Text>
-                    <ChannelLogo uri={c.poster} style={s.chRowLogo} />
-                    <Text style={[s.chName, f && s.chTextF]} numberOfLines={1}>
-                      {c.name}
-                    </Text>
-                  </>
-                )}
-              </Focusable>
-            )}
-          />
-        </View>
+        <LiveGuidePanel
+          channels={params.channels}
+          index={index}
+          epg={epg}
+          guideFor={guideFor}
+          setGuideFor={setGuideFor}
+          onPlay={i => {
+            setGuideFor(-1);
+            setChList(false);
+            goTo(i);
+          }}
+        />
       ) : null}
       {/* «¿Salir del video?» al frente de todo (aviso de error, barra, menú) con fondo oscuro: antes el aviso de error
           se dibujaba encima y los dos textos se mezclaban */}
@@ -1476,15 +1464,6 @@ const s = themed(() =>
     toast: { position: 'absolute', bottom: px(200), alignSelf: 'center', maxWidth: px(1300), backgroundColor: alpha(C.bg2, 0.95), borderRadius: px(12), borderLeftWidth: px(6), borderLeftColor: C.red, paddingHorizontal: px(30), paddingVertical: px(16), zIndex: 9 },
     toastText: { color: C.text, fontSize: px(26) },
     nextCard: { position: 'absolute', right: px(80), bottom: px(140), backgroundColor: alpha(C.bg2, 0.95), borderRadius: px(12), padding: px(30), zIndex: 10 },
-    chPanel: { position: 'absolute', left: 0, top: 0, bottom: 0, width: px(620), zIndex: 40, backgroundColor: alpha(C.bg, 0.94), paddingTop: px(40), paddingHorizontal: px(20) },
-    chHead: { color: C.text, fontSize: px(32), fontWeight: '800', marginLeft: px(16), marginBottom: px(16) },
-    chRow: { height: px(CH_ROW - 8), marginBottom: px(8), flexDirection: 'row', alignItems: 'center', borderRadius: px(8), paddingHorizontal: px(16), borderWidth: px(3), borderColor: 'transparent' },
-    chRowOn: { backgroundColor: alpha(C.text, 0.1) },
-    chRowF: { backgroundColor: C.focus, borderColor: C.focus },
-    chNum: { color: C.sub, fontSize: px(26), width: px(70) },
-    chRowLogo: { width: px(80), height: px(50), marginRight: px(16) },
-    chName: { color: C.text, fontSize: px(28), flex: 1 },
-    chTextF: { color: C.onFocus },
     centerCtl: { position: 'absolute', left: 0, right: 0, top: px(430), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: px(70), zIndex: 7 },
     ctlBtn: { width: px(130), height: px(130), borderRadius: px(65), backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: px(3), borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
     ctlBig: { width: px(170), height: px(170), borderRadius: px(85) },
