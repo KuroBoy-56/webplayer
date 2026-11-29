@@ -493,4 +493,10 @@
     <string name="tb_prog_ended">Ended: %1$s</string>
     <string name="tb_prog_started">Started! %1$s</string>
     <string name="tb_prog_soon">Starts in %1$d min: %2$s</string>
+    <string name="pin_parental">Parental control PIN</string>
+    <string name="block_categories">Block categories</string>
+    <string name="subs_off">Off</string>
+    <string name="register_device">Register this device in the panel</string>
+    <string name="register_ok">Device registered in the panel</string>
+    <string name="register_fail">Could not register the device</string>
 </resources>

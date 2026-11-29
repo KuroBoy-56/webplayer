@@ -494,4 +494,10 @@
     <string name="tb_prog_ended">Terminó: %1$s</string>
     <string name="tb_prog_started">¡Empezó! %1$s</string>
     <string name="tb_prog_soon">Empieza en %1$d min: %2$s</string>
+    <string name="pin_parental">PIN de control parental</string>
+    <string name="block_categories">Bloquear categorías</string>
+    <string name="subs_off">Desactivados</string>
+    <string name="register_device">Registrar este equipo en el panel</string>
+    <string name="register_ok">Equipo registrado en el panel</string>
+    <string name="register_fail">No se pudo registrar el equipo</string>
 </resources>
