@@ -133,6 +133,16 @@ object MatchCloud {
     }
 
     /** marca o quita el recordatorio de un partido; true si quedó guardado en la nube */
+    /** aviso de un programa de la guía dentro del canal (mismo «event» que un partido: el celular y Windows avisan) */
+    suspend fun setProgram(id: String, title: String, startMs: Long, wanted: Boolean): Boolean {
+        if (!on) return false
+        val body = JSONObject().put("action", "event").put("id", id).put("on", wanted)
+            .put("event", JSONObject().put("t", title).put("s", startMs).put("h", "").put("a", ""))
+        Profiles.param().takeIf { it.isNotEmpty() }?.let { body.put("profile", it) }
+        val r = withContext(Dispatchers.IO) { Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) } }
+        return apply(r?.json())
+    }
+
     suspend fun set(e: SportEvent, wanted: Boolean): Boolean {
         if (!on) return false
         val title = if (e.home.isNotBlank() && e.away.isNotBlank()) "${e.home} vs ${e.away}" else e.title.ifBlank { e.league }
