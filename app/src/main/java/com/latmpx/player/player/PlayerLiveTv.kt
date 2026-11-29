@@ -52,41 +52,20 @@ private fun hm(t: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault())
 
 /**
  * Canal en vivo en la TV, como Roku y Vega: sin botones de pausa ni flechas en pantalla. OK muestra solo la información
- * abajo: el canal, la hora y la guía (lo que se ve ahora con su avance y sinopsis, y lo que sigue). Izquierda abre además
- * la lista de canales de la carpeta (el que suena marcado; se elige con el control). Arriba / abajo cambian de canal y
- * Atrás esconde lo que esté abierto (PlayerActivity).
+ * abajo: el canal, la hora y la guía (lo que se ve ahora con su avance y sinopsis, y lo que sigue). Izquierda abre la
+ * lista de la carpeta con la programación y la descripción, y desde un canal, derecha abre su guía con los días
+ * (PlayerLiveGuide.kt). Arriba / abajo cambian de canal y Atrás cierra lo que esté abierto (PlayerActivity).
  */
 @Composable
 fun LiveTvOverlay(m: PlayerUiModel, a: PlayerActions) {
+    // izquierda: la lista de la carpeta con lo que da cada canal, la programación y la descripción (PlayerLiveGuide.kt)
+    if (m.liveList) { LiveGuidePanel(m, a); return }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
-    val current = remember { FocusRequester() }
-    val list = rememberLazyListState()
-    LaunchedEffect(m.focusTick, m.liveList) {
-        if (!m.liveList) return@LaunchedEffect
-        list.scrollToItem((m.index - 3).coerceAtLeast(0))
-        delay(60)
-        runCatching { current.requestFocus() }
-    }
     Box(Modifier.fillMaxSize()) {
-        // lista de canales de la carpeta (izquierda)
-        if (m.liveList) Column(
-            Modifier.fillMaxHeight().width(330.dp).background(Brush.horizontalGradient(listOf(Color(0xE6000000), Color(0x99000000)))).padding(vertical = 20.dp),
-        ) {
-            Text(stringResource(R.string.channels), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 10.dp))
-            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                itemsIndexed(m.channels) { i, name ->
-                    ChannelRow(i + 1, name, i == m.index, if (i == m.index) Modifier.focusRequester(current) else Modifier, onFocus = { m.poke() }) {
-                        if (i != m.index) a.pickEpisode(i)
-                        m.liveList = false
-                        m.visible = false
-                    }
-                }
-            }
-        }
         // abajo: canal, hora y guía
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(start = if (m.liveList) 330.dp else 0.dp).fillMaxWidth()
+            Modifier.align(Alignment.BottomEnd).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(start = 28.dp, end = 32.dp, top = 40.dp, bottom = 24.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,24 +109,5 @@ private fun NowProgram(p: EpgEntry, now: Long) {
         }
         if (p.desc.isNotBlank()) Text(p.desc, color = Color(0xFFB4B4BE), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-@Composable
-private fun ChannelRow(n: Int, name: String, playing: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val f by src.collectIsFocusedAsState()
-    LaunchedEffect(f) { if (f) onFocus() }
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp).clickable(interactionSource = src, indication = null, onClick = onClick)
-            .background(if (f) Color.White else if (playing) Color(0x40E50914) else Color.Transparent, RoundedCornerShape(6.dp))
-            .then(if (playing && !f) Modifier.border(1.dp, NfRed, RoundedCornerShape(6.dp)) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("$n", color = if (f) Color(0xFF555555) else Color(0xFF9A9A9A), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
-        Text(name, color = if (f) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (f || playing) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (playing) Box(Modifier.size(8.dp).background(NfRed, CircleShape))
     }
 }

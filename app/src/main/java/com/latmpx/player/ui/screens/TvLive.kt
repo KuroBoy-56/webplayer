@@ -161,24 +161,10 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
     val guide by produceState<List<EpgEntry>?>(null, selected?.id) {
         val ch = selected ?: run { value = emptyList(); return@produceState }
         val (from, to) = epgWindow(System.currentTimeMillis())
-        val inWindow: (List<EpgEntry>) -> List<EpgEntry> = { l -> l.filter { it.end > from && it.start < to } }
-        value = GuideCache.get(ch.id)
-        if (value != null) return@produceState
-        var g = inWindow(runCatching { Xtream.fullEpg(s, ch.id) }.getOrDefault(emptyList()))
-        if (g.none { it.end > System.currentTimeMillis() }) {
-            val short = runCatching { Xtream.shortEpg(s, ch.id, 60) }.getOrDefault(emptyList())
-            g = inWindow((g + short).sortedBy { it.start }.distinctBy { it.start })
-        }
-        // sin nada en sintonía ni por venir (guía vacía o vieja del servidor): la del panel, como Roku y Vega
-        if (g.none { it.end > System.currentTimeMillis() }) {
-            val i = shown.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-            val panel = inWindow(PanelEpg.full(ch, shown.subList(i, minOf(shown.size, i + 400))))
-            if (panel.any { it.end > System.currentTimeMillis() }) g = panel
-        }
-        if (g.isNotEmpty()) {
-            GuideCache.put(ch.id, g)
-            providerEpg[ch.id] = g.filter { it.end > System.currentTimeMillis() }
-        }
+        val i = shown.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+        val g = com.latmpx.player.data.LiveGuide.cached(ch.id)
+            ?: com.latmpx.player.data.LiveGuide.full(s, ch, shown.subList(i, minOf(shown.size, i + 400)), from, to)
+        if (g.isNotEmpty()) providerEpg[ch.id] = g.filter { it.end > System.currentTimeMillis() }
         value = g
     }
     val timelineEntry = remember { FocusRequester() }
@@ -206,7 +192,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
             } else {
                 // OK sobre el canal que ya se ve: pantalla completa
                 preview.release() // libera la conexión: muchas líneas permiten una sola
-                Play.live(ctx, shown, i)
+                Play.live(ctx, shown, i, folder = cats.firstOrNull { it.first == cat }?.second.orEmpty())
             }
         }
     }
@@ -414,11 +400,4 @@ private fun ChannelLogoBox(url: String, modifier: Modifier, transparent: Boolean
             modifier = Modifier.fillMaxSize().padding(3.dp),
         )
     }
-}
-
-/** guías ya armadas para la línea de tiempo (10 min), así volver a un canal no la vuelve a pedir */
-private object GuideCache {
-    private val map = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, List<EpgEntry>>>()
-    fun get(id: Int): List<EpgEntry>? = map[id]?.takeIf { System.currentTimeMillis() - it.first < 600_000 }?.second
-    fun put(id: Int, g: List<EpgEntry>) { map[id] = System.currentTimeMillis() to g }
 }

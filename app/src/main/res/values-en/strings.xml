@@ -481,4 +481,7 @@
     <string name="about_p7">Titles, synopses, cast and images may come from public services such as TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. The trademarks mentioned belong to their respective owners.</string>
     <string name="about_h8">8. Acceptance</string>
     <string name="about_p8">By using MPX Player, you declare that you have read and accepted these terms. If you do not agree, do not use the app.</string>
+    <string name="epg_no_info">No information</string>
+    <string name="live_hint_list">OK: watch  ·  →: channel guide</string>
+    <string name="live_hint_guide">OK: watch the channel  ·  ←: back to the list</string>
 </resources>

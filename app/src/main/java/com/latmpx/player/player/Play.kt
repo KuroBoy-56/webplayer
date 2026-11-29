@@ -32,6 +32,10 @@ object Play {
     const val X_FROM_START = "from_start"
     /** canales: el id de guía (epg_channel_id) de cada uno, para la guía del panel en el reproductor */
     const val X_EPGS = "epgs"
+    /** canal: el nombre de la carpeta (arriba de la lista de canales dentro del canal) */
+    const val X_FOLDER = "folder"
+    /** nombres de las carpetas de TV en vivo (AppState los deja al cargar el catálogo): id -> nombre */
+    @Volatile var liveFolders: Map<String, String> = emptyMap()
 
     /** descargas sin internet: película sola o los episodios descargados de una serie (pasa al siguiente) */
     fun offline(ctx: Context, list: List<com.latmpx.player.data.Downloads.Entry>, index: Int) {
@@ -79,11 +83,11 @@ object Play {
         }, index, series.key, series.name, series.poster, series.categoryId)
 
     /** canal: la lista completa de la categoría permite cambiar de canal con arriba/abajo o CH+/CH- */
-    fun live(ctx: Context, channels: List<Item>, index: Int, pip: Boolean = false) =
-        start(ctx, Kind.LIVE, channels.map { QueueEntry(it.id, it.name, it.key, it.poster, "") }, index, "", "", "", "", pip, epgs = channels.map { it.epgId })
+    fun live(ctx: Context, channels: List<Item>, index: Int, pip: Boolean = false, folder: String = "") =
+        start(ctx, Kind.LIVE, channels.map { QueueEntry(it.id, it.name, it.key, it.poster, "") }, index, "", "", "", "", pip, epgs = channels.map { it.epgId }, folder = folder)
 
     private fun start(ctx: Context, kind: Kind, q: List<QueueEntry>, index: Int, extra: String, saveTitle: String, savePoster: String, category: String,
-                      pip: Boolean = false, fromStart: Boolean = false, epgs: List<String>? = null) {
+                      pip: Boolean = false, fromStart: Boolean = false, epgs: List<String>? = null, folder: String = "") {
         // un intent no aguanta listas enormes: se envía una ventana alrededor del elegido
         val from = (index - 300).coerceAtLeast(0)
         val win = q.subList(from, (index + 300).coerceAtMost(q.size))
@@ -122,6 +126,7 @@ object Play {
             putExtra(X_PIP, pip)
             putExtra(X_FROM_START, fromStart)
             if (epgs != null) putExtra(X_EPGS, epgs.subList(from, from + win.size).toTypedArray())
+            putExtra(X_FOLDER, folder)
         })
     }
 }

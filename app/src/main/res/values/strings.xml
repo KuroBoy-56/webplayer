@@ -482,4 +482,7 @@
     <string name="about_p7">Los títulos, sinopsis, repartos e imágenes pueden provenir de servicios públicos como TMDB. Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB. Las marcas mencionadas pertenecen a sus respectivos dueños.</string>
     <string name="about_h8">8. Aceptación</string>
     <string name="about_p8">Al usar MPX Player, usted declara haber leído y aceptado estos términos. Si no está de acuerdo, no utilice la aplicación.</string>
+    <string name="epg_no_info">Sin información</string>
+    <string name="live_hint_list">OK: ver  ·  →: guía del canal</string>
+    <string name="live_hint_guide">OK: ver el canal  ·  ←: volver a la lista</string>
 </resources>
