@@ -79,6 +79,9 @@ object MatchAlerts {
     /** activar el aviso solo vale si faltan más de 5 minutos para que empiece (quitarlo, siempre; el panel dice 409 too_late) */
     fun tooLate(e: SportEvent, now: Long = System.currentTimeMillis()): Boolean = e.start <= now + 5 * 60_000L
 
+    /** solo un partido que todavía no empezó ofrece el aviso (uno en vivo ya no tiene nada que recordar), salvo quitar uno marcado */
+    fun canAsk(e: SportEvent, now: Long = System.currentTimeMillis()): Boolean = isMarked(e.id) || e.start > now
+
     fun toggle(e: SportEvent): Boolean {
         val m = marked()
         val on = !m.has(e.id)
