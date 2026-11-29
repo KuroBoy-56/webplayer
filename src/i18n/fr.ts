@@ -288,7 +288,7 @@ const fr: Record<Key, string> = {
   "Tu cuenta está vencida": "Votre compte a expiré",
   "Tu cuenta está {st}": "Votre compte est {st}",
   "Tu proveedor actualizó la aplicación. Se borrará la caché y se reiniciará.": "Votre fournisseur a mis à jour l'application. Le cache sera vidé et l'application redémarrera.",
-  "Tu lista está vacía. Agrega películas, series o canales con «Mi lista».": "Votre liste est vide. Ajoutez des films, séries ou chaînes avec « Ma liste ».",
+  "Tu lista está vacía. Agrega películas o series con «Mi lista».": "Votre liste est vide. Ajoutez des films ou des séries avec « Ma liste ».",
   "TV en vivo": "TV en direct",
   "Títulos, series, canales…": "Titres, séries, chaînes…",
   "Usuario": "Identifiant",
