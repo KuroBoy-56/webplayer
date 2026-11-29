@@ -469,4 +469,9 @@
     <string name="about_p7">Títulos, sinopses, elencos e imagens podem vir de serviços públicos como o TMDB. Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. As marcas mencionadas pertencem aos seus respectivos donos.</string>
     <string name="about_h8">8. Aceitação</string>
     <string name="about_p8">Ao usar o MPX Player, você declara ter lido e aceitado estes termos. Se não concordar, não use o aplicativo.</string>
+    <string name="prog_ended">Este programa já terminou</string>
+    <string name="prog_notify_on">Pronto: vamos avisar quando começar</string>
+    <string name="prog_notify_off">Aviso removido</string>
+    <string name="prog_notify_soon">Começa em menos de 5 minutos: já não dá para agendar</string>
+    <string name="prog_hint">Toque num programa que ainda não começou e avisamos você (aqui, na TV e no computador).</string>
 </resources>
