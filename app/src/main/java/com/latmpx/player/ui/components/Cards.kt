@@ -133,9 +133,11 @@ fun <T> ShelfRow(title: String, items: List<T>, pad: Dp, onViewAll: (() -> Unit)
                 Text(stringResource(R.string.view_all), color = Color.LightGray, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.clickable { onViewAll() }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
             }
         }
+        val tvRow = com.latmpx.player.ui.components.LocalIsTv.current
         LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(items) { i, it -> content(i, it) }
-            if (onViewAll != null) {
+            // celular: sin la tarjeta del final (el «Ver todos» del título hace lo mismo); la TV la conserva
+            if (onViewAll != null && tvRow) {
                 item {
                     Box(Modifier.width(100.dp).fillMaxHeight().clickable { onViewAll() }.padding(start = 16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                         Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {

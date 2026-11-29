@@ -325,7 +325,7 @@ fun SportsScreen(state: AppState) {
     LazyVerticalGrid(
         columns = if (compact) GridCells.Fixed(1) else GridCells.Adaptive(330.dp),
         state = grid,
-        contentPadding = PaddingValues(start = pad, end = pad, top = 16.dp + topInset(), bottom = 48.dp),
+        contentPadding = PaddingValues(start = pad, end = pad, top = 16.dp + topInset(), bottom = 48.dp + phoneBarSpace()),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         modifier = Modifier.fillMaxSize().sportsStadium(),
     ) {
