@@ -140,8 +140,9 @@ internal fun LiveGuidePanel(m: PlayerUiModel, a: PlayerActions) {
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2000000), Color(0xE0000000), Color(0xC8000000))))) {
         Text(hm(now), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 32.dp))
         Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 16.dp)) {
-            // canales de la carpeta
-            Column(Modifier.width(330.dp).fillMaxHeight()) {
+            // canales de la carpeta: en la programación (→) se esconden y la programación, los días y la descripción (más
+            // ancha) pasan a la izquierda; ← vuelve a la lista y el foco al canal (LaunchedEffect de arriba)
+            if (!inProgs) Column(Modifier.width(330.dp).fillMaxHeight()) {
                 Text(m.folder.ifBlank { stringResource(R.string.channels) }.uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
                 LazyColumn(Modifier.weight(1f), state = chList, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -156,7 +157,7 @@ internal fun LiveGuidePanel(m: PlayerUiModel, a: PlayerActions) {
                 Text(stringResource(if (inProgs) R.string.live_hint_guide else R.string.live_hint_list), color = Dim, fontSize = 12.sp, maxLines = 2,
                     modifier = Modifier.padding(start = 8.dp, top = 6.dp))
             }
-            Spacer(Modifier.width(14.dp))
+            if (!inProgs) Spacer(Modifier.width(14.dp))
             // programación del canal enfocado (todos los días)
             Column(Modifier.width(400.dp).fillMaxHeight().padding(top = 40.dp)) {
                 ChannelHeader(ch, focused + 1, m.folder)
@@ -189,6 +190,9 @@ internal fun LiveGuidePanel(m: PlayerUiModel, a: PlayerActions) {
                         }
                     }
                 }
+                // la ayuda de teclas (con la lista de canales escondida, va aquí)
+                if (inProgs) Text(stringResource(R.string.live_hint_guide), color = Dim, fontSize = 12.sp, maxLines = 2,
+                    modifier = Modifier.padding(start = 8.dp, top = 6.dp))
             }
             Spacer(Modifier.width(14.dp))
             // días: la marca sigue al programa enfocado; elegir uno lleva la programación a ese día
