@@ -170,7 +170,10 @@ export default function Main({ active }: { active: boolean }) {
     onBlur: () => (inMenu.current = false),
   });
   const searchIcon = ICONS[0];
-  const lastIcon: Section = withProfiles ? 'search' : 'account';
+  // con la campanita, ella es la última del menú (la derecha se queda ahí); antes la lupa no dejaba pasar a la derecha
+  // y la campanita no se podía elegir
+  const bellOn = !!(withProfiles && profile && liveTvOn());
+  const lastIcon: Section | null = withProfiles ? (bellOn ? null : 'search') : 'account';
   const iconBtn = ([key, src]: [Section, any]) => (
     <Focusable
       key={key + ':' + menuRev}
@@ -215,7 +218,10 @@ export default function Main({ active }: { active: boolean }) {
           ))}
           {withProfiles ? iconBtn(searchIcon) : null}
           {/* con perfiles: la campanita con los partidos de hoy de los equipos favoritos y los marcados */}
-          {withProfiles && profile && liveTvOn() ? <Bell profile={profile.id} iconStyle={s.icon} focusStyle={s.iconF} active={active} section={section} /> : null}
+          {bellOn && profile ? (
+            <Bell profile={profile.id} iconStyle={s.icon} focusStyle={s.iconF} active={active} section={section}
+              focus={{ ...focusProps('search'), preferred: false, nodeRef: setLastNode, nextRight: lastNode, focusId: 'menu-last', nextRightId: 'menu-last' }} />
+          ) : null}
         </View>
         {loading ? <Text style={s.loading}>{t(loading === 'vod' ? 'Cargando películas…' : loading === 'series' ? 'Cargando series…' : 'Cargando canales…')}</Text> : null}
         {withProfiles ? null : ICONS.map(iconBtn)}

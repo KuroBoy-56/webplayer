@@ -59,6 +59,13 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
   };
   const toRow = useRef(false);
   const focusKey = useCallback((k: string) => {
+    // se bajó del menú de arriba a Hoy / Mañana / las disciplinas y de ahí a la lista: el foco va al evento donde se
+    // quedó (no al primero que toque), como Roku y Android
+    if (toRow.current && lastKey.current && k !== lastKey.current) {
+      toRow.current = false;
+      refocus();
+      return;
+    }
     lastKey.current = k;
     toRow.current = false;
   }, []);
@@ -68,13 +75,9 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
   useEffect(() => {
     if (back && lastKey.current) toRow.current = true;
   }, [back]);
-  // bajando desde el menú de arriba el foco cae en las fichas: sigue hasta el evento donde se quedó
-  const chipFocus = () => {
-    if (toRow.current) {
-      toRow.current = false;
-      refocus();
-    }
-  };
+  // bajando desde el menú de arriba el foco se queda en Hoy / Mañana / Finalizados y las disciplinas (antes saltaba
+  // enseguida a la lista); recién al bajar a la lista vuelve al evento donde se quedó (focusKey)
+  const chipFocus = () => {};
   // solo lo que usa (antes cualquier cambio del estado, p. ej. un aviso, volvía a dibujar toda la agenda)
   const liveLoaded = useAppSelector(x => x.loaded.live);
   const catalogRev = useAppSelector(x => x.catalogRev);
