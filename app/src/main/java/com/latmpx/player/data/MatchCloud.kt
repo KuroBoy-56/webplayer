@@ -59,7 +59,12 @@ object MatchCloud {
             Store.cloudToken = null
             j = Cloud.call { t -> Net.postJson(url(), JSONObject(body.toString()).put("token", t)) }?.json()
         }
-        if (j == null || !j.optBoolean("success")) lastError = j?.optString("error")?.takeIf { it.isNotBlank() }
+        lastError = when {
+            j == null -> com.latmpx.player.tr(com.latmpx.player.R.string.alerts_no_answer)
+            !j.optBoolean("success") -> j.optString("error").ifBlank { null }
+            !j.optBoolean("enabled") -> com.latmpx.player.tr(com.latmpx.player.R.string.alerts_app_off)
+            else -> null
+        }
         j
     }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

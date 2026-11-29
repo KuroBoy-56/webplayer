@@ -503,4 +503,6 @@
     <string name="register_device">Enregistrer cet appareil dans le panneau</string>
     <string name="register_ok">Appareil enregistré dans le panneau</string>
     <string name="register_fail">Impossible d\'enregistrer l\'appareil</string>
+    <string name="alerts_no_answer">Le panneau n\'a pas répondu en enregistrant le rappel. Vérifiez la connexion et réessayez.</string>
+    <string name="alerts_app_off">Les rappels ne sont pas actifs pour cette app dans le panneau (profils désactivés pour cette app).</string>
 </resources>
