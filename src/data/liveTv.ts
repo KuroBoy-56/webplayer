@@ -260,7 +260,25 @@ export function bellFrom(fav: Cloud | null, ag: any, liveEvents: any[], now: num
     else if (now >= s) out.push({ key: str(e.id), text: t('¡En vivo! {x}', { x: score }), order: 0, s });
     else out.push({ key: str(e.id), text: t('Hoy {x}: {y}', { x: evClock(e, s), y: who }), order: 1, s });
   }
+  // programas de la guía dentro del canal con aviso («tv:canal:inicio:fin»): empieza en, empezó, terminó
+  for (const [id, ev] of Object.entries(fav.events)) {
+    if (!id.startsWith('tv:')) continue;
+    const parts = id.split(':');
+    const s = int(parts[parts.length - 2]);
+    const e = int(parts[parts.length - 1]);
+    if (s <= 0 || e <= s || now - e > 6 * 3600 || s - now > 18 * 3600) continue;
+    const x = str(ev.t);
+    if (now >= e) out.push({ key: id, text: t('Terminó: {x}', { x }), order: 2, s });
+    else if (now >= s) out.push({ key: id, text: t('¡Empezó! {x}', { x }), order: 0, s });
+    else if (s - now <= 1800) out.push({ key: id, text: t('Empieza en {n} min: {x}', { n: Math.max(1, Math.round((s - now) / 60)), x }), order: 1, s });
+    else out.push({ key: id, text: t('Hoy {x}: {y}', { x: clockOf(s), y: x }), order: 1, s });
+  }
   return out.sort((x, y) => x.order - y.order || (x.order === 2 ? y.s - x.s : x.s - y.s));
+}
+
+function clockOf(s: number): string {
+  const d = new Date(s * 1000);
+  return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
 }
 
 // la campanita: lo que ya se vio (OK) en esta sesión, por perfil: el partido y su fase (0 en vivo, 1 hoy, 2 final), así
@@ -299,6 +317,21 @@ export async function setReminder(e: any, on: boolean): Promise<boolean> {
   if (!j || j.success !== true || j.enabled !== true) return false;
   alertsMem = parseCloud(j);
   return true;
+}
+
+/** aviso de un programa de la guía dentro del canal (mismo «event» que un partido: el celular y Windows avisan) */
+export async function setProgramReminder(id: string, title: string, startSec: number, on: boolean): Promise<boolean> {
+  const body: Record<string, any> = { action: 'event', id, on, event: { t: title, s: startSec * 1000, h: '', a: '' } };
+  if (pid()) body.profile = pid();
+  const j = json<any>(await cloud('alerts.php', 'POST', body));
+  if (!j || j.success !== true || j.enabled !== true) return false;
+  alertsMem = parseCloud(j);
+  return true;
+}
+
+/** ids de los avisos guardados (partidos y programas «tv:canal:inicio:fin») */
+export function markedIds(): Set<string> {
+  return new Set(alertsMem && alertsMem.who === who() ? Object.keys(alertsMem.events) : []);
 }
 
 // ---------- «En vivo ahora» ----------
