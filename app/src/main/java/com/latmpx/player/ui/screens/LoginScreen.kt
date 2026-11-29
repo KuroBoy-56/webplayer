@@ -106,6 +106,8 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
     // ojito: ver la contraseña en texto o volver a ocultarla
     var showPass by remember { mutableStateOf(false) }
     val eyeFocus = remember { FocusRequester() }
+    // el foco está en el ojito: el OK de la TV es suyo (no abre el teclado)
+    var eyeOn by remember { mutableStateOf(false) }
     var demoUsed by remember { mutableStateOf(Store.demoUsed) }
     val firstFocus = remember { FocusRequester() }
     var posters by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -267,12 +269,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                         value = pass, onValueChange = { pass = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true, colors = fieldColors,
                         visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            androidx.compose.material3.IconButton(onClick = { showPass = !showPass }, modifier = Modifier.focusRequester(eyeFocus)) {
-                                androidx.compose.material3.Icon(
-                                    if (showPass) androidx.compose.material.icons.Icons.Filled.VisibilityOff else androidx.compose.material.icons.Icons.Filled.Visibility,
-                                    stringResource(if (showPass) R.string.hide_password else R.string.show_password), tint = Color.White,
-                                )
-                            }
+                            com.latmpx.player.ui.components.PasswordEye(showPass, { showPass = !showPass }, focus = eyeFocus, onFocus = { eyeOn = it })
                         },
                         keyboardOptions = com.latmpx.player.ui.components.tvKeyboard(KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)),
                         keyboardActions = KeyboardActions(onDone = { }),
@@ -283,7 +280,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                                     runCatching { eyeFocus.requestFocus() }; true
                                 } else false
                             } else Modifier)
-                            .then(Modifier.tvTextInput()),
+                            .then(Modifier.tvTextInput { eyeOn }),
                     )
                     
                     if (!review) Column(Modifier.fillMaxWidth().background(Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {

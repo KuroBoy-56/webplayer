@@ -179,12 +179,14 @@ fun AppRoot() {
         // el catálogo completo queda en AppState; lo que se ve lo arma state.putCatalog (perfil infantil: Kids.kt)
         suspend fun put(kind: Kind, cats: List<Category>, items: List<Item>) = state.putCatalog(kind, cats, items)
         state.catalogLoading = true
+        state.catalogDone = 0
         val saved = kinds.map { k -> async { k to Xtream.cached(s, k) } }.awaitAll()
         saved.forEach { (k, c) -> if (c != null) put(k, c.first, c.second) }
         state.loading = state.movies.isEmpty()
         kinds.map { k ->
             async {
                 if (CatalogCache.isStale(s, k)) Xtream.refresh(s, k)?.let { (c, i) -> put(k, c, i) }
+                state.catalogDone = state.catalogDone + 1
                 Unit
             }
         }.awaitAll()
@@ -355,9 +357,11 @@ fun AppRoot() {
                         state.profilesOpen = null
                         state.profileReady = true
                         if (p != null) {
-                            // Inicio se arma debajo: el circulito sigue hasta que el catálogo está (máx. 20 s)
-                            kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                                androidx.compose.runtime.snapshotFlow { !state.loading || state.movies.isNotEmpty() }.first { it }
+                            // Inicio se arma debajo: el circulito (con el porcentaje) sigue, como Roku, hasta que esté todo
+                            // el catálogo (películas, series y canales, también la renovación de una copia vieja), como
+                            // mucho 90 s; así al entrar no queda nada cargando
+                            kotlinx.coroutines.withTimeoutOrNull(90_000) {
+                                androidx.compose.runtime.snapshotFlow { !state.catalogLoading }.first { it }
                             }
                             kotlinx.coroutines.delay((900 - (System.currentTimeMillis() - t0)).coerceAtLeast(150))
                             // todo listo: el avatar va a su lugar en la barra de Inicio y el contenido aparece debajo
@@ -385,7 +389,7 @@ fun AppRoot() {
                 }
             }, onChangeDistributor = { wipe(null) })
         }
-        state.entering?.let { com.latmpx.player.ui.screens.ProfileEnterOverlay(it, state.enterLeaving) }
+        state.entering?.let { com.latmpx.player.ui.screens.ProfileEnterOverlay(it, state.enterLeaving, done = state.catalogDone, loading = state.catalogLoading) }
         alert.value?.takeIf { state.session != null }?.let { a -> PanelAlertDialog(a) { alert.value = null } }
         if (CacheClear.pending) CacheClearNotice()
     }
