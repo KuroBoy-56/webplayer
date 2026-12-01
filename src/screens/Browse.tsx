@@ -2,7 +2,7 @@
 // Con el foco en los botones de la portada (Reproducir / Más información / Mi lista) las filas asoman abajo; al bajar
 // a las filas, la portada muestra el título enfocado (fondo, nombre, año y sinopsis) y la fila enfocada queda
 // siempre en el mismo lugar, con las de abajo asomando. Arriba desde la primera fila vuelve a los botones.
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { openItem, openSpecial, playMovie } from '../actions';
 import { Button, Message, Spinner } from '../components/ui';
@@ -14,7 +14,7 @@ import { catalog, isItem, Item, Row, Special } from '../data/catalog';
 import { continueItems, favItems } from '../data/personal';
 import { Art, heroArt, heroArtList, savedArt } from '../data/heroart';
 import { digits } from '../lib/util';
-import { idleStep, onFocusWin, Win } from '../lib/rowwindow';
+import { idleStep, onFocusWin, rowSpacers, Win } from '../lib/rowwindow';
 import { useNav } from '../nav';
 import { progressEpisodeId, progressSeriesId, resumePosition, getState, isFav, setMenuHidden, toggleFav, useAppSelector } from '../state';
 import { episodeUrl, lineFree, movieUrl } from '../api/xtream';
@@ -112,17 +112,16 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   const profileSel = useAppSelector(x => x.profile);
   const catalogRev = useAppSelector(x => x.catalogRev);
   const loadError = useAppSelector(x => x.error);
-  const stProgress = useAppSelector(x => x.progress);
-  const stFavorites = useAppSelector(x => x.favorites);
   // el distribuidor puede no separar su contenido por plataformas
   const brandRev = useBrandRev();
   const platforms = features().platforms;
   const ready = section === 'home' ? loadedKinds.vod || loadedKinds.series : section === 'series' ? loadedKinds.series : loadedKinds.vod;
   // con otra pantalla encima (ficha, reproductor) Continuar viendo y Mi lista quedan como estaban: el reproductor guarda
   // el avance cada 30 s y cada guardado volvía a dibujar todas las filas de abajo; al volver se ponen al día
-  const kept = useRef({ progress: stProgress, favorites: stFavorites });
-  if (active) kept.current = { progress: stProgress, favorites: stFavorites };
-  const { progress, favorites } = kept.current;
+  const kept = useRef({ progress: getState().progress, favorites: getState().favorites });
+  const progress = useAppSelector(x => active ? x.progress : kept.current.progress);
+  const favorites = useAppSelector(x => active ? x.favorites : kept.current.favorites);
+  if (active) kept.current = { progress, favorites };
 
   // las filas del catálogo solo se rehacen cuando llega una lista nueva
   const base = useMemo(() => {
@@ -281,12 +280,16 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   const lastFocusAt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const artTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // título enfocado (la respuesta del fondo solo se usa si sigue enfocado)
-  const focused = useRef<Item | null>(null);
-  useEffect(() => () => {
+  // Cancela el trabajo diferido e invalida una respuesta que ya esté en camino.
+  const focusRevision = useRef(0);
+  const cancelFocusWork = useCallback(() => {
+    focusRevision.current++;
     if (timer.current) clearTimeout(timer.current);
     if (artTimer.current) clearTimeout(artTimer.current);
+    timer.current = null;
+    artTimer.current = null;
   }, []);
+  useLayoutEffect(() => cancelFocusWork, [active, cancelFocusWork]);
 
   // offset de cada fila (alto fijo por tipo)
   const offsets = useMemo(() => {
@@ -296,8 +299,12 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
       out.push(y);
       y += rowHeight(r);
     }
+    out.push(y);
     return out;
   }, [rows]);
+  const { start, end, before, after } = rowSpacers(onFocusWin(win, rowIdx, rows.length), offsets);
+  const focusLayout = useRef({ active, rows, offsets });
+  focusLayout.current = { active, rows, offsets };
   // filas nuevas (p. ej. llega Continuar viendo): el foco siguiente vuelve a llevar la lista a su lugar
   useEffect(() => {
     scrolledRow.current = -1;
@@ -331,22 +338,27 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   // foco en una tarjeta: su fila queda arriba y la portada muestra lo enfocado cuando el foco se detiene
   const onFocusAt = useCallback(
     (i: number, x: Item | Special) => {
+      const { active, rows, offsets } = focusLayout.current;
+      if (!active) return;
       lastCard.current = { row: i, key: isItem(x) ? x.kind + x.id : x.kind + x.key };
       lastFocusAt.current = Date.now();
-      setInRows(true);
-      setRowIdx(i);
-      setWin(w => onFocusWin(w, i, rows.length));
+      if (!inRowsRef.current) {
+        inRowsRef.current = true;
+        setInRows(true);
+      }
       // como el ejemplo de Amazon (vega-scrolling-sample): la lista no se desplaza sola (scrollEnabled false) y la app la
       // lleva a la fila enfocada con una animación nativa. Antes Vega desplazaba la lista por su cuenta al bajar y después
       // la app la movía otra vez (doble desplazamiento: el «jale» al bajar; al subir no pasaba)
       if (scrolledRow.current !== i) {
+        setRowIdx(i);
+        setWin(w => onFocusWin(w, i, rows.length));
         scrolledRow.current = i;
         list.current?.scrollTo({ y: offsets[i] || 0, animated: true });
       }
-      if (timer.current) clearTimeout(timer.current);
-      if (artTimer.current) clearTimeout(artTimer.current);
-      focused.current = isItem(x) ? x : null;
+      cancelFocusWork();
+      const revision = focusRevision.current;
       timer.current = setTimeout(() => {
+        timer.current = null;
         if (isItem(x)) {
           // como Roku: la portada cambia al título enfocado; sin fondo propio se busca (servidor y luego TMDB) tras una
           // pausa breve, y lo ya encontrado sale al instante
@@ -356,7 +368,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
             artTimer.current = setTimeout(
               () =>
                 heroArt(x, a => {
-                  if (a && focused.current === x) setInfo({ item: withArt(x, a) });
+                  if (a && focusRevision.current === revision) setInfo({ item: withArt(x, a) });
                 }),
               350,
             );
@@ -376,21 +388,21 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
           const plot = t('Películas y series de {x}.', { x: x.label }) + (f ? '   ·   ' + t('Destacado: {x}', { x: f.name }) : '');
           setInfo({ item: null, title: x.label, plot, feat });
           // su imagen horizontal (servidor o TMDB), como con las carátulas
-          focused.current = f || null;
-          if (f && !f.backdrop && !known) artTimer.current = setTimeout(() => heroArt(f, a => a && focused.current === f && setInfo({ item: null, title: x.label, plot, feat: withArt(f, a) })), 350);
+          if (f && !f.backdrop && !known) artTimer.current = setTimeout(() => heroArt(f, a => a && focusRevision.current === revision && setInfo({ item: null, title: x.label, plot, feat: withArt(f, a) })), 350);
         }
         else setInfo({ item: null, title: rows[i]?.title || x.label, plot: t('Ver todo el contenido de esta fila.') });
         // 2.6.11: cuando el foco se detiene un momento (antes 120 ms): recorriendo las tarjetas la portada no cambia su
         // fondo grande a cada paso, que era lo que más pesaba al navegar
       }, 220);
     },
-    [offsets, rows],
+    [cancelFocusWork],
   );
 
   // los botones de la portada: vuelve el destacado y las filas bajan
   const toHero = () => {
-    if (timer.current) clearTimeout(timer.current);
+    cancelFocusWork();
     lastFocusAt.current = Date.now();
+    inRowsRef.current = false;
     setInRows(false);
     setRowIdx(0);
     setWin(w => onFocusWin(w, 0, rows.length));
@@ -469,23 +481,27 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
         </View>
       ) : null}
       <View style={[s.rowsBox, { top: px(inRows || !hero ? ROWS_IN : ROWS_HERO) }]}>
-        {/* todas las filas están (las lejanas solo con su título y su alto): la lista nunca arma una fila al apretar */}
+        {/* Las filas lejanas ocupan el mismo alto con dos espacios, sin títulos ni listas nativas. */}
         <ScrollView ref={list} scrollEnabled={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: px(600) }}>
-          {rows.map((r, i) => (
-            <RowView
-              key={r.title + i}
-              row={r}
-              rowIndex={i}
-              live={i >= win.lo && i <= win.hi}
-              onItem={selectItem}
-              onSpecial={selectSpecial}
-              onFocusRow={onFocusAt}
-              progressOf={progressOf}
-              focusKey={back && back.row === i ? back.key : undefined}
-              focusRev={back && back.row === i ? back.n : 0}
-              focusPref={!!back && back.row === i && backPref}
-            />
-          ))}
+          <View key="rows-before" style={{ height: before }} />
+          {rows.slice(start, end).map((r, offset) => {
+            const i = start + offset;
+            return (
+              <RowView
+                key={r.title + i}
+                row={r}
+                rowIndex={i}
+                onItem={selectItem}
+                onSpecial={selectSpecial}
+                onFocusRow={onFocusAt}
+                progressOf={progressOf}
+                focusKey={back && back.row === i ? back.key : undefined}
+                focusRev={back && back.row === i ? back.n : 0}
+                focusPref={!!back && back.row === i && backPref}
+              />
+            );
+          })}
+          <View key="rows-after" style={{ height: after }} />
         </ScrollView>
       </View>
       {liveMenu ? <LiveMenu c={liveMenu} onClose={() => setLiveMenu(null)} /> : null}

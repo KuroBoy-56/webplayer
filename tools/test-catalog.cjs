@@ -94,3 +94,38 @@ test('las filas se rehacen si cambia lo que las arma (listas, control parental, 
   week = null;
   appLang = 'es';
 });
+
+test('una carpeta grande se navega sin expandir cientos de miles de argumentos', () => {
+  catalog.clear();
+  const count = 180000;
+  catalog.set('vod', [{ category_id: '1', category_name: 'Todas' }], Array.from({ length: count }, (_, i) => ({
+    stream_id: String(i + 1), name: 'Título ' + i, category_id: '1', added: i,
+  })));
+  assert.equal(catalog.allIdx('vod').length, count);
+  const recent = catalog.explore('vod', 'recent', '', '', '', 2);
+  assert.equal(recent.total, count);
+  assert.deepEqual(recent.items.map(x => x.id), [String(count), String(count - 1)]);
+  const matching = catalog.explore('vod', 'recent', '', '', 'titulo 179999', 2);
+  assert.deepEqual(matching.items.map(x => x.id), [String(count)]);
+  assert.equal(matching.total, 1);
+  catalog.explore('vod', 'rating', '', '', '', 2);
+  assert.equal(catalog.exCache.size, 1, 'dos índices de 720 kB superan el presupuesto');
+  assert.equal(catalog.exBytes, count * 4);
+  catalog.trimDerived();
+  assert.equal(catalog.exBytes, 0);
+  assert.equal(catalog.exRes, null);
+  assert.deepEqual(catalog.explore('vod', 'recent', '', '', '', 2), recent);
+  catalog.clear();
+});
+
+test('Explorar respeta cambiar el bloqueo aunque quede el mismo número de carpetas visibles', () => {
+  fill(30, 0);
+  store.set('blocked_cats', JSON.stringify(['vod:0']));
+  const first = catalog.explore('vod', 'az', '', '', '', 30);
+  assert.ok(first.items.length > 0 && first.items.every(x => x.cat !== '0'));
+  store.set('blocked_cats', JSON.stringify(['vod:1']));
+  const next = catalog.explore('vod', 'az', '', '', '', 30);
+  assert.ok(next.items.some(x => x.cat === '0') && next.items.every(x => x.cat !== '1'));
+  store.clear();
+  catalog.clear();
+});

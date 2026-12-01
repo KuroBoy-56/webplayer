@@ -3,14 +3,14 @@
 // de carátulas. Todo con el control; una plataforma elegida se quita con «Todas las plataformas». El orden: Agregados
 // recientemente / A - Z / Z - A / Mejor valorados. Sin botón de categorías: una carpeta solo llega por su «Ver todo». «Ver todo» de una fila la abre como pantalla
 // (init = el filtro de esa fila: plataforma, género, tipo, categoría y orden); Atrás vuelve a la fila.
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Platform as RNPlatform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import KeyboardModal from '../components/KeyboardModal';
 import { Button, Focusable, Message } from '../components/ui';
 import { Shade } from '../components/Shade';
 import { catalog, GENRES, label, PLATFORMS } from '../data/catalog';
 import { features } from '../lib/tenant';
-import { useAppState } from '../state';
+import { useAppSelector } from '../state';
 import type { ExploreInit, ExploreSort } from '../nav';
 import { t } from '../lib/i18n';
 import { alpha, C, px, SIDE, themed } from '../theme';
@@ -27,7 +27,7 @@ const SORTS: [ExploreSort, string][] = [
 ];
 
 export default function Explore({ active, init }: { active: boolean; init?: ExploreInit }) {
-  const st = useAppState();
+  const catalogRev = useAppSelector(x => x.catalogRev);
   const [type, setType] = useState<Type>(init?.cat?.kind || init?.type || 'all');
   const [cat, setCat] = useState<Cat | null>(init?.cat || null);
   const [sort, setSort] = useState<ExploreSort>(init?.sort || 'recent');
@@ -36,6 +36,27 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
   const [platform, setPlatform] = useState(init?.platform || '');
   const [q, setQ] = useState('');
   const [typing, setTyping] = useState(false);
+  const pendingQuery = useRef('');
+  const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelQuery = useCallback(() => {
+    if (queryTimer.current) clearTimeout(queryTimer.current);
+    queryTimer.current = null;
+  }, []);
+  useEffect(() => cancelQuery, [cancelQuery]);
+  // Conserva la búsqueda mientras se escribe. Un grupo de pulsaciones actualiza la cuadrícula una sola vez,
+  // sin recorrer todo el catálogo en la misma pulsación que redibuja el teclado.
+  const queueQuery = useCallback((value: string) => {
+    pendingQuery.current = value;
+    cancelQuery();
+    queryTimer.current = setTimeout(() => setQ(value), 160);
+  }, [cancelQuery]);
+  const finishQuery = useCallback((value: string, done: boolean) => {
+    cancelQuery();
+    setQ(value);
+    setTyping(false);
+    if (done && value.trim()) setFocusRev(n => n + 1);
+    else setFilterRev(n => n + 1);
+  }, [cancelQuery]);
   // el foco: al abrir la lupa entra a «Filtrar por título…» (como la web y la computadora) y vuelve ahí al cerrar el
   // teclado sin escribir; con algo escrito baja a la primera carátula. De vuelta de una ficha, ItemGrid lo devuelve a la
   // carátula que se abrió.
@@ -44,10 +65,10 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
   const withPlatforms = features().platforms;
   const plat = withPlatforms ? PLATFORMS.find(p => p.key === platform) : undefined;
   const gen = GENRES.find(g => g.key === genre);
-  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, st.catalogRev]);
+  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, catalogRev]);
   const res = useMemo(
     () => catalog.explore(type, sort, cat ? '' : plat?.key || '', cat ? '' : genre, q, 2000, cat?.id || '', cat?.kind || ''),
-    [type, sort, cat, plat, genre, q, st.catalogRev],
+    [type, sort, cat, plat, genre, q, catalogRev],
   );
   const pickType = (k: Type) => (setType(k), setCat(null), setGenre(''));
 
@@ -91,7 +112,10 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
           <Focusable onPress={() => setSortOpen(true)} style={f => [s.select, f && s.focus]}>
             {f => <Text style={[s.selectText, f && s.focusText]} numberOfLines={1}>{t(SORTS.find(x => x[0] === sort)![1] as any)}  ▾</Text>}
           </Focusable>
-          <Focusable key={'filter:' + filterRev} preferred={!init} onPress={() => setTyping(true)} style={f => [s.input, f && s.inputF]}>
+          <Focusable key={'filter:' + filterRev} preferred={!init} onPress={() => {
+            pendingQuery.current = q;
+            setTyping(true);
+          }} style={f => [s.input, f && s.inputF]}>
             <Text style={[s.inputText, !q && s.ph]} numberOfLines={1}>{q || t('Filtrar por título…')}</Text>
           </Focusable>
           <Text style={s.count}>{res.total ? t('{n} títulos', { n: res.total.toLocaleString() }) : ''}</Text>
@@ -150,14 +174,9 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
         <KeyboardModal
           title={t('Filtrar por título…')}
           value={q}
-          onChange={setQ}
-          onClose={() => (setTyping(false), setFilterRev(n => n + 1))}
-          onDone={v => {
-            setQ(v);
-            setTyping(false);
-            if (v.trim()) setFocusRev(n => n + 1);
-            else setFilterRev(n => n + 1);
-          }}
+          onChange={queueQuery}
+          onClose={() => finishQuery(pendingQuery.current, false)}
+          onDone={v => finishQuery(v, true)}
         />
       ) : null}
     </View>

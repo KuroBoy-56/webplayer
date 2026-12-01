@@ -7,6 +7,7 @@
 import { sha1 } from '@noble/hashes/sha1';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { panelApiBase, panelScheme } from '../api/panel';
+import { LruCache } from './lru';
 import { read, write } from './storage';
 import { scoped } from './tenant';
 
@@ -39,14 +40,6 @@ function hex1(s: string): string {
   return bytesToHex(sha1(utf8ToBytes(s)));
 }
 
-// "https://panel/api/" con el esquema que contestó; "" sin panel, sin token o con la caché apagada
-function apiBase(): string {
-  if (!imgCacheOn() || !read(scoped('cloud_token2'))) return '';
-  let b = panelApiBase();
-  if (b && panelScheme() === 'http') b = b.replace(/^https:/i, 'http:');
-  return b;
-}
-
 const isTmdb = (u: string) => u.includes('image.tmdb.org/');
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
 const year4 = (y: string) => (/^(19|20)\d\d$/.test(y) ? y : '');
@@ -65,17 +58,37 @@ function canonKey(poster: string, k: string, tm: string): string {
 
 // direcciones ya armadas (con el sha1 del nombre de la copia): las filas montan y desmontan tarjetas al recorrerlas y
 // cada una volvía a calcularlas
-const known = new Map<string, string[]>();
+const posters = new LruCache<string[]>(512);
+const backdrops = new LruCache<string[]>(64);
+let cachedBase = '';
+let cachedToken = '';
+
+export function clearImageSources(): void {
+  posters.clear();
+  backdrops.clear();
+  cachedBase = '';
+  cachedToken = '';
+}
+
+// Al cambiar la conexión, se sueltan las direcciones con el token anterior.
+function syncImageSources(): void {
+  const token = imgCacheOn() ? read(scoped('cloud_token2')) : '';
+  let base = token ? panelApiBase() : '';
+  if (base && panelScheme() === 'http') base = base.replace(/^https:/i, 'http:');
+  if (base === cachedBase && token === cachedToken) return;
+  clearImageSources();
+  cachedBase = base;
+  cachedToken = token;
+}
 
 /** direcciones de la carátula, en orden (la tarjeta pasa a la siguiente si una no carga) */
 export function posterSources(kind: string, poster: string, name: string, year: string, tm = ''): string[] {
-  const b = apiBase();
-  const memo = b + '\n' + (b ? read(scoped('cloud_token2')) : '') + '\n' + kind + '\n' + poster + '\n' + name + '\n' + year + '\n' + tm;
-  const hit = known.get(memo);
+  syncImageSources();
+  const memo = kind + '\n' + poster + '\n' + name + '\n' + year + '\n' + tm;
+  const hit = posters.get(memo);
   if (hit) return hit;
-  const out = buildPoster(b, kind, poster, name, year, tm);
-  if (known.size >= 3000) known.clear();
-  known.set(memo, out);
+  const out = buildPoster(cachedBase, kind, poster, name, year, tm);
+  posters.set(memo, out);
   return out;
 }
 
@@ -90,7 +103,7 @@ function buildPoster(b: string, kind: string, poster: string, name: string, year
     // ?v=2: el panel vació la caché (los pósteres de TMDB de antes podían ser de otra película); con la misma
     // dirección el equipo seguiría mostrando la imagen vieja que guardó por 30 días
     out.push(b + 'imgc/' + hex1(key) + '.jpg?v=2');
-    let u = b + 'img.php?w=500&v=2&token=' + encodeURIComponent(read(scoped('cloud_token2')));
+    let u = b + 'img.php?w=500&v=2&token=' + encodeURIComponent(cachedToken);
     if (poster) u += '&u=' + b64u(poster);
     if (name || tm) u += '&k=' + k;
     if (name) u += '&n=' + b64u(name.trim()) + (y ? '&y=' + y : '');
@@ -105,8 +118,14 @@ function buildPoster(b: string, kind: string, poster: string, name: string, year
 /** fondo: el de TMDB en Full HD hecho por el panel y, si falla, el de siempre */
 export function backdropSources(url: string): string[] {
   if (!url) return [];
-  const b = apiBase();
-  if (!b || !isTmdb(url)) return [url];
-  const orig = url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1original/');
-  return [b + 'img.php?w=1920&token=' + encodeURIComponent(read(scoped('cloud_token2'))) + '&u=' + b64u(orig), url];
+  syncImageSources();
+  const hit = backdrops.get(url);
+  if (hit) return hit;
+  const sources = [url];
+  if (cachedBase && isTmdb(url)) {
+    const orig = url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1original/');
+    sources.unshift(cachedBase + 'img.php?w=1920&token=' + encodeURIComponent(cachedToken) + '&u=' + b64u(orig));
+  }
+  backdrops.set(url, sources);
+  return sources;
 }

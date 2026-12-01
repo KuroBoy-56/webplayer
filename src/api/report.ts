@@ -6,6 +6,7 @@ import { APP_VERSION } from '../version';
 import { osVersion } from '../lib/osversion';
 import { hasMasterKey, panelEncrypt } from '../lib/aes';
 import { formBody } from '../lib/http';
+import { completeRunReport, pendingRunReport } from '../lib/runtrace';
 import { APP_ID, tenantCode } from '../lib/tenant';
 import { panel } from './panel';
 
@@ -13,7 +14,8 @@ export type ErrorKind = 'crash' | 'error' | 'playback' | 'network' | 'panel' | '
 
 // la versión real de la app (antes iba fija en 1.0.0 y los reportes no decían qué versión fallaba)
 const VERSION = APP_VERSION;
-const recent: Record<string, number> = {};
+const recent = new Map<string, number>();
+const MAX_RECENT = 64;
 let ctx: () => { device: string; user: string; server: string } = () => ({ device: '', user: '', server: '' });
 
 export function bindReportContext(fn: typeof ctx): void {
@@ -34,34 +36,62 @@ function osText(): string {
 }
 
 export function reportError(kind: ErrorKind, message: string, detail = '', screen = ''): void {
-  if (!message || !hasMasterKey()) return;
-  // el mismo error seguido no se manda más de una vez por minuto
-  const key = kind + '|' + message;
-  const now = Date.now();
-  if ((recent[key] || 0) > now - 60000) return;
-  recent[key] = now;
-  let c = { device: '', user: '', server: '' };
+  void sendErrorReport(kind, message, detail, screen);
+}
+
+async function sendErrorReport(kind: ErrorKind, message: string, detail: string, screen: string): Promise<boolean> {
   try {
-    c = ctx();
-  } catch {}
-  const body: Record<string, string> = {
-    app: APP_ID,
-    version: VERSION,
-    kind,
-    message: message.slice(0, 400),
-    detail: detail.slice(0, 8000),
-    screen,
-    device: c.device,
-    model: 'Fire TV Vega OS',
-    os: 'Vega OS ' + osText(),
-    user: c.user,
-    server: c.server,
-  };
-  const t = tenantCode();
-  if (t) body.tenant = t;
-  const data = panelEncrypt(JSON.stringify(body));
-  if (!data) return;
-  panel('report.php', 'POST', formBody({ data }), 'application/x-www-form-urlencoded').catch(() => {});
+    if (!message || !hasMasterKey()) return false;
+    // el mismo error seguido no se manda más de una vez por minuto
+    const summary = message.slice(0, 400);
+    const key = kind + '|' + summary;
+    const now = Date.now();
+    if ((recent.get(key) ?? -Infinity) > now - 60000) return false;
+    recent.delete(key);
+    recent.set(key, now);
+    if (recent.size > MAX_RECENT) recent.delete(recent.keys().next().value!);
+
+    let c = { device: '', user: '', server: '' };
+    try {
+      c = ctx();
+    } catch {}
+    const body: Record<string, string> = {
+      app: APP_ID,
+      version: VERSION,
+      kind,
+      message: summary,
+      detail: detail.slice(0, 8000),
+      screen,
+      device: c.device,
+      model: 'Fire TV Vega OS',
+      os: 'Vega OS ' + osText(),
+      user: c.user,
+      server: c.server,
+    };
+    const t = tenantCode();
+    if (t) body.tenant = t;
+    const data = panelEncrypt(JSON.stringify(body));
+    if (!data) return false;
+    const response = await panel('report.php', 'POST', formBody({ data }), 'application/x-www-form-urlencoded');
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function reportPreviousRun(): void {
+  const playback = pendingRunReport('playback');
+  if (playback) {
+    void sendErrorReport('crash', 'La app se cerró sola durante la reproducción', playback.detail, 'Reproductor').then(ok => {
+      if (ok) completeRunReport('playback', playback);
+    });
+  }
+  const navigation = pendingRunReport('navigation');
+  if (navigation) {
+    void sendErrorReport('warning', 'La sesión anterior quedó abierta en primer plano', navigation.detail, 'Aplicación').then(ok => {
+      if (ok) completeRunReport('navigation', navigation);
+    });
+  }
 }
 
 // errores de JavaScript que no se atraparon. 2.6.4: ya no cierran la app (antes se llamaba enseguida al manejador de

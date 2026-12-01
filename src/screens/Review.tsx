@@ -7,6 +7,7 @@ import { KeplerVideoSurfaceView, VideoPlayer } from '@amazon-devices/react-nativ
 import type { Review as ReviewData, ReviewVideo } from '../api/panel';
 import { Focusable, Logo } from '../components/ui';
 import { t } from '../lib/i18n';
+import { setRunTraceActive } from '../lib/runtrace';
 import { useNav } from '../nav';
 import { logoutByHand } from '../state';
 import { alpha, px } from '../theme';
@@ -21,7 +22,10 @@ export default function Review({ data }: { data: ReviewData }) {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (playing) setPlaying(null);
       else if (page !== 'home') setPage('home');
-      else BackHandler.exitApp();
+      else {
+        setRunTraceActive(false);
+        BackHandler.exitApp();
+      }
       return true;
     });
     return () => sub.remove();

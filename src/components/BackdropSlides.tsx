@@ -9,6 +9,8 @@ import { Highlight } from '../api/tmdb';
 import { backdropSources } from '../lib/images';
 
 const WEB = Platform.OS === 'web';
+// Kepler devuelve el identificador por callback para liberar una precarga pendiente.
+const prefetch = Image.prefetch as (url: string, onRequest?: (id: number) => void) => Promise<boolean>;
 /** cada fondo se ve 10 s */
 export const SLIDE_MS = 10000;
 const FADE_MS = 700;
@@ -31,7 +33,13 @@ export function BackdropSlides({ items, index, onShown }: { items: Highlight[]; 
     // la siguiente se pide antes para que entre sin espera
     const next = items[(index + 1) % Math.max(items.length, 1)];
     const nu = next ? backdropSources(next.backdrop)[0] : '';
-    if (nu) Image.prefetch(nu).catch(() => {});
+    if (!nu) return;
+    let requestId: number | undefined;
+    const done = () => { requestId = undefined; };
+    prefetch(nu, id => { requestId = id; }).then(done, done);
+    return () => {
+      if (requestId !== undefined) Image.abortPrefetch?.(requestId);
+    };
   }, [index, items]);
 
   const loaded = () => {

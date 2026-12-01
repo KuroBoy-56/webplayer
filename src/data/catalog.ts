@@ -92,6 +92,9 @@ export function isItem(x: Item | Special): x is Item {
 
 type KindData = { cats: { id: string; name: string }[]; items: any[]; byCat: Map<string, number[]>; index: Map<string, number> };
 
+const EXPLORE_CACHE_BYTES = 1024 * 1024;
+const EXPLORE_CACHE_ENTRIES = 4;
+
 export function toItem(kind: Kind, it: any): Item {
   let rating = float(it.rating);
   if (rating > 10) rating = rating / 10;
@@ -129,10 +132,22 @@ class Catalog {
   clear() {
     this.k = {};
     this.raw = {};
+    this.trimDerived();
+  }
+
+  // El catálogo activo se conserva; los índices derivados se vuelven a crear al necesitarlos.
+  trimDerived() {
     this.tIdx = {};
     this.folded = {};
+    this.sortKeys = new WeakMap();
     this.rowsMemo.clear();
+    this.clearExplore();
+  }
+
+  private clearExplore() {
     this.exCache.clear();
+    this.exBytes = 0;
+    this.exRes = null;
   }
 
   // ---------- filas ya armadas (2.6.11) ----------
@@ -180,7 +195,8 @@ class Catalog {
   refreshKids() {
     for (const kind of Object.keys(this.raw) as Kind[]) this.k[kind] = this.kidsOn ? this.kidsView(kind, this.raw[kind]!) : this.raw[kind];
     this.tIdx = {};
-    this.exCache.clear();
+    this.rowsMemo.clear();
+    this.clearExplore();
   }
 
   // ¿este título se puede abrir? (en el perfil infantil, solo lo que pasa el filtro)
@@ -231,7 +247,7 @@ class Catalog {
   private tIdx: Partial<Record<Kind, { rev: string; idx: TitleIndex }>> = {};
   private titleIdx(kind: Kind, vis: number[]): TitleIndex {
     const d = this.k[kind]!;
-    const rev = vis.length + ':' + d.items.length + ':' + this.unlocked;
+    const rev = JSON.stringify([vis.length, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats')]);
     const c = this.tIdx[kind];
     if (c && c.rev === rev) return c.idx;
     const idx = buildTitleIndex(vis.map(i => ({ id: String(i), name: str(d.items[i]?.name), year: str(d.items[i]?.year) || str(d.items[i]?.releaseDate).slice(0, 4) })));
@@ -288,7 +304,12 @@ class Catalog {
     });
     this.raw[kind] = d;
     this.k[kind] = this.kidsOn ? this.kidsView(kind, d) : d;
-    this.exCache.clear();
+    delete this.tIdx[kind];
+    delete this.folded[kind];
+    if (kind !== 'live') {
+      this.rowsMemo.clear();
+      this.clearExplore();
+    }
   }
 
   has(kind: Kind) {
@@ -318,7 +339,7 @@ class Catalog {
     const d = this.k[kind];
     if (!d) return [];
     const out: number[] = [];
-    for (const c of this.visibleCats(kind)) out.push(...(d.byCat.get(c.id) || []));
+    for (const c of this.visibleCats(kind)) for (const i of d.byCat.get(c.id) || []) out.push(i);
     return out;
   }
 
@@ -575,9 +596,11 @@ class Catalog {
   // Películas y/o series de las categorías visibles, por plataforma y/o género o una carpeta del servidor (cat, como
   // «Categorías» de Películas / Series del web player), filtradas por título y ordenadas; total = cuántas hay (se arman
   // como mucho «max» fichas). El orden de cada combinación queda en memoria hasta que cambie el catálogo: la lupa abre
-  // al momento (se prepara al entrar al perfil, warmExplore) y cambiar de filtro no vuelve a ordenar todo.
-  private exCache = new Map<string, { k: Kind; i: number }[]>();
-  private exRes: { key: string; list: { k: Kind; i: number }[]; r: { items: Item[]; total: number } } | null = null;
+  // al momento al volver a un filtro reciente, sin ordenar todo otra vez.
+  // Cada posición usa cuatro bytes: 2 * índice, más 1 para series.
+  private exCache = new Map<string, Uint32Array>();
+  private exBytes = 0;
+  private exRes: { key: string; r: { items: Item[]; total: number } } | null = null;
 
   explore(type: 'all' | 'vod' | 'series', sort: 'recent' | 'az' | 'za' | 'rating', platform: string, genre: string, q: string, max = 2000, cat = '', catKind = ''): { items: Item[]; total: number } {
     let kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
@@ -585,11 +608,16 @@ class Catalog {
     const p = cat ? undefined : PLATFORMS.find(x => x.key === platform);
     const g = cat ? undefined : GENRES.find(x => x.key === genre);
     const needle = fold(q.trim());
-    const sig = kinds.map(k => k + (this.k[k]?.items.length || 0) + ':' + this.visibleCats(k).length).join(',');
-    const key = [sig, sort, p?.key || '', g?.key || '', cat, this.kidsOn ? 1 : 0, this.unlocked ? 1 : 0].join('|');
+    const key = JSON.stringify([kinds, sort, p?.key, g?.key, cat, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats')]);
+    const rk = JSON.stringify([key, needle, max]);
+    if (this.exRes?.key === rk) return this.exRes.r;
     let list = this.exCache.get(key);
-    if (!list) {
+    if (list) {
+      this.exCache.delete(key);
+      this.exCache.set(key, list);
+    } else {
       const all: { k: Kind; i: number; v: number; n: string }[] = [];
+      const alpha = sort === 'az' || sort === 'za';
       for (const k of kinds) {
         const d = this.k[k];
         if (!d) continue;
@@ -598,22 +626,42 @@ class Catalog {
           const inGenre = new Set(this.idxForKw(k, g.kw));
           idx = idx.filter(i => inGenre.has(i));
         }
-        for (const i of idx) {
-          const it = d.items[i];
-          all.push({ k, i, n: sort === 'az' || sort === 'za' ? fold(str(it.name)) : '', v: sort === 'az' || sort === 'za' ? 0 : this.sortKey(k, it, sort === 'rating' ? 'rating' : 'added') });
-        }
+        const names = alpha ? this.foldedNames(k) : undefined;
+        const values = alpha ? undefined : this.keysOf(k, sort === 'rating' ? 'rating' : 'added');
+        for (const i of idx) all.push({ k, i, n: names?.[i] || '', v: values?.[i] || 0 });
       }
       all.sort(sort === 'az' ? (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0) : sort === 'za' ? (a, b) => (a.n > b.n ? -1 : a.n < b.n ? 1 : 0) : (a, b) => b.v - a.v);
-      list = all.map(x => ({ k: x.k, i: x.i }));
-      if (this.exCache.size > 10) this.exCache.clear();
-      this.exCache.set(key, list);
+      list = Uint32Array.from(all, x => 2 * x.i + Number(x.k === 'series'));
+      if (list.byteLength <= EXPLORE_CACHE_BYTES) {
+        while (this.exCache.size >= EXPLORE_CACHE_ENTRIES || this.exBytes + list.byteLength > EXPLORE_CACHE_BYTES) {
+          const oldest = this.exCache.keys().next().value!;
+          this.exBytes -= this.exCache.get(oldest)!.byteLength;
+          this.exCache.delete(oldest);
+        }
+        this.exCache.set(key, list);
+        this.exBytes += list.byteLength;
+      }
     }
     // el último resultado armado (las fichas ya convertidas): volver a abrir la lupa no rehace 2000 fichas
-    const rk = key + '|' + needle + '|' + max;
-    if (this.exRes?.key === rk && this.exRes.list === list) return this.exRes.r;
-    const hits = needle ? list.filter(x => fold(str(this.k[x.k]!.items[x.i].name)).includes(needle)) : list;
-    const r = { items: hits.slice(0, max).map(x => toItem(x.k, this.k[x.k]!.items[x.i])), total: hits.length };
-    this.exRes = { key: rk, list, r };
+    const items: Item[] = [];
+    const names = needle ? kinds.map(k => this.k[k] ? this.foldedNames(k) : []) : [];
+    const vodNames = names[kinds.indexOf('vod')];
+    const seriesNames = names[kinds.indexOf('series')];
+    let total = needle ? 0 : list.length;
+    for (const pos of list) {
+      const series = pos % 2 !== 0;
+      const i = Math.floor(pos / 2);
+      if (needle) {
+        if (!(series ? seriesNames : vodNames)[i].includes(needle)) continue;
+        total++;
+      }
+      if (items.length < max) {
+        const k = series ? 'series' : 'vod';
+        items.push(toItem(k, this.k[k]!.items[i]));
+      } else if (!needle) break;
+    }
+    const r = { items, total };
+    this.exRes = { key: rk, r };
     return r;
   }
 
@@ -635,7 +683,7 @@ class Catalog {
     const d = this.k[kind]!;
     const c = this.folded[kind];
     if (c && c.items === d.items) return c.names;
-    const names = d.items.map(it => fold(str(it.name)));
+    const names = d.items.map(it => fold(str(it?.name)));
     this.folded[kind] = { items: d.items, names };
     return names;
   }

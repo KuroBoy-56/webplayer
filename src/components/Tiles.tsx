@@ -123,7 +123,6 @@ export const RowView = memo(function RowView({
   rowIndex,
   onFocusRow,
   progressOf,
-  live = true,
   focusKey,
   focusRev = 0,
   focusPref = false,
@@ -137,8 +136,6 @@ export const RowView = memo(function RowView({
   rowIndex?: number;
   onFocusRow?: (index: number, x: Item | Special) => void;
   progressOf?: (it: Item) => number | undefined;
-  // false: fila lejos del foco, solo su título y su alto (Inicio la monta antes de llegar, src/lib/rowwindow.ts)
-  live?: boolean;
   // al volver de la ficha: la tarjeta que tenía el foco se vuelve a montar con «preferred» (focusRev la monta de nuevo)
   focusKey?: string;
   focusRev?: number;
@@ -182,7 +179,7 @@ export const RowView = memo(function RowView({
   return (
     <View style={[s.row, { height: rowHeight(row) - px(18) }]}>
       {row.title ? <Text style={s.rowTitle} numberOfLines={1}>{row.title}</Text> : <View style={{ height: px(4) }} />}
-      {live ? <FlatList
+      <FlatList
         horizontal
         data={row.items}
         style={{ height }}
@@ -201,7 +198,7 @@ export const RowView = memo(function RowView({
         maxToRenderPerBatch={4}
         getItemLayout={itemLayout}
         renderItem={renderTile}
-      /> : null}
+      />
     </View>
   );
 });

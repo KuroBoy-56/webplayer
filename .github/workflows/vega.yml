@@ -157,6 +157,8 @@ jobs:
 
       # publica siempre la última versión en la misma dirección de descarga (Releases > vega-latest)
       - name: Publicar descarga
+        # Un cambio con [build only] genera el .vpkg para validarlo antes de distribuirlo.
+        if: ${{ !contains(github.event.head_commit.message || '', '[build only]') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

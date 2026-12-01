@@ -10,6 +10,7 @@ import { Shade } from '../components/Shade';
 import { Button, Focusable, Logo } from '../components/ui';
 import { catalog } from '../data/catalog';
 import { Key, langChanged, t } from '../lib/i18n';
+import { MainSection as Section, setRunTraceActive, traceMainSection } from '../lib/runtrace';
 import { brandName, features, useBrandRev } from '../lib/tenant';
 import { useNav } from '../nav';
 import { profilesNeeded, setMenuHidden, useAppSelector } from '../state';
@@ -22,8 +23,6 @@ import Explore from './Explore';
 import Bell from '../components/Bell';
 import { liveTvOn } from '../data/liveTv';
 import Sports from './Sports';
-
-type Section = 'home' | 'series' | 'movies' | 'live' | 'sports' | 'mylist' | 'search' | 'account';
 
 // los nombres se traducen al dibujar el menú
 const MENU: [Section, Key][] = [
@@ -84,6 +83,9 @@ export default function Main({ active }: { active: boolean }) {
   }, [active, profile, nav]);
   // tras cambiar el idioma se vuelve a Cuenta
   const [section, setSection] = useState<Section>(() => (langChanged() ? 'account' : 'home'));
+  useEffect(() => {
+    if (active) traceMainSection(section);
+  }, [active, section]);
   // «Ir a Deportes» (Inicio) cambia de sección
   useEffect(() => {
     setGoto(x => setSection(x as Section));
@@ -254,7 +256,10 @@ export default function Main({ active }: { active: boolean }) {
             <Text style={s.dlgTitle}>{t('¿Salir de {x}?', { x: brandName() })}</Text>
             <Text style={s.dlgText}>{t('Puedes volver cuando quieras.')}</Text>
             <View style={s.dlgBtns}>
-              <Button label={t('Salir')} primary onPress={() => BackHandler.exitApp()} />
+              <Button label={t('Salir')} primary onPress={() => {
+                setRunTraceActive(false);
+                BackHandler.exitApp();
+              }} />
               <Button label={t('Cancelar')} preferred last onPress={() => setExitAsk(false)} />
             </View>
           </View>

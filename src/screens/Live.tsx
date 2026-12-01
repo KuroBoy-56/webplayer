@@ -54,6 +54,10 @@ const CatRow = memo(function CatRow({ c, i, on, pick, focus }: { c: Cat; i: numb
 });
 // alto de la fila (70) más su margen (6), redondeados por separado como en el estilo
 const catH = () => px(70) + px(6);
+const catLayout = (_: ArrayLike<Cat> | null | undefined, index: number) => {
+  const length = catH();
+  return { length, offset: length * index, index };
+};
 
 // active: la pantalla está a la vista (con el reproductor encima, la vista previa se apaga)
 export default function Live({ active = true }: { active?: boolean }) {
@@ -126,6 +130,12 @@ export default function Live({ active = true }: { active?: boolean }) {
 
   // OK en una carpeta: sus canales (o el PIN si está bloqueada)
   const pickCat = useCallback((c: Cat) => (c.locked ? setPinFor(c.id) : setCat(c.id)), []);
+  const showCat = catScroll.show;
+  const renderCat = useCallback(
+    ({ item: c, index }: { item: Cat; index: number }) =>
+      <CatRow c={c} i={index} on={c.id === cat} pick={pickCat} focus={showCat} />,
+    [cat, pickCat, showCat],
+  );
   // otra carpeta: su lista empieza arriba
   const resetCh = chScroll.reset;
   useEffect(() => resetCh(0), [cat, resetCh]);
@@ -163,8 +173,7 @@ export default function Live({ active = true }: { active?: boolean }) {
 
   return (
     <View style={s.root}>
-      {/* todas las carpetas se dibujan una vez al entrar (son pocas y livianas) y con su alto fijo: recorrerlas rápido no
-          arma ni desarma filas a cada paso (ese trabajo frenaba y entrecortaba la miniatura del canal) */}
+      {/* Monta varias filas por delante del foco sin cargar todas las carpetas de un proveedor grande al abrir. */}
       <FlatList
         ref={catScroll.ref}
         style={s.cats}
@@ -172,13 +181,13 @@ export default function Live({ active = true }: { active?: boolean }) {
         scrollEnabled={false}
         onLayout={catScroll.onLayout}
         onScroll={catScroll.onScroll}
-        initialNumToRender={Math.min(cats.length, 300)}
-        maxToRenderPerBatch={Math.min(cats.length, 300)}
-        windowSize={101}
-        getItemLayout={(_, i) => ({ length: catH(), offset: catH() * i, index: i })}
+        initialNumToRender={16}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        getItemLayout={catLayout}
         keyExtractor={c => c.id}
         extraData={cat}
-        renderItem={({ item: c, index }) => <CatRow c={c} i={index} on={c.id === cat} pick={pickCat} focus={catScroll.show} />}
+        renderItem={renderCat}
       />
       <View style={s.list}>
         {channels.length ? (

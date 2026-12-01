@@ -4,6 +4,7 @@ import { catalog, Item } from '../data/catalog';
 import { http, json } from '../lib/http';
 import { panel } from './panel';
 import { tmdbLang } from '../lib/i18n';
+import { LruCache } from '../lib/lru';
 import { read } from '../lib/storage';
 import { APP_ID, scoped, tenantCode } from '../lib/tenant';
 import { buildTitleIndex, catalogYear, lookupTitle, TitleIndex, titleKeys, yearsOk } from '../lib/titles';
@@ -40,23 +41,30 @@ async function get(path: string, query = ''): Promise<any> {
 
 export type CastMember = { id: number; name: string; character: string; photo: string };
 
-const castCache = new Map<string, CastMember[]>();
-const idCache = new Map<string, string>();
-const overviewCache = new Map<string, string>();
+const castCache = new LruCache<CastMember[]>(64);
+const idCache = new LruCache<string>(256);
+const overviewCache = new LruCache<string>(128);
+let indexCache = new WeakMap<object, TitleIndex>();
 
 // borrado de caché pedido por el panel
 export function clearTmdbCache(): void {
   castCache.clear();
   idCache.clear();
   overviewCache.clear();
+  indexCache = new WeakMap();
+  hlCache = null;
 }
+
+// El id del catálogo se puede repetir entre proveedores. La caché incluye los datos de búsqueda y el distribuidor.
+const titleCacheKey = (item: Item, tmdbId: string, year: string): string =>
+  JSON.stringify([tenantCode(), item.kind, item.id, item.name, item.year, tmdbId, year]);
 
 // id de TMDB de una película o serie: el tmdb_id del servidor o buscando el título (+ año) en es-MX
 // (los títulos del catálogo están en español). '' si no hay coincidencia segura.
 async function tmdbIdFor(item: Item, tmdbId: string, year: string): Promise<string> {
   if (/^\d+$/.test(tmdbId)) return tmdbId;
   const kind = item.kind === 'series' ? 'tv' : 'movie';
-  const ck = kind + ':' + item.id;
+  const ck = titleCacheKey(item, tmdbId, year);
   const hit = idCache.get(ck);
   if (hit !== undefined) return hit;
   const y = catalogYear(item.name, year || item.year);
@@ -88,7 +96,8 @@ async function tmdbIdFor(item: Item, tmdbId: string, year: string): Promise<stri
 // reparto de una película o serie en el idioma de la app (caché por idioma)
 export async function castFor(item: Item, tmdbId: string, year: string): Promise<CastMember[]> {
   const kind = item.kind === 'series' ? 'tv' : 'movie';
-  const ck = kind + ':' + item.id + ':' + tmdbLang();
+  const language = tmdbLang();
+  const ck = titleCacheKey(item, tmdbId, year) + language;
   const hit = castCache.get(ck);
   if (hit) return hit;
   const id = await tmdbIdFor(item, tmdbId, year);
@@ -114,7 +123,7 @@ export async function overviewFor(item: Item, tmdbId: string, year: string): Pro
   const language = tmdbLang();
   if (language === 'es-MX') return '';
   const kind = item.kind === 'series' ? 'tv' : 'movie';
-  const ck = kind + ':' + item.id + ':' + language;
+  const ck = titleCacheKey(item, tmdbId, year) + language;
   const hit = overviewCache.get(ck);
   if (hit !== undefined) return hit;
   const id = await tmdbIdFor(item, tmdbId, year);
@@ -145,8 +154,6 @@ export async function searchArt(item: Item, year: string): Promise<{ backdrop: s
 }
 
 export type Person = { id: number; name: string; bio: string; birthday: string; place: string; photo: string; items: Item[] };
-
-const indexCache = new WeakMap<object, TitleIndex>();
 
 function indexFor(kind: 'vod' | 'series'): TitleIndex | null {
   const d = catalog.k[kind];

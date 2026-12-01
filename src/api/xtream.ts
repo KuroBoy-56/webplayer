@@ -168,7 +168,7 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
 
 export type Kind = 'vod' | 'series' | 'live';
 
-export async function loadKind(s: Session, kind: Kind): Promise<{ cats: any[]; items: any[] }> {
+export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal): Promise<{ cats: any[]; items: any[] }> {
   const actions: Record<Kind, [string, string]> = {
     vod: ['get_vod_categories', 'get_vod_streams'],
     series: ['get_series_categories', 'get_series'],
@@ -176,10 +176,10 @@ export async function loadKind(s: Session, kind: Kind): Promise<{ cats: any[]; i
   };
   const [catAction, listAction] = actions[kind];
   const [cr, items] = await Promise.all([
-    http(api(s, catAction), { timeout: 30000 }),
+    http(api(s, catAction), { timeout: 30000, signal }),
     (async () => {
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        const r = json(await http(api(s, listAction), { timeout: 90000 }));
+      for (let attempt = 1; attempt <= 2 && !signal?.aborted; attempt++) {
+        const r = json(await http(api(s, listAction), { timeout: 90000, signal }));
         if (Array.isArray(r)) return r;
       }
       return [];

@@ -1,5 +1,4 @@
-// Navegación por pila: las pantallas de abajo quedan montadas (ocultas) para volver
-// al mismo lugar al pulsar Atrás.
+// La pila conserva el historial. Se montan la raíz y las dos pantallas recientes, más el reproductor cuando se abre.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, LayoutChangeEvent, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useTVEventHandler } from '@amazon-devices/react-native-kepler';
@@ -30,10 +29,14 @@ import { clearSportsCache } from './screens/Sports';
 import { clearTmdbCache } from './api/tmdb';
 import { resetEngine } from './api/media';
 import { onLoginUnreachable, setStreamFlip } from './api/xtream';
-import { bindReportContext, installCrashReporter, reportError, setRecover } from './api/report';
+import { bindReportContext, installCrashReporter, reportError, reportPreviousRun, setRecover } from './api/report';
 import ScreenGuard from './components/ScreenGuard';
-import { bbClose, bbPending, bbStep } from './lib/blackbox';
+import { bbClose, bbStep } from './lib/blackbox';
+import { startRunTrace, setRunTraceActive, traceRoute, traceMemoryWarning } from './lib/runtrace';
 import { ImagesOff } from './components/ChainImage';
+import { clearImageMemory } from './lib/imagememory';
+import { clearImageSources } from './lib/images';
+import { catalog } from './data/catalog';
 import { notePressure } from './player/membudget';
 import { freeMp4Memory } from './player/mp4mse';
 import { checkTenant, deviceId, getState, Guard, loadCatalog, loadCloud, logout, restoreSession, showNotice, tenantCheckDue, useAppSelector, setAlertOpen } from './state';
@@ -49,7 +52,7 @@ bindReportContext(() => {
 });
 import { alpha, C, onScaleChange, px, setLayoutSize, themed } from './theme';
 
-function Screen({ route, active }: { route: Route; active: boolean }) {
+const Screen = React.memo(function Screen({ route, active }: { route: Route; active: boolean }) {
   switch (route.name) {
     case 'distributor':
       return <Distributor message={route.message} />;
@@ -75,7 +78,7 @@ function Screen({ route, active }: { route: Route; active: boolean }) {
     case 'review':
       return <Review data={route.data} />;
   }
-}
+});
 
 // aviso corto encima de todas las pantallas (p. ej. "No disponible en la DEMO")
 function Notice() {
@@ -105,6 +108,8 @@ export default function Root() {
         // Vega: se vacía lo que queda en memoria y la app arranca otra vez (entra sola como siempre)
         logout();
         clearTmdbCache();
+        clearImageMemory();
+        clearImageSources();
         clearSportsCache();
         resetEngine();
         clearDnsCache();
@@ -137,16 +142,18 @@ function App() {
 
   useEffect(() => {
     const started = Date.now();
+    let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // (2.1.6: el identificador del equipo que no cambia al reinstalar, antes de la primera pantalla; 2.5.0: y el número
     // que el panel tiene registrado para este equipo, para que la primera pantalla ya muestre el definitivo)
     loadStorage().then(prepareDeviceId).then(() => deviceSync().catch(() => {})).then(() => {
-      // 2.6.4: la vez anterior la app se cerró sola mientras se veía algo: al panel lo último que hacía el reproductor
-      const bb = bbPending();
-      if (bb) reportError('crash', 'La app se cerró sola durante la reproducción', bb, 'Reproductor');
+      if (!alive) return;
       // marca guardada del distribuidor antes de la primera pantalla
       applyBrand();
       const logged = restoreSession();
+      const appState = AppState.currentState;
+      startRunTrace(appState !== 'inactive' && appState !== 'background');
+      reportPreviousRun();
       if (!distChoice()) setStack([{ name: 'distributor' }]);
       else setStack([logged ? { name: 'main' } : { name: 'login' }]);
       if (!distChoice()) {
@@ -158,9 +165,22 @@ function App() {
       timer = setTimeout(() => setSplash(false), Math.max(0, 1500 - (Date.now() - started)));
     });
     return () => {
+      alive = false;
       if (timer) clearTimeout(timer);
     };
   }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      setRunTraceActive(state === 'active');
+      if (state === 'active') reportPreviousRun();
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (stack?.length) traceRoute(stack[stack.length - 1].name, stack.length);
+  }, [stack]);
 
   // al entrar: catálogo y nube (progreso y Mi lista)
   const top = stack ? stack[0].name : '';
@@ -246,9 +266,14 @@ function App() {
   // memoria que no se están usando
   useEffect(() => {
     const sub = AppState.addEventListener('memoryWarning', () => {
+      traceMemoryWarning();
       notePressure();
       bbStep('aviso del sistema: memoria baja', true);
       freeMp4Memory();
+      clearImageMemory();
+      clearImageSources();
+      clearTmdbCache();
+      catalog.trimDerived();
     });
     return () => sub.remove();
   }, []);
@@ -334,6 +359,8 @@ function App() {
     return () => sub.remove();
   }, [onBack]);
 
+  const playerOnTop = stack?.[stack.length - 1]?.name === 'player';
+  const recent = playerOnTop ? 3 : 2;
   // mientras se lee lo guardado o se mide la pantalla: solo el fondo (aún no se sabe si hay un distribuidor)
   return (
     <View style={s.app} onLayout={onRootLayout}>
@@ -342,9 +369,12 @@ function App() {
           <StatusBar hidden />
           <View key={skin} style={s.app}>
             {stack.map((r, i) => {
+              // Volver un nivel conserva el foco y el estado del padre. El historial profundo
+              // guarda solo los parámetros para reconstruir fichas antiguas al regresar.
+              if (i > 0 && i < stack.length - recent) return null;
               const active = i === stack.length - 1;
               // 2.8.0: con el reproductor encima, lo de abajo sin carátulas ni fondos (memoria para el video)
-              const underPlayer = !active && stack[stack.length - 1].name === 'player';
+              const underPlayer = !active && playerOnTop;
               // el reproductor tapa todo; lo de abajo se oculta para que el foco no se escape
               return (
                 <View key={i + r.name} style={[StyleSheet.absoluteFill, !active && s.hidden]}>

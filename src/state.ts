@@ -243,6 +243,7 @@ export function logoutByHand() {
 }
 
 export function logout() {
+  cancelCatalogLoad();
   remove('session');
   forgetCloud();
   lastSent.clear();
@@ -255,10 +256,19 @@ export function logout() {
 // ---------- catálogo ----------
 
 const LABEL: Record<Kind, Key> = { vod: 'No se pudieron cargar las películas', series: 'No se pudieron cargar las series', live: 'No se pudieron cargar los canales' };
+let catalogLoad: { session: Session; ctrl: AbortController; done: Promise<void> } | undefined;
+
+function cancelCatalogLoad() {
+  catalogLoad?.ctrl.abort();
+  catalogLoad = undefined;
+}
 
 export async function loadCatalog(force = false) {
   const s = state.session;
   if (!s) return;
+  // Elegir perfil y entrar a Inicio pueden coincidir mientras se descargan las listas grandes.
+  if (!force && catalogLoad?.session === s) return catalogLoad.done;
+  cancelCatalogLoad();
   if (force) {
     catalog.clear();
     set({ loaded: { vod: false, series: false, live: false }, error: '' });
@@ -267,11 +277,20 @@ export async function loadCatalog(force = false) {
   loadWeekTop().then(changed => changed && state.session === s && refreshCatalog()).catch(() => {});
   // las tres listas a la vez; cada una se muestra en cuanto llega
   const kinds = (['vod', 'series', 'live'] as Kind[]).filter(k => !state.loaded[k]);
+  const ctrl = new AbortController();
+  const done = fetchCatalog(s, kinds, ctrl.signal).finally(() => {
+    if (catalogLoad?.ctrl === ctrl) catalogLoad = undefined;
+  });
+  catalogLoad = { session: s, ctrl, done };
+  return done;
+}
+
+async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
   set({ loading: kinds[0] || '' });
   await Promise.all(
     kinds.map(async kind => {
-      const { cats, items } = await loadKind(s, kind);
-      if (state.session !== s) return;
+      const { cats, items } = await loadKind(s, kind, signal).catch(() => ({ cats: [], items: [] }));
+      if (signal.aborted || state.session !== s) return;
       catalog.set(kind, cats, items);
       const loaded = { ...state.loaded, [kind]: true };
       const left = (['vod', 'series', 'live'] as Kind[]).find(k => !loaded[k]) || '';

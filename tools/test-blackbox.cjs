@@ -11,6 +11,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 }).outputText, filename);
 
 let disk = new Map();
+let accepted = true;
 const sent = [];
 Module._load = function (request, parent, isMain) {
   if (request === '@react-native-async-storage/async-storage') return { __esModule: true, default: {
@@ -24,7 +25,10 @@ Module._load = function (request, parent, isMain) {
   if (request === '../lib/aes') return { hasMasterKey: () => true, panelEncrypt: s => s };
   if (request === '../lib/http') return { formBody: o => JSON.stringify(o) };
   if (request === '../lib/tenant') return { APP_ID: 'vega', tenantCode: () => '' };
-  if (request === './panel') return { panel: async (path, m, body) => { sent.push(JSON.parse(JSON.parse(body).data)); return {}; } };
+  if (request === './panel') return { panel: async (path, m, body) => {
+    sent.push(JSON.parse(JSON.parse(body).data));
+    return { ok: accepted };
+  } };
   return originalLoad.call(this, request, parent, isMain);
 };
 after(() => {
@@ -33,10 +37,10 @@ after(() => {
 });
 const tick = () => new Promise(r => setTimeout(r, 5));
 const fresh = async () => {
-  for (const f of ['../src/lib/storage.ts', '../src/lib/blackbox.ts', '../src/api/report.ts']) delete require.cache[require.resolve(f)];
+  for (const f of ['../src/lib/storage.ts', '../src/lib/blackbox.ts', '../src/lib/runtrace.ts', '../src/api/report.ts']) delete require.cache[require.resolve(f)];
   const storage = require('../src/lib/storage.ts');
   await storage.loadStorage();
-  return { bb: require('../src/lib/blackbox.ts'), report: require('../src/api/report.ts') };
+  return { bb: require('../src/lib/blackbox.ts'), run: require('../src/lib/runtrace.ts'), report: require('../src/api/report.ts') };
 };
 
 test('la app se cierra sola durante una película: en la apertura siguiente queda lo último que hacía', async () => {
@@ -160,4 +164,100 @@ test('error de JavaScript: va al panel y la app vuelve atrás en lugar de cerrar
   globalThis.ErrorUtils.handler(new Error('aviso'), false);
   assert.equal(closed, 1);
   delete globalThis.ErrorUtils;
+});
+
+test('el rastro de navegación agrupa escrituras, acota los pasos y persiste el aviso de memoria', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
+  disk = new Map();
+  let { run } = await fresh();
+  run.startRunTrace(true);
+  run.traceRoute('main', 1);
+  const first = disk.get('latmpx:bb_run');
+  for (let n = 2; n < 10; n++) run.traceRoute('detail', n);
+  assert.equal(disk.get('latmpx:bb_run'), first);
+  t.mock.timers.tick(2000);
+  assert.match(disk.get('latmpx:bb_run'), /profundidad=9/);
+  run.traceMemoryWarning();
+  const { steps } = JSON.parse(disk.get('latmpx:bb_run'));
+  assert.equal(steps.length, 6);
+  assert.match(steps.at(-1), /memoria baja/);
+
+  ({ run } = await fresh());
+  run.startRunTrace(true);
+  assert.match(run.pendingRunReport('navigation').detail, /pantalla=detail profundidad=9/);
+  assert.match(run.pendingRunReport('navigation').detail, /memoria baja/);
+});
+
+test('nuevo montaje y segundo plano no crean un falso cierre; al volver se registra otra vez', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
+  disk = new Map();
+  let { run, bb } = await fresh();
+  run.startRunTrace(true);
+  run.traceMainSection('movies');
+  run.traceRoute('main', 1);
+  assert.match(disk.get('latmpx:bb_run'), /pantalla=main\/movies/);
+  run.traceMainSection('live');
+  bb.bbOpen('kind=movie');
+  run.startRunTrace(true);
+  assert.equal(run.pendingRunReport('playback'), null);
+  assert.equal(run.pendingRunReport('navigation'), null);
+  assert.ok(disk.has('latmpx:bb_play'));
+  t.mock.timers.tick(2000);
+  assert.match(disk.get('latmpx:bb_run'), /pantalla=main\/live/);
+  bb.bbClose();
+  run.traceRoute('grid', 2);
+  run.setRunTraceActive(false);
+  t.mock.timers.tick(5000);
+  run.traceMemoryWarning();
+  assert.equal(disk.has('latmpx:bb_run'), false);
+  run.setRunTraceActive(true);
+  assert.match(disk.get('latmpx:bb_run'), /primer plano: pantalla=grid profundidad=2/);
+  run.setRunTraceActive(false);
+
+  ({ run } = await fresh());
+  run.startRunTrace(true);
+  assert.equal(run.pendingRunReport('navigation'), null);
+});
+
+test('un cierre de navegación se envía como aviso y un fallo de red deja el reporte para reintentar', async () => {
+  disk = new Map();
+  sent.length = 0;
+  let { run, report } = await fresh();
+  run.startRunTrace(true);
+  run.traceRoute('grid', 2);
+  ({ run, report } = await fresh());
+  run.startRunTrace(true);
+  accepted = false;
+  report.reportPreviousRun();
+  await tick();
+  assert.equal(sent[0].kind, 'warning');
+  assert.match(sent[0].detail, /pantalla=grid profundidad=2/);
+  assert.ok(disk.has('latmpx:bb_due_run'));
+
+  ({ run, report } = await fresh());
+  run.startRunTrace(true);
+  accepted = true;
+  report.reportPreviousRun();
+  await tick();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].detail, sent[1].detail);
+  assert.equal(disk.has('latmpx:bb_due_run'), false);
+});
+
+test('el cierre durante reproducción conserva ambos rastros en un reporte que vence en siete días', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
+  disk = new Map();
+  let { run, bb } = await fresh();
+  run.startRunTrace(true);
+  run.traceRoute('player', 2);
+  bb.bbOpen('kind=movie');
+  ({ run } = await fresh());
+  run.startRunTrace(true);
+  const { detail } = run.pendingRunReport('playback');
+  assert.match(detail, /kind=movie/);
+  assert.match(detail, /pantalla=player profundidad=2/);
+  assert.equal(run.pendingRunReport('navigation'), null);
+  t.mock.timers.tick(7 * 24 * 60 * 60 * 1000 + 1);
+  assert.equal(run.pendingRunReport('playback'), null);
+  assert.equal(disk.has('latmpx:bb_due_play'), false);
 });

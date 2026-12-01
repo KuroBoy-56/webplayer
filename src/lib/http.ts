@@ -18,6 +18,7 @@ export async function http(url: string, opts: HttpOpts = {}): Promise<HttpResult
 }
 
 async function send(url: string, opts: HttpOpts): Promise<HttpResult> {
+  if (opts.signal?.aborted) return { code: 0, body: '', ok: false };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeout || 15000);
   const onAbort = () => ctrl.abort();

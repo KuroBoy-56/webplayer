@@ -469,6 +469,35 @@ test('inicio: al bajar las filas de abajo ya están montadas (se montan quieto, 
   assert.equal(w.hi, n - 1);
 });
 
+test('catálogos grandes: las filas lejanas conservan su altura sin montar vistas y el foco queda en la ventana', () => {
+  const { onFocusWin, idleStep, rowSpacers, MAX_ROWS } = require('../src/lib/rowwindow.ts');
+  const count = 500;
+  const offsets = [0];
+  for (let i = 0; i < count; i++) offsets.push(offsets[i] + 219 + (i % 4) * 37);
+  let w = { lo: 0, hi: 3 };
+  for (const r of [0, 1, 8, 40, 300, 310, 499, 497, 315, 9, 0]) {
+    w = onFocusWin(w, r, count);
+    let settled = false;
+    for (let i = 0; i <= MAX_ROWS; i++) {
+      const { start, end, before, after } = rowSpacers(w, offsets);
+      assert.ok(start <= r && r < end);
+      assert.ok(end - start <= MAX_ROWS);
+      assert.equal(before, offsets[start]);
+      assert.equal(before + offsets[end] - offsets[start] + after, offsets[count]);
+      const next = idleStep(w, r, count);
+      if (!next) {
+        settled = true;
+        break;
+      }
+      w = next;
+    }
+    assert.ok(settled, 'la ventana se estabiliza en la fila ' + r);
+  }
+  w = onFocusWin({ lo: 495, hi: 499 }, 499, 4);
+  assert.deepEqual(rowSpacers(w, offsets.slice(0, 5)), { start: 1, end: 4, before: offsets[1], after: 0 });
+  assert.deepEqual(rowSpacers(onFocusWin(w, 499, 0), [0]), { start: 0, end: 0, before: 0, after: 0 });
+});
+
 test('carátulas: se recuerda la dirección que cargó y la que dio error (no la que solo tardó)', () => {
   const { firstSource, sourceLoaded, sourceFailed } = require('../src/lib/imagememory.ts');
   const a = ['https://panel/imgc/a.jpg', 'https://panel/img.php?a', 'http://iptv/a.jpg'];

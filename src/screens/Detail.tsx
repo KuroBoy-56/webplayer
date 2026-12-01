@@ -6,7 +6,7 @@ import { CastMember, castFor, overviewFor, searchArt } from '../api/tmdb';
 import { warmStop, warmVideo as warmPlay } from '../player/warm';
 import { idxWarmHold } from '../player/idxwarm';
 import { setLineMax } from '../player/readahead';
-import { episodeUrl, lineFree, movieUrl, SeriesInfo, seriesInfo, VodInfo, vodInfo } from '../api/xtream';
+import { Episode, episodeUrl, lineFree, movieUrl, SeriesInfo, seriesInfo, VodInfo, vodInfo } from '../api/xtream';
 import { warmTracks } from '../api/media';
 import { Button, Focusable } from '../components/ui';
 import { RowView } from '../components/Tiles';
@@ -18,6 +18,16 @@ import { useNav } from '../nav';
 import { getState, isFav, playHintFor, progressEpisodeId, progressMovie, progressSeries, resumePosition, showNotice, toggleFav, useAppSelector } from '../state';
 import { t } from '../lib/i18n';
 import { alpha, C, px, SIDE, themed } from '../theme';
+
+const episodeLayout = (_: ArrayLike<Episode> | null | undefined, index: number) => {
+  const length = px(400) + px(22);
+  return { length, offset: SIDE + length * index, index };
+};
+
+const actorLayout = (_: ArrayLike<CastMember> | null | undefined, index: number) => {
+  const length = px(170) + px(26);
+  return { length, offset: SIDE + length * index, index };
+};
 
 function DetailScreen({ item, active }: { item: Item; active: boolean }) {
   const nav = useNav();
@@ -159,6 +169,16 @@ function DetailScreen({ item, active }: { item: Item; active: boolean }) {
   const movieProg = item.kind === 'vod' ? progressMovie(item.id) : undefined;
   const canResume = resumePosition(movieProg) > 0;
   const eps = ser?.seasons[season]?.episodes || [];
+  const episodeProgress = useMemo(() => {
+    const byId = new Map<string, (typeof progress)[number]>();
+    if (item.kind === 'series') {
+      for (const p of progress) {
+        const id = progressEpisodeId(p);
+        if (id && !byId.has(id)) byId.set(id, p);
+      }
+    }
+    return byId;
+  }, [item.kind, progress]);
 
   const playSeries = () => {
     if (!ser || !ser.seasons.length) return;
@@ -224,6 +244,9 @@ function DetailScreen({ item, active }: { item: Item; active: boolean }) {
               keyExtractor={x => String(x.season)}
               contentContainerStyle={{ paddingHorizontal: SIDE }}
               style={{ marginTop: px(30) }}
+              initialNumToRender={8}
+              maxToRenderPerBatch={5}
+              windowSize={5}
               renderItem={({ item: sn, index }) => (
                 <Focusable onFocus={() => setSeason(index)} onPress={() => setSeason(index)} style={f => [s.season, index === season && s.seasonOn, f && s.seasonF]}>
                   {f => <Text style={[s.seasonText, f && { color: C.onFocus }]}>{t('Temporada {n}', { n: sn.season })}</Text>}
@@ -236,12 +259,17 @@ function DetailScreen({ item, active }: { item: Item; active: boolean }) {
               keyExtractor={e => e.id}
               contentContainerStyle={{ paddingHorizontal: SIDE, paddingRight: px(200) }}
               style={{ marginTop: px(16) }}
+              initialNumToRender={6}
+              maxToRenderPerBatch={4}
+              windowSize={3}
+              getItemLayout={episodeLayout}
               renderItem={({ item: e, index }) => {
-                const p = progress.find(x => progressEpisodeId(x) === e.id);
+                const p = episodeProgress.get(e.id);
+                const image = e.image || item.poster;
                 return (
                   <Focusable onFocus={() => warmEp(e.id, e.ext)} onPress={() => playEpisodes(nav, item, eps, index, resumePosition(p))} style={f => [s.ep, f && s.epF]}>
                     <View style={s.epImgBox}>
-                      {(e.image || item.poster) && !imgOff ? <Image source={{ uri: e.image || item.poster }} style={s.epImg} resizeMode="cover" /> : null}
+                      {image && !imgOff ? <ChainImage sources={[image]} style={s.epImg} resizeMode="cover" /> : null}
                       {p && p.duration > 0 ? (
                         <View style={s.bar}>
                           <View style={[s.barFill, { width: `${Math.min(100, (p.position / p.duration) * 100)}%` }]} />
@@ -272,12 +300,16 @@ function DetailScreen({ item, active }: { item: Item; active: boolean }) {
               keyExtractor={a => String(a.id)}
               // aire arriba y abajo: la foto enfocada crece y su borde se cortaba contra el borde de la fila
               contentContainerStyle={{ paddingHorizontal: SIDE, paddingRight: px(200), paddingTop: px(16), paddingBottom: px(8) }}
+              initialNumToRender={10}
+              maxToRenderPerBatch={6}
+              windowSize={3}
+              getItemLayout={actorLayout}
               renderItem={({ item: a }) => (
                 <Focusable onPress={() => nav.push({ name: 'actor', personId: a.id, actorName: a.name })} style={s.actor}>
                   {f => (
                     <>
                       <View style={[s.actorImgBox, f && s.actorImgF]}>
-                        {a.photo && !imgOff ? <Image source={{ uri: a.photo }} style={s.actorImg} resizeMode="cover" /> : <Text style={s.actorInitial}>{a.name.slice(0, 1)}</Text>}
+                        {a.photo && !imgOff ? <ChainImage sources={[a.photo]} style={s.actorImg} resizeMode="cover" /> : <Text style={s.actorInitial}>{a.name.slice(0, 1)}</Text>}
                       </View>
                       <Text style={[s.actorName, f && { color: C.text }]} numberOfLines={2}>
                         {a.name}
@@ -351,9 +383,9 @@ export default function Detail({ item, active }: { item: Item; active: boolean }
   const nav = useNav();
   const blocked = !catalog.allowed(item.kind, item.id);
   React.useEffect(() => {
-    if (!blocked) return;
+    if (!active || !blocked) return;
     showNotice(t('No disponible en este perfil'));
     nav.pop();
-  }, [blocked, nav]);
+  }, [active, blocked, nav]);
   return blocked ? null : <DetailScreen item={item} active={active} />;
 }

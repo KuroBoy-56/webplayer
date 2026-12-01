@@ -21,6 +21,7 @@ import { Button, Focusable, Logo } from '../components/ui';
 import { catalog } from '../data/catalog';
 import { liveTvOn, loadLiveCardsCached } from '../data/liveTv';
 import { t } from '../lib/i18n';
+import { setRunTraceActive } from '../lib/runtrace';
 import { brandName } from '../lib/tenant';
 import { useNav } from '../nav';
 import { chooseProfile, getState, lastProfileId, logoutByHand, profilesNeeded, setProfiles, showNotice, useAppSelector } from '../state';
@@ -287,7 +288,10 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
             <Text style={s.dlgTitle}>{t('¿Salir de {x}?', { x: brandName() })}</Text>
             <Text style={s.dlgText}>{t('Puedes volver cuando quieras.')}</Text>
             <View style={s.dlgBtns}>
-              <Button label={t('Salir')} primary onPress={() => BackHandler.exitApp()} />
+              <Button label={t('Salir')} primary onPress={() => {
+                setRunTraceActive(false);
+                BackHandler.exitApp();
+              }} />
               <Button label={t('Cancelar')} preferred last onPress={() => { setExitAsk(false); setRev(r => r + 1); }} />
             </View>
           </View>
