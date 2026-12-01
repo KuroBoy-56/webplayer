@@ -434,21 +434,23 @@ test('canal: una miniatura sin segmentos entregados no deja nada para la pantall
 });
 
 test('inicio: al bajar las filas de abajo ya están montadas (se montan quieto, nunca al apretar)', () => {
-  const { onFocusWin, idleStep, MAX_ROWS } = require('../src/lib/rowwindow.ts');
+  const { onFocusWin, idleStep, AHEAD, BEHIND, MAX_ROWS } = require('../src/lib/rowwindow.ts');
   const n = 30;
-  // quieto en la fila 0: se van montando de a una hasta 5 abajo y nada más
+  // Quieto en la fila 0: se montan tres filas por delante.
   let w = { lo: 0, hi: 3 };
   const settle = r => { for (let k = 0; k < 40; k++) { const x = idleStep(w, r, n); if (!x) return; w = x; } };
   settle(0);
-  assert.deepEqual(w, { lo: 0, hi: 5 });
+  assert.deepEqual(w, { lo: 0, hi: AHEAD });
   // bajar fila por fila con pausas: la fila a la que se llega y la siguiente ya estaban montadas antes de apretar
   for (let r = 1; r < 20; r++) {
     assert.ok(w.hi >= r + 1, 'fila ' + (r + 1) + ' montada antes de llegar a ' + r);
     const after = onFocusWin(w, r, n);
     assert.equal(after, w, 'apretar no monta nada si hubo pausa');
     settle(r);
-    // quedan 3 arriba (más una de margen que se suelta después) y 5 abajo
-    assert.deepEqual(w, { lo: Math.max(0, r - 4), hi: Math.min(n - 1, r + 5) });
+    // Quedan tres arriba y tres abajo, con una fila de margen mientras entre en el límite.
+    assert.ok(w.lo <= Math.max(0, r - BEHIND));
+    assert.ok(w.hi >= Math.min(n - 1, r + AHEAD));
+    assert.ok(w.hi - w.lo + 1 <= MAX_ROWS);
   }
   // subir con pausas: las de arriba también están antes de llegar
   for (let r = 18; r > 0; r--) {
@@ -457,7 +459,7 @@ test('inicio: al bajar las filas de abajo ya están montadas (se montan quieto, 
     settle(r);
   }
   // recorriendo seguido sin pausas: las cercanas se montan al llegar y nunca más de MAX_ROWS a la vez
-  w = { lo: 0, hi: 5 };
+  w = { lo: 0, hi: AHEAD };
   for (let r = 1; r < n; r++) {
     w = onFocusWin(w, r, n);
     assert.ok(w.lo <= r - 2 || w.lo === 0);

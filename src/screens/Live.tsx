@@ -183,7 +183,7 @@ export default function Live({ active = true }: { active?: boolean }) {
         onScroll={catScroll.onScroll}
         initialNumToRender={16}
         maxToRenderPerBatch={8}
-        windowSize={5}
+        windowSize={3}
         getItemLayout={catLayout}
         keyExtractor={c => c.id}
         extraData={cat}
@@ -203,7 +203,7 @@ export default function Live({ active = true }: { active?: boolean }) {
             keyExtractor={c => (c.id === target.id ? c.id + ':' + target.n : c.id)}
             extraData={liveId + '|' + pref}
             initialNumToRender={12}
-            windowSize={5}
+            windowSize={3}
             maxToRenderPerBatch={8}
             getItemLayout={(_, i) => ({ length: px(96), offset: px(96) * i, index: i })}
             renderItem={renderCh}

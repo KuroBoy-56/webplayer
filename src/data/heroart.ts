@@ -1,7 +1,6 @@
 // Portada de Inicio / Series / Películas: fondo horizontal del título enfocado (como Roku, source/HeroArt.brs). Primero
-// el servidor IPTV (get_vod_info / get_series_info) y, si no tiene fondo, TMDB por el panel. Cada título se pregunta
-// una sola vez: lo encontrado se guarda en el equipo por línea (7 días, los 400 más recientes) y la próxima vez sale
-// al instante. Solo se atiende el último pedido (recorrer una fila no deja una cola de consultas al servidor).
+// el servidor IPTV (get_vod_info / get_series_info) y, si no tiene fondo, TMDB por el panel. Se guardan los 200 fondos
+// más recientes de todas las líneas y se reutilizan durante 7 días. Solo se atiende el último pedido de foco.
 import { lineKey, Session } from '../api/panel';
 import { searchArt } from '../api/tmdb';
 import { seriesInfo, vodInfo } from '../api/xtream';
@@ -15,7 +14,7 @@ type Saved = Art & { t: number };
 
 const KEY = 'hero_art';
 const DAY = 86400000;
-const MAX_SAVED = 400;
+const MAX_SAVED = 200;
 const SAVE_IDLE_MS = 500;
 let saved: Map<string, Saved> | null = null;
 let busy = false;
@@ -39,8 +38,7 @@ export function savedArt(it: Item): Art | null {
   return e && Date.now() - e.t < 7 * DAY ? e : null;
 }
 
-// Se guarda en el equipo 3 s después del último fondo encontrado (una vez por tanda): guardar los 400 títulos con su
-// sinopsis a cada título nuevo trababa un momento la app mientras se recorrían las filas
+// Se guarda el lote 3 s después del último fondo encontrado, cuando la navegación está en pausa.
 let flush: ReturnType<typeof setTimeout> | null = null;
 function flushWhenIdle(): void {
   const remaining = SAVE_IDLE_MS - keyIdleMs();

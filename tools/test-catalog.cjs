@@ -129,3 +129,24 @@ test('Explorar respeta cambiar el bloqueo aunque quede el mismo número de carpe
   store.clear();
   catalog.clear();
 });
+
+test('Explorar ordena posiciones de los dos tipos y conserva dos órdenes recientes', () => {
+  catalog.clear();
+  const cats = [{ category_id: '1', category_name: 'Todas' }];
+  catalog.set('vod', cats, [
+    { stream_id: '1', name: 'Árbol', category_id: '1', added: 10, rating: 70 },
+    { stream_id: '2', name: 'Zorro', category_id: '1', added: 12, rating: 5 },
+  ]);
+  catalog.set('series', cats, [
+    { series_id: '1', name: 'Árbol', category_id: '1', last_modified: 10, rating: 9 },
+    { series_id: '2', name: 'Búho', category_id: '1', last_modified: 15, rating: 7 },
+  ]);
+  const sorted = sort => catalog.explore('all', sort, '', '', '').items.map(x => x.kind + ':' + x.id);
+  assert.deepEqual(sorted('az'), ['vod:1', 'series:1', 'series:2', 'vod:2']);
+  assert.deepEqual(sorted('za'), ['vod:2', 'series:2', 'vod:1', 'series:1']);
+  assert.deepEqual(sorted('recent'), ['series:2', 'vod:2', 'vod:1', 'series:1']);
+  assert.equal(catalog.exCache.size, 2);
+  assert.deepEqual(sorted('rating'), ['series:1', 'vod:1', 'series:2', 'vod:2']);
+  assert.equal(catalog.exCache.size, 2);
+  catalog.clear();
+});

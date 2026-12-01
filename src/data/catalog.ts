@@ -92,8 +92,8 @@ export function isItem(x: Item | Special): x is Item {
 
 type KindData = { cats: { id: string; name: string }[]; items: any[]; byCat: Map<string, number[]>; index: Map<string, number> };
 
-const EXPLORE_CACHE_BYTES = 1024 * 1024;
-const EXPLORE_CACHE_ENTRIES = 4;
+const EXPLORE_CACHE_BYTES = 768 * 1024;
+const EXPLORE_CACHE_ENTRIES = 2;
 
 export function toItem(kind: Kind, it: any): Item {
   let rating = float(it.rating);
@@ -611,13 +611,19 @@ class Catalog {
     const key = JSON.stringify([kinds, sort, p?.key, g?.key, cat, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats')]);
     const rk = JSON.stringify([key, needle, max]);
     if (this.exRes?.key === rk) return this.exRes.r;
-    let list = this.exCache.get(key);
-    if (list) {
+    const cached = this.exCache.get(key);
+    const alpha = sort === 'az' || sort === 'za';
+    const names = (needle || (alpha && !cached))
+      ? (['vod', 'series'] as const).map(k => kinds.includes(k) && this.k[k] ? this.foldedNames(k) : [])
+      : [];
+    let list: Uint32Array | number[];
+    if (cached) {
       this.exCache.delete(key);
-      this.exCache.set(key, list);
+      this.exCache.set(key, cached);
+      list = cached;
     } else {
-      const all: { k: Kind; i: number; v: number; n: string }[] = [];
-      const alpha = sort === 'az' || sort === 'za';
+      // Ordena posiciones enteras sin crear un objeto temporal por título.
+      const all: number[] = [];
       for (const k of kinds) {
         const d = this.k[k];
         if (!d) continue;
@@ -626,37 +632,47 @@ class Catalog {
           const inGenre = new Set(this.idxForKw(k, g.kw));
           idx = idx.filter(i => inGenre.has(i));
         }
-        const names = alpha ? this.foldedNames(k) : undefined;
-        const values = alpha ? undefined : this.keysOf(k, sort === 'rating' ? 'rating' : 'added');
-        for (const i of idx) all.push({ k, i, n: names?.[i] || '', v: values?.[i] || 0 });
+        const offset = k === 'series' ? 1 : 0;
+        for (const i of idx) all.push(2 * i + offset);
       }
-      all.sort(sort === 'az' ? (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0) : sort === 'za' ? (a, b) => (a.n > b.n ? -1 : a.n < b.n ? 1 : 0) : (a, b) => b.v - a.v);
-      list = Uint32Array.from(all, x => 2 * x.i + Number(x.k === 'series'));
-      if (list.byteLength <= EXPLORE_CACHE_BYTES) {
-        while (this.exCache.size >= EXPLORE_CACHE_ENTRIES || this.exBytes + list.byteLength > EXPLORE_CACHE_BYTES) {
+      if (alpha) {
+        const direction = sort === 'az' ? 1 : -1;
+        all.sort((a, b) => {
+          const left = names[a & 1][a >>> 1];
+          const right = names[b & 1][b >>> 1];
+          return left < right ? -direction : left > right ? direction : 0;
+        });
+      } else {
+        const values = (['vod', 'series'] as const).map(k => kinds.includes(k) && this.k[k]
+          ? this.keysOf(k, sort === 'rating' ? 'rating' : 'added')
+          : []);
+        all.sort((a, b) => values[b & 1][b >>> 1] - values[a & 1][a >>> 1]);
+      }
+      list = all;
+      if (all.length * Uint32Array.BYTES_PER_ELEMENT <= EXPLORE_CACHE_BYTES) {
+        const packed = Uint32Array.from(all);
+        while (this.exCache.size >= EXPLORE_CACHE_ENTRIES || this.exBytes + packed.byteLength > EXPLORE_CACHE_BYTES) {
           const oldest = this.exCache.keys().next().value!;
           this.exBytes -= this.exCache.get(oldest)!.byteLength;
           this.exCache.delete(oldest);
         }
-        this.exCache.set(key, list);
-        this.exBytes += list.byteLength;
+        this.exCache.set(key, packed);
+        this.exBytes += packed.byteLength;
+        list = packed;
       }
     }
     // el último resultado armado (las fichas ya convertidas): volver a abrir la lupa no rehace 2000 fichas
     const items: Item[] = [];
-    const names = needle ? kinds.map(k => this.k[k] ? this.foldedNames(k) : []) : [];
-    const vodNames = names[kinds.indexOf('vod')];
-    const seriesNames = names[kinds.indexOf('series')];
     let total = needle ? 0 : list.length;
     for (const pos of list) {
-      const series = pos % 2 !== 0;
-      const i = Math.floor(pos / 2);
+      const kind = pos & 1;
+      const i = pos >>> 1;
       if (needle) {
-        if (!(series ? seriesNames : vodNames)[i].includes(needle)) continue;
+        if (!names[kind][i].includes(needle)) continue;
         total++;
       }
       if (items.length < max) {
-        const k = series ? 'series' : 'vod';
+        const k = kind ? 'series' : 'vod';
         items.push(toItem(k, this.k[k]!.items[i]));
       } else if (!needle) break;
     }

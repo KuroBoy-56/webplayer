@@ -3,8 +3,8 @@
 // como error: la red pudo estar lenta).
 import { LruCache } from './lru';
 
-const loadedFrom = new LruCache<string>(512);
-const failed = new LruCache<number>(512);
+const loadedFrom = new LruCache<string>(256);
+const failed = new LruCache<number>(256);
 const RETRY_MS = 2 * 60000;
 
 function recentlyFailed(uri: string): boolean {
