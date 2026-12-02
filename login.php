@@ -403,10 +403,6 @@ session_write_close();
 $fake = wp_fake_screen_cfg();
 if ($fake !== null && !wp_fake_unlocked($fake)) wp_fake_screen_render($fake);
 
-$movies = getMoviesFromPanel();
-$movies = is_array($movies) ? array_slice($movies, 0, 48) : [];
-// múltiplo de 8 (columnas del fondo): filas completas para que el carrusel vuelva al inicio sin salto
-if (count($movies) >= 8) $movies = array_slice($movies, 0, count($movies) - count($movies) % 8);
 $remember = isset($_COOKIE['username']) ? (string)$_COOKIE['username'] : '';
 $dist_cfg = $dist_view['cfg'];
 $dist_pal = wp_tenant_palette($dist_cfg);
@@ -418,10 +414,10 @@ $dist_step = $dist_view['step'];
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="<?php echo e($dist_pal ? $dist_pal['bg'] : '#000000'); ?>">
     <title><?php echo $brand_name !== '' ? e($brand_name) : 'LatMpx - WebPlayer'; ?></title>
     <link rel="icon" href="assets/img/Favicon.ico">
-    <link rel="preconnect" href="https://image.tmdb.org">
     <link rel="stylesheet" href="assets/nf/app.css?v=18">
     <?php echo wp_i18n_script(); ?>
     <?php echo wp_tenant_css($dist_cfg); ?>
@@ -435,20 +431,11 @@ $dist_step = $dist_view['step'];
         .nf-login-lang .nf-select { background: rgba(0,0,0,.6); width: auto; max-width: 60vw; }
         .nf-link-btn { background: none; border: 0; padding: 0; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
         .nf-link-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-        /* el hueco de abajo iguala la altura a filas enteras: el -50% de la animación cae justo en una fila */
-        .nf-login-wall-inner { padding-bottom: 10px; }
     </style>
 <script>try{sessionStorage.removeItem("nfAlertShown");for(var nk=[],ni=0;ni<localStorage.length;ni++){var nx=localStorage.key(ni);if(nx&&nx.indexOf("nfr|")===0)nk.push(nx);}nk.forEach(function(k){localStorage.removeItem(k);});}catch(e){}</script>
 <?php if ($dist_cfg !== null || $dist_view['choice'] === 'skip') echo wp_brand_store_script($dist_cfg); ?>
 </head>
 <body class="nf-login-page" data-step="<?php echo e($dist_step); ?>" data-brand="<?php echo $dist_cfg !== null ? '1' : ($dist_view['code'] !== '' ? 'cache' : '0'); ?>">
-    <div class="nf-login-wall" aria-hidden="true">
-        <div class="nf-login-wall-inner">
-            <?php for ($rep = 0; $rep < 4; $rep++) foreach ($movies as $movie): ?>
-                <img src="https://image.tmdb.org/t/p/w342<?php echo e($movie['poster_path']); ?>" alt="" loading="lazy" decoding="async">
-            <?php endforeach; ?>
-        </div>
-    </div>
     <div class="nf-login-shade"></div>
 
     <header class="nf-login-header">

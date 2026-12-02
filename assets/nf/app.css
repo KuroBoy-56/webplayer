@@ -51,7 +51,7 @@
 @font-face { font-family: 'MPX Intl batak'; src: url('../fonts/intl/intl-batak.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+1BC0-1BFF; }
 
 /* ==========================================================
-   WebPlayer – Tema estilo Netflix (PC + celular vertical)
+   WebPlayer – Tema oscuro (PC + celular vertical)
    ========================================================== */
 :root {
     --nf-red: #e50914;
@@ -67,7 +67,7 @@
     --nf-header: 68px;
     --nf-tabbar: 0px;
     --card-w: clamp(118px, 13.2vw, 230px);
-    --nf-font: "Netflix Sans", "Helvetica Neue", Helvetica, Roboto, "Segoe UI", Arial, 'MPX Intl cjk', 'MPX Intl kr', 'MPX Intl latin', 'MPX Intl hebrew', 'MPX Intl arabic', 'MPX Intl armenian', 'MPX Intl devanagari', 'MPX Intl bengali', 'MPX Intl gurmukhi', 'MPX Intl gujarati', 'MPX Intl oriya', 'MPX Intl tamil', 'MPX Intl telugu', 'MPX Intl kannada', 'MPX Intl malayalam', 'MPX Intl sinhala', 'MPX Intl thai', 'MPX Intl lao', 'MPX Intl myanmar', 'MPX Intl georgian', 'MPX Intl ethiopic', 'MPX Intl khmer', 'MPX Intl tibetan', 'MPX Intl mongolian', 'MPX Intl syriac', 'MPX Intl thaana', 'MPX Intl nko', 'MPX Intl tifinagh', 'MPX Intl vai', 'MPX Intl adlam', 'MPX Intl bamum', 'MPX Intl cherokee', 'MPX Intl canadian', 'MPX Intl yi', 'MPX Intl olchiki', 'MPX Intl javanese', 'MPX Intl balinese', 'MPX Intl sundanese', 'MPX Intl meetei', 'MPX Intl taiviet', 'MPX Intl cham', 'MPX Intl taile', 'MPX Intl newtailue', 'MPX Intl taitham', 'MPX Intl lepcha', 'MPX Intl limbu', 'MPX Intl buginese', 'MPX Intl batak', sans-serif;
+    --nf-font: "Helvetica Neue", Helvetica, Roboto, "Segoe UI", Arial, 'MPX Intl cjk', 'MPX Intl kr', 'MPX Intl latin', 'MPX Intl hebrew', 'MPX Intl arabic', 'MPX Intl armenian', 'MPX Intl devanagari', 'MPX Intl bengali', 'MPX Intl gurmukhi', 'MPX Intl gujarati', 'MPX Intl oriya', 'MPX Intl tamil', 'MPX Intl telugu', 'MPX Intl kannada', 'MPX Intl malayalam', 'MPX Intl sinhala', 'MPX Intl thai', 'MPX Intl lao', 'MPX Intl myanmar', 'MPX Intl georgian', 'MPX Intl ethiopic', 'MPX Intl khmer', 'MPX Intl tibetan', 'MPX Intl mongolian', 'MPX Intl syriac', 'MPX Intl thaana', 'MPX Intl nko', 'MPX Intl tifinagh', 'MPX Intl vai', 'MPX Intl adlam', 'MPX Intl bamum', 'MPX Intl cherokee', 'MPX Intl canadian', 'MPX Intl yi', 'MPX Intl olchiki', 'MPX Intl javanese', 'MPX Intl balinese', 'MPX Intl sundanese', 'MPX Intl meetei', 'MPX Intl taiviet', 'MPX Intl cham', 'MPX Intl taile', 'MPX Intl newtailue', 'MPX Intl taitham', 'MPX Intl lepcha', 'MPX Intl limbu', 'MPX Intl buginese', 'MPX Intl batak', sans-serif;
     color-scheme: dark;
 }
 
@@ -486,10 +486,6 @@ button { font-family: inherit; }
    LOGIN
    ========================================================== */
 .nf-login-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #000; overflow-x: hidden; }
-.nf-login-wall { position: fixed; inset: -10%; z-index: 0; overflow: hidden; transform: rotate(-8deg) scale(1.15); }
-.nf-login-wall-inner { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; animation: nfWall 120s linear infinite; will-change: transform; }
-.nf-login-wall img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; display: block; background: #111; }
-@keyframes nfWall { from { transform: translateY(0); } to { transform: translateY(-50%); } }
 .nf-login-shade { position: fixed; inset: 0; z-index: 1; background: rgba(0,0,0,.55); background-image: linear-gradient(0deg, rgba(0,0,0,.85) 0%, rgba(0,0,0,.35) 50%, rgba(0,0,0,.85) 100%); }
 .nf-login-header { position: relative; z-index: 2; padding: 24px var(--nf-pad); }
 .nf-login-logo { height: 52px; width: auto; display: block; }
@@ -534,7 +530,7 @@ button:disabled { cursor: progress; opacity: .85; }
 }
 
 /* ==========================================================
-   CELULAR (vertical, estilo app de Netflix)
+   CELULAR (vertical, estilo app)
    ========================================================== */
 @media (max-width: 899px) {
     :root { --nf-header: 56px; --nf-tabbar: 62px; --card-w: 29vw; --nf-pad: 12px; }
@@ -643,8 +639,7 @@ button:disabled { cursor: progress; opacity: .85; }
     .nf-ep .tx { min-width: 40%; }
     .nf-ep .tt { flex-direction: column; gap: 2px; font-size: 14px; }
 
-    .nf-login-wall-inner { grid-template-columns: repeat(4, 1fr); }
-    .nf-login-box { background: rgba(0,0,0,.6); padding: 30px 22px; }
+        .nf-login-box { background: rgba(0,0,0,.6); padding: 30px 22px; }
     .nf-login-box h1 { font-size: 28px; }
     .nf-login-logo { height: 40px; }
 }
