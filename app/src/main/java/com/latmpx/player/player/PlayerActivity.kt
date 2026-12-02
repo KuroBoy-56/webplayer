@@ -687,6 +687,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.latmpx.player.data.ErrorReport.inPlayer = true
         if (pipOnStart && ::pip.isInitialized) {
             pipOnStart = false
             pip.enter()
@@ -713,6 +714,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        com.latmpx.player.data.ErrorReport.inPlayer = false
         open = (open - 1).coerceAtLeast(0)
         if (::pip.isInitialized) pip.unregister()
         ui.removeCallbacksAndMessages(null)
