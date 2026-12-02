@@ -175,8 +175,15 @@ export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal): Pr
     live: ['get_live_categories', 'get_live_streams'],
   };
   const [catAction, listAction] = actions[kind];
-  const [cr, items] = await Promise.all([
-    http(api(s, catAction), { timeout: 30000, signal }),
+  const [cats, items] = await Promise.all([
+    // 3.1.3: hasta 2 intentos también en las categorías (con uno solo, si fallaba las filas quedaban vacías)
+    (async () => {
+      for (let attempt = 1; attempt <= 2 && !signal?.aborted; attempt++) {
+        const c = json(await http(api(s, catAction), { timeout: 30000, signal }));
+        if (Array.isArray(c)) return c;
+      }
+      return [];
+    })(),
     (async () => {
       for (let attempt = 1; attempt <= 2 && !signal?.aborted; attempt++) {
         const r = json(await http(api(s, listAction), { timeout: 90000, signal }));
@@ -185,8 +192,7 @@ export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal): Pr
       return [];
     })(),
   ]);
-  const cats = json(cr);
-  return { cats: Array.isArray(cats) ? cats : [], items };
+  return { cats, items };
 }
 
 export function movieUrl(s: Session, id: string, ext: string): string {

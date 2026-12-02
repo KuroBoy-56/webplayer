@@ -3,8 +3,9 @@
 // como error: la red pudo estar lenta).
 import { LruCache } from './lru';
 
-const loadedFrom = new LruCache<string>(256);
-const failed = new LruCache<number>(256);
+// 3.1.3: topes subidos otra vez (cadenas diminutas): con 256 casi nada se recordaba y las carátulas volvían a la copia lenta
+const loadedFrom = new LruCache<string>(3000);
+const failed = new LruCache<number>(2000);
 const RETRY_MS = 2 * 60000;
 
 function recentlyFailed(uri: string): boolean {

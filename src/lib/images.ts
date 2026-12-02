@@ -58,8 +58,8 @@ function canonKey(poster: string, k: string, tm: string): string {
 
 // direcciones ya armadas (con el sha1 del nombre de la copia): las filas montan y desmontan tarjetas al recorrerlas y
 // cada una volvía a calcularlas
-const posters = new LruCache<string[]>(256);
-const backdrops = new LruCache<string[]>(32);
+const posters = new LruCache<string[]>(3000);
+const backdrops = new LruCache<string[]>(200);
 let cachedBase = '';
 let cachedToken = '';
 

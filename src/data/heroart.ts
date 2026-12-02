@@ -14,7 +14,7 @@ type Saved = Art & { t: number };
 
 const KEY = 'hero_art';
 const DAY = 86400000;
-const MAX_SAVED = 200;
+const MAX_SAVED = 400;
 const SAVE_IDLE_MS = 500;
 let saved: Map<string, Saved> | null = null;
 let busy = false;

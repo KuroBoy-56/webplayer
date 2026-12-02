@@ -270,8 +270,7 @@ function App() {
       notePressure();
       bbStep('aviso del sistema: memoria baja', true);
       freeMp4Memory();
-      clearImageMemory();
-      clearImageSources();
+      // 3.1.3: ya no se borran las carátulas en cada aviso (son cadenas diminutas; borrarlas devolvía todo a la copia lenta)
       clearTmdbCache();
       catalog.trimDerived();
     });

@@ -287,18 +287,22 @@ export async function loadCatalog(force = false) {
 
 async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
   set({ loading: kinds[0] || '' });
-  await Promise.all(
-    kinds.map(async kind => {
-      const { cats, items } = await loadKind(s, kind, signal).catch(() => ({ cats: [], items: [] }));
-      if (signal.aborted || state.session !== s) return;
-      catalog.set(kind, cats, items);
-      const loaded = { ...state.loaded, [kind]: true };
-      const left = (['vod', 'series', 'live'] as Kind[]).find(k => !loaded[k]) || '';
-      // los canales no cambian Inicio, Películas ni Series: no se rehacen sus filas (TV en vivo sigue loaded.live)
-      const rev = kind === 'live' ? state.catalogRev : state.catalogRev + 1;
-      set({ loaded, loading: left, catalogRev: rev, error: items.length ? state.error : t(LABEL[kind]) });
-    }),
-  );
+  // 3.1.3: películas y series empiezan ya; los canales esperan a que termine la primera de ellas (tres JSON enormes a la vez
+  // no caben en 1 GB)
+  const first: Promise<unknown>[] = [];
+  const one = async (kind: Kind) => {
+    const { cats, items } = await loadKind(s, kind, signal).catch(() => ({ cats: [], items: [] }));
+    if (signal.aborted || state.session !== s) return;
+    catalog.set(kind, cats, items);
+    const loaded = { ...state.loaded, [kind]: true };
+    const left = (['vod', 'series', 'live'] as Kind[]).find(k => !loaded[k]) || '';
+    // los canales no cambian Inicio, Películas ni Series: no se rehacen sus filas (TV en vivo sigue loaded.live)
+    const rev = kind === 'live' ? state.catalogRev : state.catalogRev + 1;
+    set({ loaded, loading: left, catalogRev: rev, error: items.length ? state.error : t(LABEL[kind]) });
+  };
+  for (const k of kinds) if (k !== 'live') first.push(one(k));
+  const rest = kinds.includes('live') ? (first.length ? Promise.race(first.map(p => p.catch(() => {}))).then(() => one('live')) : one('live')) : undefined;
+  await Promise.all([...first, rest]);
 }
 
 // el filtro de adultos o el PIN cambiaron: se rehacen las filas sin volver a descargar

@@ -41,9 +41,9 @@ async function get(path: string, query = ''): Promise<any> {
 
 export type CastMember = { id: number; name: string; character: string; photo: string };
 
-const castCache = new LruCache<CastMember[]>(32);
-const idCache = new LruCache<string>(128);
-const overviewCache = new LruCache<string>(64);
+const castCache = new LruCache<CastMember[]>(64);
+const idCache = new LruCache<string>(2000);
+const overviewCache = new LruCache<string>(300);
 let indexCache = new WeakMap<object, TitleIndex>();
 
 // borrado de caché pedido por el panel

@@ -12,6 +12,7 @@
 //   ventanas más grandes (single).
 // - Salto (◀▶, Continuar viendo): seek() corta lo que estaba en camino y empieza en el byte nuevo.
 // - Memoria: como mucho ~20 MB entre lo bajado sin usar y lo que viene en camino.
+import { underPressure } from './membudget';
 import { hostStats, isSingle, lineLimit, markSingle, rangeGet, RangeState } from './rangeget';
 
 const MB = 1048576;
@@ -158,7 +159,8 @@ export class ReadAhead {
     if (!this.alive || this.paused) return;
     const par = this.single || this.hold ? 1 : Math.max(1, Math.min(this.par, lineLimit() === 2 ? 2 : 3));
     // lo que se guarda por delante: con ventanas de hasta 16 MB, dos (la que se está viendo y la siguiente)
-    const cap = (this.single ? 24 : 20) * MB;
+    // 3.1.3: con presión de memoria reciente, la mitad
+    const cap = (this.single ? 24 : 20) * MB * (underPressure() ? 0.5 : 1);
     for (let guard = 0; guard < 16; guard++) {
       // fin del video dentro del archivo o, si no se sabe, el tamaño del archivo
       const lim = this.end > 0 ? this.end : this.rs.size || 0;

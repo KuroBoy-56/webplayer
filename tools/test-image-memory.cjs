@@ -47,11 +47,11 @@ beforeEach(() => {
   clearImageSources();
 });
 
-test('solo quedan las 256 selecciones de carátula más recientes', () => {
+test('solo quedan las 3000 selecciones de carátula más recientes', () => {
   const sources = n => ['https://primary.example/' + n, 'https://fallback.example/' + n];
-  for (let n = 0; n < 256; n++) sourceLoaded(sources(n), sources(n)[1]);
+  for (let n = 0; n < 3000; n++) sourceLoaded(sources(n), sources(n)[1]);
   assert.equal(firstSource(sources(0)), 1);
-  sourceLoaded(sources(256), sources(256)[1]);
+  sourceLoaded(sources(3000), sources(3000)[1]);
   assert.equal(firstSource(sources(0)), 1, 'una carátula consultada sigue caliente');
   assert.equal(firstSource(sources(1)), 0, 'sale solo la entrada más antigua');
 });
@@ -69,19 +69,19 @@ test('una fuente recordada que falla se omite y puede recuperarse', context => {
   assert.equal(firstSource(sources), 0);
 });
 
-test('el historial de fuentes que fallaron también se limita a 256 URLs', () => {
+test('el historial de fuentes que fallaron también se limita a 2000 URLs', () => {
   const sources = n => ['https://primary.example/' + n, 'https://fallback.example/' + n];
-  for (let n = 0; n < 256; n++) sourceFailed(sources(n)[0]);
+  for (let n = 0; n < 2000; n++) sourceFailed(sources(n)[0]);
   assert.equal(firstSource(sources(0)), 1);
-  sourceFailed(sources(256)[0]);
+  sourceFailed(sources(2000)[0]);
   assert.equal(firstSource(sources(0)), 1);
   assert.equal(firstSource(sources(1)), 0);
 });
 
-test('la generación de URLs conserva las últimas 256 carátulas y 32 fondos', () => {
+test('la generación de URLs conserva las últimas 3000 carátulas y 200 fondos', () => {
   const poster = n => posterSources('vod', 'https://stream.example/' + n + '.jpg', 'Título ' + n, '2026');
   const backdrop = n => backdropSources('https://image.tmdb.org/t/p/w1280/' + n + '.jpg');
-  for (const [select, limit] of [[poster, 256], [backdrop, 32]]) {
+  for (const [select, limit] of [[poster, 3000], [backdrop, 200]]) {
     const hot = select(0);
     const cold = select(1);
     for (let n = 2; n < limit; n++) select(n);
@@ -141,13 +141,13 @@ test('un fondo que llegó de la sesión anterior no se guarda en la nueva', asyn
   assert.equal(savedArt(item), null);
 });
 
-test('la caché de fondos anterior se lee y conserva los 200 más recientes', async context => {
+test('la caché de fondos anterior se lee y conserva los 400 más recientes', async context => {
   const now = Date.now();
   context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
   const key = n => 'test-line|vod|' + n;
   const item = n => ({ kind: 'vod', id: String(n) });
-  previousHeroArt = Object.fromEntries(Array.from({ length: 210 }, (_, n) => [
-    key(n), { backdrop: 'https://stream.example/' + n + '.jpg', t: now - 210 + n },
+  previousHeroArt = Object.fromEntries(Array.from({ length: 410 }, (_, n) => [
+    key(n), { backdrop: 'https://stream.example/' + n + '.jpg', t: now - 410 + n },
   ]));
   const modulePath = require.resolve('../src/data/heroart.ts');
   delete require.cache[modulePath];
@@ -155,9 +155,9 @@ test('la caché de fondos anterior se lee y conserva los 200 más recientes', as
   assert.equal(fresh.savedArt(item(9)), null);
   assert.equal(fresh.savedArt(item(10)).backdrop, previousHeroArt[key(10)].backdrop);
   vod = async () => ({ backdrop: 'https://stream.example/new.jpg' });
-  await new Promise(resolve => fresh.heroArt(item(210), resolve));
+  await new Promise(resolve => fresh.heroArt(item(410), resolve));
   context.mock.timers.tick(3000);
-  assert.equal(Object.keys(savedArtJson).length, 200);
+  assert.equal(Object.keys(savedArtJson).length, 400);
   assert.equal(savedArtJson[key(10)], undefined);
-  assert.equal(savedArtJson[key(210)].backdrop, 'https://stream.example/new.jpg');
+  assert.equal(savedArtJson[key(410)].backdrop, 'https://stream.example/new.jpg');
 });
