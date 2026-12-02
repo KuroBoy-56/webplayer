@@ -143,6 +143,8 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     // como Roku: 7 pósters por fila (232 × 342 en 1080p); el ancho sale de la pantalla, así llenan la fila justo
     val pw = (maxWidth - pad * 2 - 10.dp * 6) / 7
     val genreFirst = androidx.compose.runtime.remember { FocusRequester() }
+    // la fila de géneros es perezosa: si se movió a la derecha, «Todos los géneros» ya no existe y bajar hacia él cerraba la app
+    var genreOn by remember { mutableStateOf(false) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(7), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(rowGap),
@@ -188,7 +190,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                         listOf(stringResource(R.string.ex_all), stringResource(R.string.movies), stringResource(R.string.series)).forEachIndexed { i, l ->
                             // el foco como en los géneros y plataformas (sin tapar las letras); abajo va a los géneros
                             FocusBox(onClick = { type = i; genre = ""; cat = "" }, shape = RoundedCornerShape(50), focusScale = 1.05f, ring = false,
-                                modifier = Modifier.focusProperties { if (cat.isEmpty()) down = genreFirst }) { f ->
+                                modifier = Modifier.focusProperties { if (cat.isEmpty() && genreOn) down = genreFirst }) { f ->
                                 Text(
                                     l, color = if (type == i) Color.Black else Color.White, fontSize = 13.sp, fontWeight = if (type == i) FontWeight.Bold else FontWeight.Normal,
                                     modifier = Modifier.background(if (type == i) Color.White else if (f) Color(0x33FFFFFF) else Color.Transparent, RoundedCornerShape(50))
@@ -199,7 +201,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                     }
                     Spacer(Modifier.width(10.dp))
                     FocusBox(onClick = { sortOpen = true }, shape = RoundedCornerShape(4.dp), focusScale = 1.05f,
-                        modifier = Modifier.focusProperties { if (cat.isEmpty()) down = genreFirst }) { f ->
+                        modifier = Modifier.focusProperties { if (cat.isEmpty() && genreOn) down = genreFirst }) { f ->
                         Text(
                             sortLabels[sort].orEmpty() + "  ▾", color = Color.White, fontSize = 13.sp, maxLines = 1,
                             modifier = Modifier.background(Color.Black).border(1.dp, if (f) Color.White else Color(0xFF555555), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -211,7 +213,10 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                     if (shown.isNotEmpty()) Text(stringResource(R.string.ex_count, shown.size), color = NfGray2, fontSize = 12.sp)
                 }
                 if (cat.isEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 2.dp)) {
-                    item { ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty(), Modifier.focusRequester(genreFirst)) { genre = "" } }
+                    item {
+                        androidx.compose.runtime.DisposableEffect(Unit) { genreOn = true; onDispose { genreOn = false } }
+                        ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty(), Modifier.focusRequester(genreFirst)) { genre = "" }
+                    }
                     items(genres, key = { it.first }) { (label, _) -> ExChip(label, genre == label) { genre = label } }
                 }
                 if (cat.isEmpty() && platforms.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 2.dp)) {
