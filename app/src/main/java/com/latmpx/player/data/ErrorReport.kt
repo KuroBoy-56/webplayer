@@ -23,13 +23,16 @@ object ErrorReport {
     private lateinit var app: Context
     private const val CRASH_FILE = "pending_crash.json"
     private val recent = HashMap<String, Long>()
+    /** pantalla abierta (TvShell / reproductor): un cierre dice dónde pasó, no solo el hilo */
+    @Volatile var screen = ""
+    @Volatile var inPlayer = false
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             runCatching {
-                val o = base("crash", "${e.javaClass.simpleName}: ${e.message ?: ""}".take(400), e.stackTraceToString().take(8000), "hilo ${t.name}")
+                val o = base("crash", "${e.javaClass.simpleName}: ${e.message ?: ""}".take(400), e.stackTraceToString().take(8000), listOf(if (inPlayer) "Reproductor" else screen, "hilo ${t.name}").filter { it.isNotEmpty() }.joinToString(" · "))
                 File(app.filesDir, CRASH_FILE).writeText(o.toString())
             }
             previous?.uncaughtException(t, e)

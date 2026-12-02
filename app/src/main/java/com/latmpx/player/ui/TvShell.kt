@@ -81,6 +81,18 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
     var contentFocused by remember { mutableStateOf(false) }
     var askExit by remember { mutableStateOf(false) }
     val top = state.stack.lastOrNull()
+    androidx.compose.runtime.SideEffect {
+        com.latmpx.player.data.ErrorReport.screen = state.tab.name + when (top) {
+            null -> ""
+            is Route.Detail -> " › Detalle"
+            is Route.Browse -> " › Lista"
+            is Route.PlatformPage -> " › Plataforma"
+            is Route.ActorPage -> " › Actor"
+            is Route.Saved -> " › Guardados"
+            is Route.ExploreAt -> " › Explorar"
+            Route.Downloads -> " › Descargas"
+        }
+    }
 
     // al cambiar de sección el foco nunca queda perdido: si nada lo tomó, va al menú
     // (con una ficha encima, de eso se encarga su capa: ver TvLayer)
