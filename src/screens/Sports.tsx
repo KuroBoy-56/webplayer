@@ -12,9 +12,9 @@ import { alpha, C } from '../theme';
 import { Shade } from '../components/Shade';
 
 // fondo de Deportes con perfiles: estadio de noche en 4K, sin personas (bajo el degradado del color de la app)
-const STADIUM = require('../../assets/image/sports_bg.jpg');
+const STADIUM = require('../../assets/image/sports_bg_1280.jpg');
 import { Message, Spinner } from '../components/ui';
-import { Item } from '../data/catalog';
+import { catalog, Item } from '../data/catalog';
 import { matchSports, panelToday, SportMatch, SportsData } from '../data/sports';
 import { Ev, fetchSports, fetchTables, Fixtures, League, liveById, loadFixtures, localSports, localTables, searchChannels, sportsEpg } from '../data/sportsPanel';
 import { int, nowSec, str } from '../lib/util';
@@ -185,6 +185,7 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
+  const foundCache = useRef<{ sig: string; live: unknown; data: unknown; out: ReturnType<typeof matchSports> } | null>(null);
   // canal de cada partido (agenda de hoy y mañana y en vivo)
   const found = useMemo(() => {
     if (!data || !liveLoaded) return null;
@@ -194,7 +195,14 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
       const d = e.dy - today;
       return e.s > 0 && (d === 0 || d === 1 || (e.s <= now && now < e.s + minutes(str(e.sp)) * 60));
     });
-    return matchSports({ ...data, events });
+    // misma agenda y mismos canales visibles: se devuelve el resultado anterior (no se recalcula en cada catalogRev)
+    const vis = catalog.visibleCats('live').map(c => c.id);
+    const sig = events.map(e => str(e.id)).join(',') + '|' + vis.length + ':' + vis.join(',').length;
+    const c = foundCache.current;
+    if (c && c.sig === sig && c.live === catalog.k.live && c.data === data) return c.out;
+    const out = matchSports({ ...data, events });
+    foundCache.current = { sig, live: catalog.k.live, data, out };
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, liveLoaded, catalogRev]);
 
@@ -502,7 +510,7 @@ export default function Sports({ active = true, back = 0 }: { active?: boolean; 
               // el evento al que vuelve el foco se monta otra vez con «preferred» (así el foco llega a él)
               keyExtractor={r => (r.key === target.key ? r.key + ':' + target.n : r.key)}
               initialNumToRender={8}
-              windowSize={7}
+              windowSize={3}
               contentContainerStyle={{ paddingHorizontal: SIDE, paddingBottom: px(100) }}
               extraData={target}
               renderItem={renderEvent}

@@ -37,7 +37,7 @@ export type Hooks = {
   vodPlaying?: () => void;
   vodFailed?: (position: number) => void;
   // 2.1.4: abrir el mismo video otra vez en un reproductor nuevo desde ese segundo (Player lo crea)
-  vodFresh?: (position: number) => void;
+  vodFresh?: (position: number, nativeNote?: string) => void;
   // canal en vivo por HLS (lector propio) que no se pudo abrir o se cortó: el motivo, para el siguiente formato
   liveFailed?: (why: string) => void;
   // el canal se detuvo varias veces (sin datos a tiempo): el estado del lector para el reporte
@@ -708,7 +708,7 @@ export class Playback {
         nativeLost.add(fileKey(this.url));
         this.clearVodTimer();
         this.releaseVodSource();
-        this.hooks.vodFresh(pos);
+        this.hooks.vodFresh(pos, this.nativeNote);
         return;
       }
       this.direct(pos, 'reader');
@@ -883,10 +883,15 @@ export class Playback {
   // error, lento (no empezó en sus plazos), abrió o no_probado
   vodMode(): string {
     const m = this.vodNative ? 'nativo' : this.mse ? 'lector ' + (this.mse instanceof MkvMse ? 'mkv ' : this.mse instanceof TsVodMse ? 'ts ' : 'mp4 ') + this.mse.diag() : this.shaka ? 'shaka' : this.remux ? 'panel' : 'directo';
-    const amazon = this.nativeNote || (!nativeHttpOk(this.url) ? 'http_rechazado' : nativeKnownGood('vod') ? 'abre_en_este_equipo' : 'no_probado');
+    const amazon = this.nativeNote || this.carriedNote || (!nativeHttpOk(this.url) ? 'http_rechazado' : nativeKnownGood('vod') ? 'abre_en_este_equipo' : 'no_probado');
     return m + (this.mp4Why ? ' (' + this.mp4Why + ')' : '') + ' reproductor_amazon=' + amazon;
   }
   private nativeNote = '';
+  // lo que pasó con el de Amazon antes de este reproductor nuevo (load() borra nativeNote)
+  private carriedNote = '';
+  carryNativeNote(n: string): void {
+    this.carriedNote = n;
+  }
 
   private clearSeek(): void {
     this.seekIssuedAt = 0;
@@ -1320,7 +1325,7 @@ export class Playback {
       const pos = this.resumePos();
       this.clearVodTimer();
       this.releaseVodSource();
-      this.hooks.vodFresh(pos);
+      this.hooks.vodFresh(pos, 'abrio');
       return;
     }
     const items = this.audioItems();

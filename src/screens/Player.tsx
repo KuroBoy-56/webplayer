@@ -140,6 +140,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const lastUi = useRef(0);
   // 2.6.4: último paso de la caja negra con la posición (cada 5 s)
   const bbTick = useRef(0);
+  // por qué se abre un reproductor nuevo (el de Amazon se rindió: 'sin imagen en 12 s', etc.)
+  const freshNote = useRef('');
   const requestedResume = useRef(params.kind === 'live' ? 0 : params.resume);
   const indexRef = useRef(index);
   indexRef.current = index;
@@ -442,8 +444,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       vodPlaying: () => showPlaying(),
       vodFailed: position => void recoverVod(position),
       // el lector en un reproductor nuevo desde ese segundo (el de Amazon dejó tomado este: pantalla negra)
-      vodFresh: position => {
+      vodFresh: (position, note) => {
         if (!alive) return;
+        freshNote.current = note || '';
+        if (note && note !== 'abrio') bbStep('reproductor de Amazon sin resultado: ' + note, true);
         requestedResume.current = Math.floor(position);
         setSession(x => x + 1);
       },
@@ -460,6 +464,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     };
     const c = inherited ? inherited.c : new Playback(v, hooks);
     if (inherited) c.setHooks(hooks);
+    if (freshNote.current) c.carryNativeNote(freshNote.current);
     ctl.current = c;
     let alive = true;
     let initialized = false;
@@ -870,8 +875,12 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     // panel lo sabría
     const waitFrom = Date.now();
     // 2.8.0: el reproductor nuevo (lector después del de Amazon, el episodio siguiente) espera 1 s más después de que el
-    // anterior terminó de cerrarse: el sistema todavía está soltando su decodificador y su memoria
-    const settle = (ok: boolean) => new Promise<boolean>(r => setTimeout(() => r(ok), session > 0 ? 1000 : 0));
+    // anterior terminó de cerrarse: el sistema todavía está soltando su decodificador y su memoria (3 s si el de Amazon se rindió)
+    const settle = (ok: boolean) => new Promise<boolean>(r => {
+      const gaveUp = freshNote.current !== '' && freshNote.current !== 'abrio';
+      freshNote.current = '';
+      setTimeout(() => r(ok), session > 0 ? (gaveUp ? 3000 : 1000) : 0);
+    });
     const begin: Promise<void> = inherited
       ? Promise.resolve()
       : stopLivePreview().then(waitForLivePreview).then(() => (live ? true : waitPlayersClosed(15000).then(settle))).then(closed => {

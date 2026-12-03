@@ -190,10 +190,10 @@ export const RowView = memo(function RowView({
         }}
         extraData={focusKey ? focusKey + ':' + focusRev + ':' + focusPref : undefined}
         showsHorizontalScrollIndicator={false}
-        initialNumToRender={8}
+        initialNumToRender={6}
         // una pantalla de tarjetas a cada lado de lo visible (antes dos): con muchas filas montadas eran cientos de
         // carátulas a la vez y el Fire TV se trababa al recorrerlas
-        windowSize={3}
+        windowSize={2}
         // las tarjetas que faltan se agregan de a pocas (sin juntar trabajo con la tecla siguiente)
         maxToRenderPerBatch={4}
         getItemLayout={itemLayout}

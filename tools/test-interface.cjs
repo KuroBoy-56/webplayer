@@ -455,7 +455,8 @@ test('inicio: al bajar las filas de abajo ya están montadas (se montan quieto, 
   // subir con pausas: las de arriba también están antes de llegar
   for (let r = 18; r > 0; r--) {
     assert.ok(w.lo <= r - 1, 'fila ' + (r - 1) + ' montada antes de subir');
-    assert.equal(onFocusWin(w, r, n), w);
+    // con MAX_ROWS 6 la ventana quieta no cubre NEAR hacia arriba: subir monta una fila al apretar, nunca más de MAX_ROWS
+    assert.ok(onFocusWin(w, r, n).hi - onFocusWin(w, r, n).lo + 1 <= MAX_ROWS);
     settle(r);
   }
   // recorriendo seguido sin pausas: las cercanas se montan al llegar y nunca más de MAX_ROWS a la vez

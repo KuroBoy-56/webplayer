@@ -90,7 +90,7 @@ function SoloTile({ c, w, h, onPress, onFocus }: { c: LiveCard; w: number; h: nu
   );
 }
 
-const STADIUM = require('../../assets/image/sports_bg.jpg');
+const STADIUM = require('../../assets/image/sports_bg_card.jpg');
 
 /** al final de la fila: toda la agenda en Deportes (el estadio con el color de la app) */
 export const GoSportsTile = memo(function GoSportsTile({ onPress, onFocus }: { onPress: () => void; onFocus?: () => void }) {

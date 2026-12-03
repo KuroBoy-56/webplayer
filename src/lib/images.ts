@@ -103,7 +103,7 @@ function buildPoster(b: string, kind: string, poster: string, name: string, year
     // ?v=2: el panel vació la caché (los pósteres de TMDB de antes podían ser de otra película); con la misma
     // dirección el equipo seguiría mostrando la imagen vieja que guardó por 30 días
     out.push(b + 'imgc/' + hex1(key) + '.jpg?v=2');
-    let u = b + 'img.php?w=500&v=2&token=' + encodeURIComponent(cachedToken);
+    let u = b + 'img.php?w=342&v=2&token=' + encodeURIComponent(cachedToken);
     if (poster) u += '&u=' + b64u(poster);
     if (name || tm) u += '&k=' + k;
     if (name) u += '&n=' + b64u(name.trim()) + (y ? '&y=' + y : '');
@@ -124,7 +124,7 @@ export function backdropSources(url: string): string[] {
   const sources = [url];
   if (cachedBase && isTmdb(url)) {
     const orig = url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1original/');
-    sources.unshift(cachedBase + 'img.php?w=1920&token=' + encodeURIComponent(cachedToken) + '&u=' + b64u(orig));
+    sources.unshift(cachedBase + 'img.php?w=1280&token=' + encodeURIComponent(cachedToken) + '&u=' + b64u(orig));
   }
   backdrops.set(url, sources);
   return sources;

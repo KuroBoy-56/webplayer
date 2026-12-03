@@ -13,8 +13,9 @@ let pressureAt = 0;
 
 // segundos que se entregan al reproductor por delante de lo que se ve; bps: bytes por segundo del archivo (0 = no se sabe)
 export function aheadSecs(bps: number): number {
-  const s = bps > 0 ? Math.max(12, Math.min(40, BUDGET / bps)) : 40;
-  return underPressure() ? Math.max(8, s / 2) : s;
+  // sin piso alto: en un 4K de 4,6 MB/s el piso de 12 s pasaba el presupuesto (55 MB); con presión, la mitad del presupuesto
+  const p = underPressure();
+  return bps > 0 ? Math.max(6, Math.min(p ? 20 : 40, (p ? BUDGET / 2 : BUDGET) / bps)) : p ? 20 : 40;
 }
 
 // lo ya visto se borra cuando pasa de BEHIND_MAX segundos y quedan BEHIND_KEEP (◀ de unos segundos sin pedir nada)

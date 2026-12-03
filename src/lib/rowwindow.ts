@@ -1,15 +1,15 @@
 // Filas montadas en Inicio, Series y Películas (como el RowList de Roku, que ya tiene listas las filas de abajo).
 // Al bajar, la lista armaba la fila nueva justo al apretar la flecha (sus carátulas y su lista horizontal) y la app se
 // trababa a cada paso; al subir no, porque las de arriba ya estaban. Ahora: las 2 filas junto a la enfocada se montan
-// siempre; el resto de la ventana (3 abajo, 3 arriba) se monta de a una en los momentos quietos, y lo que queda más allá
+// siempre; el resto de la ventana (3 abajo, 2 arriba) se monta de a una en los momentos quietos, y lo que queda más allá
 // de una fila de margen se suelta también quieto. Dos espacios conservan el alto de las filas no montadas.
 export type Win = { lo: number; hi: number };
 
 export const NEAR = 2;
 export const AHEAD = 3;
-export const BEHIND = 3;
+export const BEHIND = 2;
 // tope de filas montadas recorriendo seguido (sin momentos quietos): se suelta lo más lejano
-export const MAX_ROWS = 8;
+export const MAX_ROWS = 6;
 
 // offsets incluye el alto total al final. Los espacios mantienen las coordenadas del ScrollView y el foco usa
 // el índice original, aunque las filas lejanas ya no creen vistas nativas ni títulos.
@@ -48,7 +48,8 @@ export function idleStep(w: Win, r: number, n: number): Win | null {
     const lo = w.lo - 1;
     return { lo, hi: Math.min(w.hi, lo + MAX_ROWS - 1) };
   }
-  const lo = Math.max(w.lo, r - BEHIND - 1);
-  const hi = Math.min(w.hi, r + AHEAD + 1);
+  const lo = Math.max(w.lo, r - BEHIND);
+  // sin fila de margen: con MAX_ROWS 6 la ventana ya llena el tope
+  const hi = Math.min(w.hi, r + AHEAD);
   return lo !== w.lo || hi !== w.hi ? { lo, hi } : null;
 }

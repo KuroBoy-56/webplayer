@@ -1,6 +1,6 @@
 // La pila conserva el historial. Se montan la raíz y las dos pantallas recientes, más el reproductor cuando se abre.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, LayoutChangeEvent, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Image, LayoutChangeEvent, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useTVEventHandler } from '@amazon-devices/react-native-kepler';
 import { noteKey } from './lib/keyidle';
 import { fetchAlert, PanelAlert } from './api/alerts';
@@ -273,6 +273,8 @@ function App() {
       // 3.1.3: ya no se borran las carátulas en cada aviso (son cadenas diminutas; borrarlas devolvía todo a la copia lenta)
       clearTmdbCache();
       catalog.trimDerived();
+      // suelta las imágenes decodificadas de RN (lo más pesado en memoria nativa)
+      try { (Image as any).clearMemoryCache?.(); } catch {}
     });
     return () => sub.remove();
   }, []);
