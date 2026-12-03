@@ -10,6 +10,7 @@ const PENDING = { playback: 'bb_due_play', navigation: 'bb_due_run' };
 const WRITE_INTERVAL = 2000;
 const REPORT_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_STEPS = 6;
+const STALL_MS = 1500; // hilo de JS sin responder: en el equipo real (no en el emulador) el sistema mata la app si dura
 type ReportType = keyof typeof PENDING;
 export type MainSection = 'home' | 'series' | 'movies' | 'live' | 'sports' | 'mylist' | 'search' | 'account';
 type Trace = { startedAt: number; version: string; steps: string[] };
@@ -41,6 +42,15 @@ export function startRunTrace(isActive: boolean): void {
   remove(ACTIVE_KEY);
   trace = { startedAt: Date.now(), version: APP_VERSION, steps: [] };
   active = isActive;
+  // vigía: un tic por segundo; si llega muy tarde, el hilo estuvo trabado y queda anotado cuánto y en qué pantalla
+  let last = Date.now();
+  const tick = setInterval(() => {
+    const now = Date.now();
+    const late = now - last - 1000;
+    last = now;
+    if (late >= STALL_MS) step('hilo trabado ' + (late / 1000).toFixed(1) + 's en ' + routeLabel(), true);
+  }, 1000);
+  (tick as unknown as { unref?: () => void }).unref?.(); // en las pruebas con Node no deja el proceso abierto
 }
 
 export function pendingRunReport(type: ReportType): PendingReport | null {
