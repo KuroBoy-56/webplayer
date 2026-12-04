@@ -338,7 +338,7 @@ private fun TvProfileMenu(name: String, onDismiss: () -> Unit, onPick: (Int) -> 
                     ) { f ->
                         Text(
                             stringResource(res), color = if (f) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().height(37.dp).background(if (f) Color.White else Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp).wrapContentHeight(Alignment.CenterVertically),
+                            modifier = Modifier.fillMaxWidth().height(44.dp).background(if (f) Color.White else Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp).wrapContentHeight(Alignment.CenterVertically),
                         )
                     }
                 }

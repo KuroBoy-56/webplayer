@@ -12,7 +12,7 @@ import com.latmpx.player.ui.theme.LatMpxTheme
 private const val STORE_BUILD = true
 
 class MainActivity : ComponentActivity() {
-    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(com.latmpx.player.ui.components.tvContext(Lang.wrap(newBase)))
 
     private fun checkSignature() {
         // rama «sin certificado» (para publicar en tiendas): Amazon Appstore y Google Play vuelven a firmar la app con su
