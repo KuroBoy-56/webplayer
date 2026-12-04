@@ -75,7 +75,7 @@ class PlayerActivity : ComponentActivity() {
         @Volatile @JvmStatic var open = 0
     }
 
-    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(com.latmpx.player.Lang.wrap(newBase))
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(com.latmpx.player.ui.components.tvContext(com.latmpx.player.Lang.wrap(newBase)))
 
     private lateinit var player: ExoPlayer
     private lateinit var view: PlayerView

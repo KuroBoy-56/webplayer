@@ -12,7 +12,7 @@ import com.latmpx.player.ui.theme.LatMpxTheme
 private const val STORE_BUILD = true
 
 class MainActivity : ComponentActivity() {
-    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Lang.wrap(newBase))
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(com.latmpx.player.ui.components.tvContext(Lang.wrap(newBase)))
 
     private fun checkSignature() {
         // Google Play (rama play-store-tv, como las «sin certificado» de Amazon): Play App Signing vuelve a firmar la

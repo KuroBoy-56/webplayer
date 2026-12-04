@@ -234,15 +234,17 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                 .then(if (tv) Modifier else Modifier.heightIn(min = viewport)),
             verticalArrangement = if (tv) Arrangement.Top else Arrangement.SpaceBetween,
         ) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = sidePad(), vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            // TV (como Roku, en 1080p): logo 140×132 px arriba a la izquierda (flotando) y la tarjeta 700 px de ancho, a 110 px del borde
+            if (tv) Spacer(Modifier.height(73.dp))
+            else Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = sidePad(), vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 LogoHeader(height = 46.dp)
                 Spacer(Modifier.weight(1f))
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.widthIn(max = 400.dp).fillMaxWidth()
-                        .background(Color(0xBF000000), RoundedCornerShape(6.dp)).padding(horizontal = if (tv) 32.dp else 24.dp, vertical = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.widthIn(max = if (tv) 467.dp else 400.dp).fillMaxWidth()
+                        .background(Color(0xBF000000), RoundedCornerShape(6.dp)).padding(horizontal = if (tv) 40.dp else 24.dp, vertical = if (tv) 20.dp else 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (!PanelCrypto.hasKey()) {
@@ -403,12 +405,13 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                 }
             }
             // siempre visible (con número o con Omitir): vuelve a «Número de distribuidor»
-            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(top = if (tv) 8.dp else 16.dp), contentAlignment = Alignment.Center) {
                 AppButton(stringResource(R.string.change_distributor), icon = Icons.Filled.SwapHoriz, onClick = { if (!busy) onChangeDistributor() })
             }
             Text("© ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} ${Tenant.nameOr("MPX Player")}", color = Color(0xFF999999), fontSize = 14.sp,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 28.dp).background(Color(0x99000000)).padding(20.dp).navigationBarsPadding())
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = if (tv) 8.dp else 28.dp).background(Color(0x99000000)).padding(if (tv) 12.dp else 20.dp).navigationBarsPadding())
         }
+        if (tv) LogoHeader(Modifier.padding(start = 40.dp, top = 20.dp), height = 88.dp)
     }
 }
 

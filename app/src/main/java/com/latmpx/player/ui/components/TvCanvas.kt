@@ -66,3 +66,12 @@ fun TvCanvas(tv: Boolean, content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalDensity provides Density(s, TV_FONT), LocalConfiguration provides conf) { content() }
     }
 }
+
+/** TV: contexto de la Activity con la densidad y la letra del lienzo, para que Dialog, AlertDialog y Popup (otras ventanas) salgan a la misma escala */
+fun tvContext(base: android.content.Context): android.content.Context {
+    if (!com.latmpx.player.Device.isTv(base)) return base
+    val m = base.resources.displayMetrics
+    val s = tvScale(maxOf(m.widthPixels, m.heightPixels), minOf(m.widthPixels, m.heightPixels))
+    if (s <= 0f) return base
+    return base.createConfigurationContext(Configuration(base.resources.configuration).apply { densityDpi = (s * 160f).roundToInt(); fontScale = TV_FONT })
+}
