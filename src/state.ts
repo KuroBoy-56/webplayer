@@ -8,7 +8,8 @@ import type { Route } from './nav';
 import { loadKidsRules, rememberKidsRules } from './lib/kids';
 import { bindKidsRate, onVerdicts } from './data/kidsrate';
 import { Kind, loadKind, setStreamFlip } from './api/xtream';
-import { catalog } from './data/catalog';
+import { catalog, onCatalogReady, onSlow } from './data/catalog';
+import { traceSlow } from './lib/runtrace';
 import { json } from './lib/http';
 import { deviceId, deviceRegistered } from './lib/deviceid';
 import { read, readJson, remove, write, writeJson } from './lib/storage';
@@ -127,11 +128,18 @@ bindProfile(() => state.profile?.id || '', () => {
 // clasificación de TMDB del perfil infantil (api/kids_rate.php), guardada por distribuidor
 bindKidsRate(items => cloud('kids_rate.php', 'POST', { items }).then(r => json(r)), () => scoped('kids_rate'));
 // veredictos nuevos de TMDB para el perfil infantil: se rehacen las filas
+// (juntos, cada ~1 s: llegan en tandas y cada reconstrucción es pesada en el Fire TV)
+let verdictTimer: ReturnType<typeof setTimeout> | undefined;
 onVerdicts(() => {
-  if (!catalog.kidsOn) return;
-  catalog.refreshKids();
-  refreshCatalog();
+  if (!catalog.kidsOn || verdictTimer) return;
+  verdictTimer = setTimeout(() => {
+    verdictTimer = undefined;
+    if (catalog.kidsOn) catalog.refreshKids();
+  }, 1000);
 });
+// la vista infantil o el índice de la semana terminaron en segundo plano: se rehacen las filas
+onCatalogReady(() => refreshCatalog());
+onSlow(traceSlow);
 
 // ---------- perfiles ----------
 
@@ -297,7 +305,9 @@ async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
     const loaded = { ...state.loaded, [kind]: true };
     const left = (['vod', 'series', 'live'] as Kind[]).find(k => !loaded[k]) || '';
     // los canales no cambian Inicio, Películas ni Series: no se rehacen sus filas (TV en vivo sigue loaded.live)
-    const rev = kind === 'live' ? state.catalogRev : state.catalogRev + 1;
+    // una sola subida cuando terminan películas y series (Inicio se arma una vez, no dos)
+    const vs = (['vod', 'series'] as Kind[]).filter(k => kinds.includes(k));
+    const rev = kind === 'live' || !vs.every(k => loaded[k]) ? state.catalogRev : state.catalogRev + 1;
     set({ loaded, loading: left, catalogRev: rev, error: items.length ? state.error : t(LABEL[kind]) });
   };
   for (const k of kinds) if (k !== 'live') first.push(one(k));

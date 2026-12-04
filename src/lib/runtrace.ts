@@ -115,3 +115,9 @@ export function setRunTraceActive(next: boolean): void {
 export function traceMemoryWarning(): void {
   step('aviso del sistema: memoria baja', true);
 }
+
+// un cálculo síncrono largo (el vigía solo ve el efecto; esto dice cuál fue)
+export function traceSlow(name: string, since: number, limit = 300): void {
+  const ms = Date.now() - since;
+  if (ms > limit) step('lento ' + name + ' ' + ms + 'ms', true);
+}

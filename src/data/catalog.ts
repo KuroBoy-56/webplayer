@@ -4,7 +4,7 @@ import { imgPath, Kind } from '../api/xtream';
 import { fold, float, isAdult, shuffle, str } from '../lib/util';
 import { pref, readJson } from '../lib/storage';
 import { Key, lang, t } from '../lib/i18n';
-import { buildTitleIndex, lookupTitle, TitleIndex } from '../lib/titles';
+import { buildTitleIndexChunked, lookupTitle, TitleIndex } from '../lib/titles';
 import { TopEntry, weekShuffle, weekTop } from './top10';
 import { blockedName, CatClass, catClass, itemLevel, rateKey, ratePass } from '../lib/kids';
 import { askVerdicts, RateNeed, verdict } from './kidsrate';
@@ -121,6 +121,20 @@ function tmdbId(it: any): string {
   return /^[1-9]\d{0,8}$/.test(v) ? v : '';
 }
 
+// aviso de cálculos lentos (lo conecta state.ts a runtrace; aquí no se importa para no cruzar módulos)
+let slowHook: (name: string, since: number) => void = () => {};
+export const onSlow = (f: typeof slowHook) => {
+  slowHook = f;
+};
+// avisa cuando termina algo armado en segundo plano (índice de la semana, vista infantil): state.ts rehace las filas
+let readyHook: () => void = () => {};
+export const onCatalogReady = (f: () => void) => {
+  readyHook = f;
+};
+
+// lo que se calcula una sola vez mientras se arma una pantalla (Inicio llamaba allIdx / visibleCats / top decenas de veces)
+type Build = { blocked: Set<string>; vis: Partial<Record<Kind, { id: string; name: string }[]>>; all: Partial<Record<Kind, number[]>>; kw: Map<string, number[]>; top: Map<number[], Map<string, number[]>> };
+
 class Catalog {
   k: Partial<Record<Kind, KindData>> = {};
   unlocked = false;
@@ -132,12 +146,14 @@ class Catalog {
   clear() {
     this.k = {};
     this.raw = {};
+    this.kidsGen = {};
     this.trimDerived();
   }
 
   // El catálogo activo se conserva; los índices derivados se vuelven a crear al necesitarlos.
   trimDerived() {
     this.tIdx = {};
+    this.tBuilding = {};
     this.folded = {};
     this.sortKeys = new WeakMap();
     this.rowsMemo.clear();
@@ -157,13 +173,22 @@ class Catalog {
   // de la semana, el idioma o el día.
   private rowsMemo = new Map<string, { sig: unknown[]; out: unknown }>();
   private rowsSig(): unknown[] {
-    return [this.k.vod, this.k.series, this.unlocked, pref('hide_adult', '1'), (readJson<string[]>('blocked_cats') || []).join(','), weekTop(), lang(), Math.floor(Date.now() / 86400000)];
+    return [this.k.vod, this.k.series, this.unlocked, pref('hide_adult', '1'), [...this.blocked()].join(','), weekTop(), lang(), Math.floor(Date.now() / 86400000), this.tIdx.vod?.idx, this.tIdx.series?.idx];
   }
+  private bc: Build | null = null;
   private memoRows<T>(key: string, make: () => T): T {
     const sig = this.rowsSig();
     const c = this.rowsMemo.get(key);
     if (c && c.sig.length === sig.length && c.sig.every((x, i) => x === sig[i])) return c.out as T;
-    const out = make();
+    const t0 = Date.now();
+    this.bc = { blocked: this.blocked(), vis: {}, all: {}, kw: new Map(), top: new Map() };
+    let out: T;
+    try {
+      out = make();
+    } finally {
+      this.bc = null;
+    }
+    slowHook('filas ' + key, t0);
     this.rowsMemo.set(key, { sig, out });
     return out;
   }
@@ -188,13 +213,42 @@ class Catalog {
 
   setKids(on: boolean) {
     this.kidsOn = on;
+    // mientras se arma la vista infantil no se ve nada del catálogo completo
+    if (on) for (const kind of Object.keys(this.raw) as Kind[]) this.k[kind] = this.emptyView(this.raw[kind]!);
     this.refreshKids();
   }
 
-  // las listas o los veredictos de TMDB cambiaron: se vuelve a armar lo que ve el perfil infantil
+  private emptyView(d: KindData): KindData {
+    return { cats: [], items: d.items, byCat: new Map(), index: new Map() };
+  }
+
+  // las listas o los veredictos de TMDB cambiaron: se vuelve a armar lo que ve el perfil infantil (por trozos; la vista
+  // anterior se queda hasta que la nueva esté lista)
   refreshKids() {
-    for (const kind of Object.keys(this.raw) as Kind[]) this.k[kind] = this.kidsOn ? this.kidsView(kind, this.raw[kind]!) : this.raw[kind];
+    for (const kind of Object.keys(this.raw) as Kind[]) this.applyKids(kind);
+    if (!this.kidsOn) this.resetDerived();
+  }
+
+  private kidsGen: Partial<Record<Kind, object>> = {};
+  private applyKids(kind: Kind) {
+    const raw = this.raw[kind]!;
+    const tok = {};
+    this.kidsGen[kind] = tok;
+    if (!this.kidsOn) {
+      this.k[kind] = raw;
+      return;
+    }
+    this.kidsViewChunked(kind, raw).then(v => {
+      if (this.kidsGen[kind] !== tok || !this.kidsOn) return;
+      this.k[kind] = v;
+      this.resetDerived();
+      readyHook();
+    });
+  }
+
+  private resetDerived() {
     this.tIdx = {};
+    this.tBuilding = {};
     this.rowsMemo.clear();
     this.clearExplore();
   }
@@ -204,8 +258,10 @@ class Catalog {
     return !this.kidsOn || !!this.k[kind]?.index.has(id);
   }
 
-  // el mismo catálogo (las mismas posiciones) con solo lo permitido para niños (lib/kids.ts)
-  private kidsView(kind: Kind, d: KindData): KindData {
+  // el mismo catálogo (las mismas posiciones) con solo lo permitido para niños (lib/kids.ts), por trozos para no trabar el hilo
+  private async kidsViewChunked(kind: Kind, d: KindData): Promise<KindData> {
+    const t0 = Date.now();
+    let n = 0;
     const live = kind === 'live';
     const cls = new Map<string, CatClass>();
     for (const c of d.cats) cls.set(c.id, catClass(c.name, live));
@@ -215,6 +271,7 @@ class Catalog {
     for (const c of d.cats) {
       const list: number[] = [];
       for (const i of d.byCat.get(c.id) || []) {
+        if (++n % 1500 === 0) await new Promise<void>(r => setTimeout(r, 0));
         const it = d.items[i];
         const name = str(it?.name);
         if (live) {
@@ -239,26 +296,38 @@ class Catalog {
       }
     }
     if (Object.keys(need).length) askVerdicts(need);
+    slowHook('kidsView ' + kind, t0);
     return out;
   }
 
   // ---------- Top 10 de la semana ----------
   // títulos del catálogo visible por tipo (para cruzar la lista de la semana del panel); id = posición en items
   private tIdx: Partial<Record<Kind, { rev: string; idx: TitleIndex }>> = {};
-  private titleIdx(kind: Kind, vis: number[]): TitleIndex {
+  private tBuilding: Partial<Record<Kind, { rev: string }>> = {};
+  // null = todavía se arma por trozos en segundo plano; al terminar se avisa (readyHook) y las filas se rehacen
+  private titleIdx(kind: Kind, vis: number[]): TitleIndex | null {
     const d = this.k[kind]!;
-    const rev = JSON.stringify([vis.length, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats')]);
+    const rev = JSON.stringify([vis.length, this.unlocked, pref('hide_adult', '1'), [...this.blocked()]]);
     const c = this.tIdx[kind];
     if (c && c.rev === rev) return c.idx;
-    const idx = buildTitleIndex(vis.map(i => ({ id: String(i), name: str(d.items[i]?.name), year: str(d.items[i]?.year) || str(d.items[i]?.releaseDate).slice(0, 4) })));
-    this.tIdx[kind] = { rev, idx };
-    return idx;
+    if (this.tBuilding[kind]?.rev === rev) return null;
+    const tok = { rev };
+    this.tBuilding[kind] = tok;
+    const rows = vis.map(i => ({ id: String(i), name: str(d.items[i]?.name), year: str(d.items[i]?.year) || str(d.items[i]?.releaseDate).slice(0, 4) }));
+    buildTitleIndexChunked(rows).then(idx => {
+      if (this.tBuilding[kind] !== tok) return; // el catálogo cambió mientras tanto
+      delete this.tBuilding[kind];
+      this.tIdx[kind] = { rev, idx };
+      readyHook();
+    });
+    return null;
   }
 
   // posiciones del catálogo de la lista de la semana, en su orden (sin repetir)
   private weekMatches(kind: Kind, list: TopEntry[], vis: number[], n: number): number[] {
     if (!list.length || !vis.length) return [];
     const ti = this.titleIdx(kind, vis);
+    if (!ti) return [];
     const out: number[] = [];
     for (const e of list) {
       const id = lookupTitle(ti, [e.t, e.o].filter(Boolean), e.y || null);
@@ -303,12 +372,16 @@ class Catalog {
       d.byCat.get(cid)!.push(i);
     });
     this.raw[kind] = d;
-    this.k[kind] = this.kidsOn ? this.kidsView(kind, d) : d;
+    this.k[kind] = this.kidsOn ? this.emptyView(d) : d;
+    if (this.kidsOn) this.applyKids(kind);
     delete this.tIdx[kind];
+    delete this.tBuilding[kind];
     delete this.folded[kind];
     if (kind !== 'live') {
       this.rowsMemo.clear();
       this.clearExplore();
+      // el índice de la semana se arma ya, por trozos, sin esperar a que se abra Inicio
+      setTimeout(() => this.k[kind] && weekTop()?.all.length && this.titleIdx(kind, this.allIdx(kind)), 0);
     }
   }
 
@@ -317,6 +390,7 @@ class Catalog {
   }
 
   blocked(): Set<string> {
+    if (this.bc) return this.bc.blocked;
     return new Set((readJson<string[]>('blocked_cats') || []).map(String));
   }
 
@@ -325,9 +399,13 @@ class Catalog {
     const d = this.k[kind];
     if (!d) return [];
     if (this.unlocked) return d.cats;
+    const m = this.bc?.vis[kind];
+    if (m) return m;
     const hideAdult = pref('hide_adult', '1') === '1';
     const blocked = this.blocked();
-    return d.cats.filter(c => !(blocked.has(kind + ':' + c.id) || (hideAdult && isAdult(c.name))));
+    const out = d.cats.filter(c => !(blocked.has(kind + ':' + c.id) || (hideAdult && isAdult(c.name))));
+    if (this.bc) this.bc.vis[kind] = out;
+    return out;
   }
 
   isCatLocked(kind: Kind, name: string, id: string) {
@@ -338,18 +416,26 @@ class Catalog {
   allIdx(kind: Kind): number[] {
     const d = this.k[kind];
     if (!d) return [];
+    const m = this.bc?.all[kind];
+    if (m) return m;
     const out: number[] = [];
     for (const c of this.visibleCats(kind)) for (const i of d.byCat.get(c.id) || []) out.push(i);
+    if (this.bc) this.bc.all[kind] = out;
     return out;
   }
 
   idxForKw(kind: Kind, kw: string[]): number[] {
     const d = this.k[kind];
     if (!d) return [];
+    const mk = kind + '|' + kw.join('|');
+    const m = this.bc?.kw.get(mk);
+    if (m) return m;
     // un título en dos categorías de la misma plataforma sale una sola vez
     const out = new Set<number>();
     for (const c of this.visibleCats(kind)) if (matchesKw(c.name, kw)) for (const i of d.byCat.get(c.id) || []) out.add(i);
-    return [...out];
+    const r = [...out];
+    this.bc?.kw.set(mk, r);
+    return r;
   }
 
   sortKey(kind: Kind, it: any, by: 'added' | 'rating'): number {
@@ -363,6 +449,17 @@ class Catalog {
   // los n primeros por fecha o calificación (de mayor a menor; con el mismo valor, en el orden de idx, igual que ordenar
   // todo y cortar). 2.6.11: sin ordenar la lista entera cuando se piden pocos (30 de 40.000)
   top(kind: Kind, idx: number[], by: 'added' | 'rating', n: number): number[] {
+    const m = this.bc;
+    if (!m) return this.topRaw(kind, idx, by, n);
+    let per = m.top.get(idx);
+    if (!per) m.top.set(idx, (per = new Map()));
+    const k = kind + by + n;
+    let r = per.get(k);
+    if (!r) per.set(k, (r = this.topRaw(kind, idx, by, n)));
+    return r;
+  }
+
+  private topRaw(kind: Kind, idx: number[], by: 'added' | 'rating', n: number): number[] {
     const d = this.k[kind];
     if (!d || n <= 0) return [];
     const keys = this.keysOf(kind, by);
@@ -549,10 +646,13 @@ class Catalog {
     // (api/top10.php) que está en esas carpetas; si no hay, el mejor calificado (como las tarjetas de deportes)
     const gen: Row = { title: t('Géneros'), type: 'genre', items: [] };
     const wl = (kind === 'series' ? weekTop()?.series : weekTop()?.movies) || [];
+    // la lista de la semana se cruza una sola vez con todo el catálogo visible (antes se rehacía el índice por género)
+    const wm = this.weekMatches(kind, wl, all, wl.length);
     for (const g of GENRES) {
       const gi = this.idxForKw(kind, g.kw);
       if (!gi.length) continue;
-      const f = this.weekMatches(kind, wl, gi, 1)[0] ?? this.top(kind, gi, 'rating', 1)[0];
+      const gs = new Set(gi);
+      const f = wm.find(i => gs.has(i)) ?? this.top(kind, gi, 'rating', 1)[0];
       gen.items.push({ kind: 'genre', key: g.key, label: label(g), color: g.color, extra: kind, art: g.art, feat: f !== undefined ? this.items(kind, [f])[0] : undefined });
     }
     if (gen.items.length) rows.push(gen);

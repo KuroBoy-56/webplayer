@@ -18,7 +18,6 @@ import { idleStep, onFocusWin, rowSpacers, Win } from '../lib/rowwindow';
 import { useNav } from '../nav';
 import { progressEpisodeId, progressSeriesId, resumePosition, getState, isFav, setMenuHidden, toggleFav, useAppSelector } from '../state';
 import { episodeUrl, lineFree, movieUrl } from '../api/xtream';
-import { idxWarmList } from '../player/idxwarm';
 import { t } from '../lib/i18n';
 import { brandInitial, features, useBrandRev } from '../lib/tenant';
 import { alpha, C, px, SIDE, themed } from '../theme';
@@ -175,29 +174,6 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
     }
     return out;
   }, [base, progress, favorites, section, live]);
-
-  // los índices de los primeros de Continuar viendo se leen en segundo plano mientras se mira el inicio (idxwarm.ts):
-  // al abrirlos solo falta pedir el video (también si se empezaron en otro equipo)
-  useEffect(() => {
-    if (section !== 'home' || !active) return;
-    const s = getState().session;
-    if (!s) return;
-    const urls: string[] = [];
-    for (const p of progress) {
-      if (urls.length >= 4) break;
-      if (!resumePosition(p)) continue;
-      const ext = (/\.([a-z0-9]{2,4})(?:\?|$)/i.exec(p.url || '') || [])[1] || '';
-      if (p.type === 'movie') {
-        const it = catalog.find('vod', digits(p.id));
-        if (it) urls.push(movieUrl(s, it.id, it.ext || ext));
-      } else {
-        const episode = progressEpisodeId(p);
-        if (episode) urls.push(episodeUrl(s, episode, ext));
-      }
-    }
-    // (2.6.7: líneas de una conexión, solo con la línea libre: ninguna conexión en uso según el servidor)
-    idxWarmList(urls, Number(s.max) || 0, lineFree(s));
-  }, [section, active, progress]);
 
   const progressOf = useMemo(() => {
     const map = new Map<string, number>();

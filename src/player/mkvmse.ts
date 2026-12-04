@@ -53,15 +53,15 @@ function packMkv(m: MkvX): string {
   });
 }
 
-function unpackMkv(text: string): MkvX | null {
+async function unpackMkv(text: string): Promise<MkvX | null> {
   try {
     const j = JSON.parse(text);
     if (!j || j.v !== 1 || !Array.isArray(j.tracks) || !(j.firstCluster > 0)) return null;
     const ainfo: Record<number, AInfo> = {};
-    for (const a of j.ai || []) ainfo[a.num] = { codec: a.codec, entry: fromBase64(a.entry), rate: a.rate, channels: a.channels, frameLen: a.frameLen };
+    for (const a of j.ai || []) ainfo[a.num] = { codec: a.codec, entry: await fromBase64(a.entry), rate: a.rate, channels: a.channels, frameLen: a.frameLen };
     return {
       scale: j.scale, duration: j.duration, segStart: j.segStart, firstCluster: j.firstCluster, cuesPos: j.cuesPos, vnum: j.vnum,
-      tracks: j.tracks.map((x: any) => ({ ...x, priv: x.priv ? fromBase64(x.priv) : null })),
+      tracks: await Promise.all(j.tracks.map(async (x: any) => ({ ...x, priv: x.priv ? await fromBase64(x.priv) : null }))),
       cues: Array.isArray(j.ct) && Array.isArray(j.cp) ? j.ct.map((t: number, i: number) => ({ t: t / 1000, pos: j.cp[i] })) : null,
       ainfo,
     };
@@ -219,7 +219,7 @@ export class MkvMse {
     if (!m) {
       const pk = await loadText(this.url, 'k');
       if (!this.alive) return '';
-      const got = pk ? unpackMkv(pk.text) : null;
+      const got = pk ? await unpackMkv(pk.text) : null;
       if (pk && got) {
         m = got;
         this.packed = true;

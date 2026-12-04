@@ -50,19 +50,31 @@ export function catalogYear(name: string, year: string): number | null {
 type Entry = { id: string; year: number | null };
 export type TitleIndex = { exact: Map<string, Entry[]>; base: Map<string, Entry[]> };
 
-export function buildTitleIndex(rows: { id: string; name: string; year: string }[]): TitleIndex {
-  const idx: TitleIndex = { exact: new Map(), base: new Map() };
+function addRow(idx: TitleIndex, r: { id: string; name: string; year: string }) {
   const add = (m: Map<string, Entry[]>, k: string, e: Entry) => {
     const l = m.get(k);
     if (l) l.push(e);
     else m.set(k, [e]);
   };
-  for (const r of rows) {
-    const k = titleKeys(r.name);
-    if (!k.exact || !r.id) continue;
-    const y = catalogYear(r.name, r.year);
-    add(idx.exact, k.exact, { id: r.id, year: y });
-    if (k.base !== k.exact) add(idx.base, k.base, { id: r.id, year: k.year || y });
+  const k = titleKeys(r.name);
+  if (!k.exact || !r.id) return;
+  const y = catalogYear(r.name, r.year);
+  add(idx.exact, k.exact, { id: r.id, year: y });
+  if (k.base !== k.exact) add(idx.base, k.base, { id: r.id, year: k.year || y });
+}
+
+export function buildTitleIndex(rows: { id: string; name: string; year: string }[]): TitleIndex {
+  const idx: TitleIndex = { exact: new Map(), base: new Map() };
+  for (const r of rows) addRow(idx, r);
+  return idx;
+}
+
+// por trozos con pausa entre uno y otro: en el Fire TV 40.000 títulos de una vez traban el hilo varios segundos
+export async function buildTitleIndexChunked(rows: { id: string; name: string; year: string }[], chunk = 1500): Promise<TitleIndex> {
+  const idx: TitleIndex = { exact: new Map(), base: new Map() };
+  for (let i = 0; i < rows.length; i += chunk) {
+    for (let j = i; j < Math.min(rows.length, i + chunk); j++) addRow(idx, rows[j]);
+    await new Promise<void>(r => setTimeout(r, 0));
   }
   return idx;
 }

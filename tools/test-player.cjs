@@ -934,7 +934,7 @@ test('Continuar viendo conserva avances recientes y reconoce el episodio de un r
         },
         './api/xtream':{setStreamFlip(){}},
         './data/top10':{},
-        './data/catalog':{catalog:{clear(){},setKids(){},refreshKids(){},kidsOn:false}},
+        './data/catalog':{catalog:{clear(){},setKids(){},refreshKids(){},kidsOn:false},onCatalogReady(){},onSlow(){}},
         // perfiles (2.7.0): sin panel de perfiles en la prueba
         './api/profiles':{fetchProfiles:async()=>null},
         './lib/kids':{loadKidsRules(){},rememberKidsRules(){}},

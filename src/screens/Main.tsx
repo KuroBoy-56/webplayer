@@ -68,8 +68,8 @@ export default function Main({ active }: { active: boolean }) {
   // perfiles (barra con el avatar a la izquierda, el menú al centro y el logo a la derecha)
   const profile = useAppSelector(st => st.profile);
   const withProfiles = useAppSelector(st => !!st.profile && profilesNeeded());
-  const liveLoaded = useAppSelector(st => st.loaded.live);
-  useAppSelector(st => st.catalogRev);
+  // solo se redibuja si cambia esto (no con cada subida de catalogRev)
+  const noLive = useAppSelector(st => !!st.profile?.kids && st.loaded.live && (st.catalogRev, catalog.visibleCats('live').length === 0));
   const [profMenu, setProfMenu] = useState(false);
   // primero se cierra el menú del avatar y después se abre la pantalla de perfiles: mientras se cierra, la ventana se
   // queda con el foco y la pantalla nueva no podía poner el suyo (quedaba en «Salir»)
@@ -108,7 +108,6 @@ export default function Main({ active }: { active: boolean }) {
   useBrandRev();
   // el distribuidor puede no tener deportes; el perfil infantil nunca los tiene, ni TV en vivo sin canales de niños
   const kids = !!profile?.kids;
-  const noLive = kids && liveLoaded && catalog.visibleCats('live').length === 0;
   const menu = MENU.filter(m => !(m[0] === 'sports' && (!features().sports || kids)) && !(m[0] === 'live' && noLive));
   useEffect(() => {
     if ((section === 'sports' && kids) || (section === 'live' && noLive)) setSection('home');

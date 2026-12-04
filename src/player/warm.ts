@@ -24,6 +24,8 @@ export function vodKnown(url: string): boolean {
 
 // at: segundo donde se va a abrir (Continuar viendo) o 0; lang: idioma guardado para el título
 export function warmIndex(url: string, at = 0, lang = ''): void {
+  // 3.1.7: sin precarga del índice desde la ficha (en 1 GB la RAM no alcanza; el índice viene de la VPS al abrir)
+  if (url) return;
   if (current?.url === url) return;
   warmStop();
   if (/\.mkv(\?|$)/i.test(url)) {
@@ -47,6 +49,8 @@ export function warmIndex(url: string, at = 0, lang = ''): void {
 // isFree (2.6.8): en líneas de una conexión, si el servidor dice que la línea está libre
 export function warmVideo(url: string, at: number, hint?: { a?: string; ai?: number }, isFree?: () => Promise<boolean>): void {
   if (hint?.a) seedTitleLang(url, String(hint.a), typeof hint.ai === 'number' ? hint.ai : -1);
+  // 3.1.7: solo el idioma; el video y su índice se preparan al pulsar Reproducir (nada se guarda en el equipo)
+  if (url) return;
   // Con más conexiones se lee el índice mientras se mira la ficha: al pulsar Reproducir el lector solo pide el video
   // (2.1.3). En una línea de una conexión la ficha no la ocupaba (el reproductor de Amazon abría directo: cabecera,
   // índice y video, tres esperas de ~9 s con servidores lentos). 2.6.8: también, si el servidor dice que la línea no tiene

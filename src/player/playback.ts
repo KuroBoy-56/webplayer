@@ -19,6 +19,7 @@ import { dropPrefetch } from './prefetch';
 import { dropMkvWarm, MkvMse, mkvKnown, mkvReady } from './mkvmse';
 import { noteTs, NOT_MP4_TS, tsKnown, TsVodMse } from './tsvod';
 import { Mkv } from './mkvparse';
+import { bbStep } from '../lib/blackbox';
 import { reportError } from '../api/report';
 import { ShakaPlayback } from './shaka';
 
@@ -234,7 +235,10 @@ export class Playback {
 
   // ---------- fuente ----------
 
-  load(url: string, resume: number, live: boolean): void {
+  // safe: modo seguro tras un cierre en este título (nativo directo, sin lector ni índice guardado)
+  load(url: string, resume: number, live: boolean, safe = false): void {
+    bbStep('cargar', true);
+    this.safe = safe;
     const oldUrl = this.url;
     this.gen++;
     this.audioChange++;
@@ -243,7 +247,11 @@ export class Playback {
     this.audioTimer = null;
     if (this.prefsTimer) clearTimeout(this.prefsTimer);
     this.prefsTimer = null;
-    if (oldUrl && !this.live) this.releaseVodSource();
+    if (oldUrl && !this.live) {
+      bbStep('soltar video anterior', true);
+      this.releaseVodSource();
+    }
+    bbStep('soltar hls', true);
     this.stopHls();
     this.clearSeek();
     this.wantAt = live || !Number.isFinite(resume) ? 0 : Math.max(0, resume);
@@ -277,6 +285,7 @@ export class Playback {
     this.subKey = '';
     this.audioApplied = false;
     this.subApplied = false;
+    bbStep('ext', true);
     this.setExt(null);
     this.subWait = null;
     this.nativeTried = false;
@@ -627,8 +636,11 @@ export class Playback {
     });
   }
 
+  private safe = false;
+
   nativeVodPlanned(url: string, at: number): boolean {
     if (!nativeVodAllowed(url) || nativeLost.has(fileKey(url))) return false;
+    if (this.safe) return true;
     // Con el índice ya leído (la ficha lo leyó mientras se miraba, o el título ya se abrió) el lector pide de una vez el
     // video: una sola espera del servidor IPTV. El reproductor de Amazon pide cabecera, índice y video: ~12 s (2.1.3)
     // 2.1.4: Continuar viendo (at > 5) también con el lector, como hasta 2.0.17: el de Amazon empezaba en 0 y saltaba al
@@ -682,10 +694,12 @@ export class Playback {
     if (!this.vodReady && !this.vodNative && !this.mse && !this.remuxLive && !this.hls?.attached) return;
     this.vodReady = false;
     this.resettingVod = true;
+    bbStep('soltar fuente', true);
     try {
       this.v.pause();
       // removeAttribute + load libera la URL sin emitir el error de asignar src = ''.
-      if (!this.shaka && typeof this.v.removeAttribute === 'function' && typeof this.v.load === 'function') {
+      // sin src activo no hay nada que liberar (load() nativo sobre un elemento recién creado era lo último antes de un cierre)
+      if (!this.shaka && ((this.v as any).src || this.mse || this.vodNative) && typeof this.v.removeAttribute === 'function' && typeof this.v.load === 'function') {
         this.v.removeAttribute('src');
         this.v.load();
       }

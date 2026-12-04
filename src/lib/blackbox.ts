@@ -16,6 +16,9 @@ let cur: { t: number; what: string; steps: string[] } | null = null;
 let lastWrite = 0;
 // la app está en segundo plano: los pasos quedan en memoria, nada se guarda
 let paused = false;
+// título que se abrió con reanudar y la app murió antes de «preparando desde»: se abre una vez en modo seguro
+let crashedTitle = '';
+const titleOf = (what: string) => (/titulo=(.*?) ext=/.exec(what) || [])[1] || '';
 
 const heap = jsMemory;
 
@@ -79,6 +82,14 @@ export function bbPause(): void {
   }
 }
 
+// ¿este título murió la última vez al abrirlo con reanudar? Vale una sola vez y solo para esta sesión (evita el bucle de cierres)
+export function bbSafeMode(what: string): boolean {
+  const t = titleOf(what);
+  if (!crashedTitle || t !== crashedTitle) return false;
+  crashedTitle = '';
+  return true;
+}
+
 // al abrir la app: lo que quedó de una reproducción que terminó con la app cerrada sola ('' si no hubo)
 export function bbPending(): string {
   const raw = read(KEY);
@@ -90,6 +101,9 @@ export function bbPending(): string {
   }
   try {
     const j = JSON.parse(raw);
+    const steps: string[] = Array.isArray(j.steps) ? j.steps : [];
+    const what = String(j.what || '');
+    if (!steps.some(x => x.includes('preparando desde')) && Number((/continuar=(\d+)/.exec(what) || [])[1]) > 0) crashedTitle = titleOf(what);
     return String(j.what || '') + '\nabierto: ' + new Date(Number(j.t) || 0).toISOString() + '\n' + (Array.isArray(j.steps) ? j.steps.join('\n') : '');
   } catch {
     return raw.slice(0, 4000);

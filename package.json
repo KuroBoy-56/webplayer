@@ -1,6 +1,6 @@
 {
   "name": "latmpxvega",
-  "version": "3.1.6",
+  "version": "3.1.7",
   "private": true,
   "scripts": {
     "start": "react-native start",
@@ -11,7 +11,6 @@
     "test:readahead": "node --test tools/test-readahead.cjs",
     "test:indexstore": "node --test tools/test-indexstore.cjs",
     "test:vod": "node --test tools/test-vod.cjs",
-    "test:idxwarm": "node --test tools/test-idxwarm.cjs",
     "test:deviceid": "node --test tools/test-deviceid.cjs",
     "test:catalog": "node --test tools/test-catalog.cjs",
     "test:blackbox": "node --test tools/test-blackbox.cjs",

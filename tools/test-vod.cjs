@@ -36,15 +36,16 @@ test('película en alta calidad (5 Mbps) en una línea de una conexión: sigue d
   }
 });
 
-test('Continuar viendo con el índice leído en segundo plano: un solo pedido de video y sin cortes', async () => {
+// 3.1.7: los índices ya no se precargan ni se guardan en el equipo (RAM de 1 GB; vienen de la VPS al abrir):
+// Continuar viendo lee el índice al abrir, así que la primera imagen puede tardar un poco más
+test('Continuar viendo sin índice guardado: un solo pedido de video y sin cortes', async () => {
   const file = makeMp4({ secs: 7200, audios: 5, vkbps: 850 });
   const s = await xui(file, { wait: 3500, rate: 1_500_000, max: 1 });
   try {
     H.rangeget.setLineMax(1);
-    assert.equal(await H.mp4.preloadIndex(s.url).done, 'ok');
     const r = await H.openOnce(s.url, { at: 74 * 60, lineMax: 1, watch: 15 });
     assert.equal(r.err, null, r.diag);
-    assert.ok(r.first !== null && r.first < 9, 'primera imagen a los ' + r.first + ' s ' + r.diag);
+    assert.ok(r.first !== null && r.first < 20, 'primera imagen a los ' + r.first + ' s ' + r.diag);
     assert.ok(r.stalled < 1, 'detenido ' + r.stalled + ' s');
   } finally {
     await s.close();

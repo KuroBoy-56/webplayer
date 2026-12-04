@@ -61,7 +61,8 @@ function teamScore(chan: string, team: string, r: Rules): number {
   return best;
 }
 
-type Chan = { norm: string; isEvent: boolean; idx: number; key: string[] };
+// sk / dg: palabras ordenadas y números del nombre, calculados la primera vez que findFuzzy los pide
+type Chan = { norm: string; isEvent: boolean; idx: number; key: string[]; sk?: string; dg?: string };
 
 function findChannel(ev: any, chans: Chan[], r: Rules): number {
   const h = str(ev.h).trim();
@@ -305,8 +306,8 @@ function findFuzzy(q: string[], ix: Index): number {
   for (const [ci, n] of hits) {
     if (n < need && q.length > 1) continue;
     const c = ix.chans[ci];
-    if (keyDigits(c.key) !== qDig) continue;
-    const r = similarity(qs, [...c.key].sort().join(' '));
+    if ((c.dg ??= keyDigits(c.key)) !== qDig) continue;
+    const r = similarity(qs, (c.sk ??= [...c.key].sort().join(' ')));
     if (r >= thr && r > bestR) {
       best = c.idx;
       bestR = r;
@@ -394,7 +395,9 @@ export type SportMatch = { best: Item | null; teams: Item | null; tv: { n: strin
 // del evento. folder = primera carpeta de eventos (cuando no hay canal exacto).
 export type EpgChan = { id: string; epg: string; name: string; idx: number };
 
-let ixCache: { d: any; sig: string; chans: Chan[]; ix: Index } | null = null;
+let ixCache: { d: any; sig: string; chans: Chan[]; ix: Index; epg?: EpgChan[] } | null = null;
+// último resultado: misma agenda (equipos, canales de TV) y mismos canales visibles = no se recalcula en cada vuelta
+let resMem: { key: string; r: ReturnType<typeof matchSports> } | null = null;
 
 export function matchSports(data: SportsData): { map: Record<string, SportMatch>; folder: Item | null; epgChans: EpgChan[] } {
   const map: Record<string, SportMatch> = {};
@@ -403,7 +406,10 @@ export function matchSports(data: SportsData): { map: Record<string, SportMatch>
   const r = rules(data.match);
   // el índice de canales se arma una vez por catálogo, categorías visibles y reglas (no en cada búsqueda)
   const visList = catalog.visibleCats('live').map(c => c.id);
-  const sig = visList.length + '|' + visList.join(',').length + '|' + r.eventRe.source;
+  const sig = visList.length + '|' + visList.join(',') + '|' + r.eventRe.source;
+  // solo cuenta lo que usa el emparejado (no marcadores ni minutos, que cambian en cada consulta)
+  const rkey = sig + '#' + JSON.stringify(data.match || 0) + '#' + data.events.map(e => [e.id, e.h, e.a, e.ev, e.lg, JSON.stringify(e.tv || 0), JSON.stringify(e.tvh || 0)].join('~')).join('|');
+  if (resMem && resMem.key === rkey && ixCache && ixCache.d === d) return resMem.r;
   if (!ixCache || ixCache.d !== d || ixCache.sig !== sig) {
     const eventCats = new Set(d.cats.filter(c => r.eventRe.test(fold(c.name))).map(c => c.id));
     const vis = new Set(visList);
@@ -438,5 +444,9 @@ export function matchSports(data: SportsData): { map: Record<string, SportMatch>
     map[str(ev.id)] = usual ? { best: teams || best, teams, tv, ...(teams || !best ? {} : { guess: true }) } : { best: best || teams, teams, tv };
   }
   const first = chans.find(c => c.isEvent);
-  return { map, folder: first ? toItem('live', d.items[first.idx]) : null, epgChans: epgChannels(chans, d.items, d.cats, 600) };
+  // los canales deportivos para la guía dependen solo de los canales visibles: se calculan una vez por firma
+  const epgChans = ixCache.epg || (ixCache.epg = epgChannels(chans, d.items, d.cats, 600));
+  const res = { map, folder: first ? toItem('live', d.items[first.idx]) : null, epgChans };
+  resMem = { key: rkey, r: res };
+  return res;
 }

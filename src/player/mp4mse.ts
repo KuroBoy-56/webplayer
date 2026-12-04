@@ -338,23 +338,8 @@ function moovIn(tl: Tail, off: number): Uint8Array | null {
 // hasta ~3 MB (capítulos y películas con 1-3 idiomas) y, si es más grande, su final
 const SUFFIX = 3 * 1048576;
 const PARTIAL = new Map<string, MoovPart>();
-const MOOV_ONE = 12 * 1048576;
-const MOOV_ALL = 16 * 1048576;
-function rememberMoov(url: string, moov: Uint8Array): void {
-  const k = cacheKey(url);
-  MOOV_CACHE.delete(k);
-  // 2.8.0: uno de más de 12 MB (4K de 3 h: 26 MB) no queda en memoria al cerrar; dos como mucho y 16 MB entre todos
-  // (antes dos de cualquier tamaño: con el 4K eran ~50 MB que seguían ocupados mientras se veía otra cosa)
-  if (moov.length > MOOV_ONE) return;
-  MOOV_CACHE.set(k, moov);
-  let total = 0;
-  for (const m of MOOV_CACHE.values()) total += m.length;
-  while (MOOV_CACHE.size > 2 || (MOOV_CACHE.size > 1 && total > MOOV_ALL)) {
-    const old = MOOV_CACHE.keys().next().value as string;
-    total -= MOOV_CACHE.get(old)?.length || 0;
-    MOOV_CACHE.delete(old);
-  }
-}
+// el índice solo vive en el lector de lo que se reproduce (nada queda en memoria al cerrar)
+function rememberMoov(_url: string, _moov: Uint8Array): void {}
 
 // tamaño de los archivos cuyo índice está en memoria
 const SIZES = new Map<string, number>();
@@ -611,7 +596,7 @@ export class Mp4Mse {
       if (!this.alive) return '';
       if (sh) {
         try {
-          moov = fromBase64(sh.text);
+          moov = await fromBase64(sh.text);
           this.packed = true;
           this.shared = true;
           this.packSize = sh.size;
@@ -858,7 +843,9 @@ export class Mp4Mse {
         return;
       }
       try {
-        saveIndex(this.url, this.size, slimMoov(moov, keep));
+        const slim = slimMoov(moov, keep);
+        // el calentamiento en segundo plano no guarda índices grandes (se leen al abrir; guardarlos y decodificarlos traba)
+        if (!(this.idxOnly && slim.length > 4194304)) saveIndex(this.url, this.size, slim);
       } catch {
         // índice raro: no se guarda
       }

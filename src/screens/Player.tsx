@@ -6,7 +6,7 @@
 import { HWEvent, useTVEventHandler } from '@amazon-devices/react-native-kepler';
 import { KeplerCaptionsView, KeplerVideoSurfaceView, VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
 import { reportError } from '../api/report';
-import { bbClose, bbOpen, bbPause, bbResume, bbStep } from '../lib/blackbox';
+import { bbClose, bbOpen, bbSafeMode, bbPause, bbResume, bbStep } from '../lib/blackbox';
 import { engineDenied, warmTracks } from '../api/media';
 import { viaDns } from '../lib/securedns';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -23,7 +23,6 @@ import { dropReturn, offerReturn, playerClosing, setLastLive, stopLivePreview, t
 import { dropPrefetch, prefetchList, prefetchRange } from '../player/prefetch';
 import { hasHandoff } from '../player/livehls';
 import { vodKnown, warmStop } from '../player/warm';
-import { idxWarmHold } from '../player/idxwarm';
 import { freeMp4Memory, MP4_HEAD, mp4Spot } from '../player/mp4mse';
 import { setLineMax, singleFor } from '../player/readahead';
 import { StreamCheck, streamCheck } from '../player/streamcheck';
@@ -184,12 +183,9 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     setPlayerOpen(true);
     // 2.8.0: guardar el índice en el equipo y subirlo a la VPS esperan a que se cierre (membudget.ts)
     setVideoOpen(true);
-    // los índices de Continuar viendo en segundo plano se detienen (la línea es del video)
-    idxWarmHold(true);
     return () => {
       setPlayerOpen(false);
       setVideoOpen(false);
-      idxWarmHold(false);
       if (startDog.current) clearTimeout(startDog.current);
     };
   }, []);
@@ -291,11 +287,15 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       startDog.current = null;
       const src = dnsUrl.current?.i === i ? dnsUrl.current.url : urlFor(i);
       // 2.6.4: caja negra (si la app se cierra sola, lo último que hacía llega al panel en la apertura siguiente)
+      let safe = false;
       if (!live) {
         const e = params.queue[i];
-        bbOpen('kind=' + params.kind + ' titulo=' + String(e?.title || e?.id || '').slice(0, 80) + ' ext=' + (e?.ext || '') + ' continuar=' + Math.round(resume) + ' servidor=' + src.replace(/^(https?:\/\/[^/]+).*$/i, '$1'));
+        const what = 'kind=' + params.kind + ' titulo=' + String(e?.title || e?.id || '').slice(0, 80) + ' ext=' + (e?.ext || '') + ' continuar=' + Math.round(resume) + ' servidor=' + src.replace(/^(https?:\/\/[^/]+).*$/i, '$1');
+        bbOpen(what);
+        safe = resume > 0 && bbSafeMode(what);
+        if (safe) bbStep('modo seguro tras cierre', true);
       }
-      c.load(src, resume, live);
+      c.load(src, resume, live, safe);
       if (!live) return;
       liveWait.current = false;
       const revision = loadRev.current;
