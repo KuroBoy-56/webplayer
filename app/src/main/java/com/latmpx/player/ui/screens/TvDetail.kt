@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import com.latmpx.player.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +104,7 @@ import kotlinx.coroutines.launch
  * Película vista: «Continuar  1:23:45» y «Desde el inicio»; serie vista: «Continuar T1 E3».
  * Arriba desde los botones la ficha vuelve al inicio.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TvDetailScreen(state: AppState, media: Item) {
     val s = state.session ?: return
@@ -111,6 +113,21 @@ fun TvDetailScreen(state: AppState, media: Item) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val toTop: () -> Unit = { scope.launch { list.animateScrollToItem(0) } }
+    // la ficha solo se corre al cambiar de fila (y solo lo justo para verla entera); moverse de lado entre capítulos o
+    // actores ya no la mueve arriba y abajo (el sistema la corría un poco en cada paso: «temblaba»)
+    val showRow: (Int) -> Unit = { i ->
+        scope.launch {
+            val li = list.layoutInfo
+            val it = li.visibleItemsInfo.firstOrNull { v -> v.index == i }
+            val end = li.viewportEndOffset - li.afterContentPadding
+            when {
+                it == null -> list.animateScrollToItem(i)
+                it.offset < li.viewportStartOffset -> list.animateScrollBy((it.offset - li.viewportStartOffset).toFloat())
+                it.offset + it.size > end -> list.animateScrollBy(minOf(it.offset + it.size - end, it.offset - li.viewportStartOffset).toFloat())
+            }
+        }
+    }
+    val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
 
     val d by produceState<Details?>(null, media.key) {
         value = runCatching { if (media.kind == Kind.SERIES) Xtream.seriesDetails(s, media) else Xtream.movieDetails(s, media) }.getOrNull()
@@ -163,7 +180,9 @@ fun TvDetailScreen(state: AppState, media: Item) {
         Box(Modifier.offset(y = px(400f)).fillMaxWidth().height(px(420f)).background(Brush.verticalGradient(listOf(Color.Transparent, NfBg.copy(alpha = 0.7f), NfBg))))
         Box(Modifier.offset(y = px(810f)).fillMaxWidth().height(px(400f)).background(NfBg))
 
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides DetailNoAutoScroll) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 48.dp)) {
+            var row = 1
             item(key = "head") {
                 Column(Modifier.padding(start = pad, top = px(110f)).width(px(1300f))) {
                     Text(
@@ -198,12 +217,14 @@ fun TvDetailScreen(state: AppState, media: Item) {
             }
 
             if (media.kind == Kind.SERIES && seasons.isNotEmpty()) {
-                item(key = "seasons") {
+                val iSeasons = row++
+                item(key = "seasons") { DetailRow(rowSpec, iSeasons, showRow) {
                     LazyRow(Modifier.padding(top = px(30f)), contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(seasons.keys.toList()) { n -> TvChip(stringResource(R.string.season_n, n), n == season, onFocus = { season = n }) { season = n } }
                     }
-                }
-                item(key = "eps_$season") {
+                } }
+                val iEps = row++
+                item(key = "eps_$season") { DetailRow(rowSpec, iEps, showRow) {
                     val eps = seasons[season].orEmpty()
                     val all = seasons.values.flatten()
                     LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(px(22f))) {
@@ -214,10 +235,11 @@ fun TvDetailScreen(state: AppState, media: Item) {
                             }
                         }
                     }
-                }
+                } }
             }
 
-            if (castList.isNotEmpty()) item(key = "cast") {
+            val iCast = if (castList.isNotEmpty()) row++ else -1
+            if (castList.isNotEmpty()) item(key = "cast") { DetailRow(rowSpec, iCast, showRow) {
                 Column(Modifier.padding(top = px(30f))) {
                     Text(stringResource(R.string.cast), color = Color.White, fontSize = (34 * k / com.latmpx.player.ui.components.TV_FONT).sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = pad))
                     LazyRow(contentPadding = PaddingValues(start = pad, end = pad, top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(px(26f))) {
@@ -225,14 +247,31 @@ fun TvDetailScreen(state: AppState, media: Item) {
                         items(castList) { c -> CastChip(c.name, c.character, c.profile, k) { state.push(Route.ActorPage(c.name, c.id, c.profile)) } }
                     }
                 }
-            }
-            item(key = "similar") {
+            } }
+            val iSimilar = row++
+            item(key = "similar") { DetailRow(rowSpec, iSimilar, showRow) {
                 val pool = if (media.kind == Kind.MOVIE) state.movies else state.series
                 val similar = remember(pool, media.categoryId, media.id) { pool.filter { it.categoryId == media.categoryId && it.id != media.id }.take(30) }
                 val w = tvCardWidth()
                 Box(Modifier.padding(top = px(10f))) { TvRow(stringResource(R.string.more_like_this), similar) { _, it -> TvCard(it, w) { state.push(Route.Detail(it)) } } }
-            }
+            } }
         }
+        }
+    }
+}
+
+/** la lista de la ficha no se corre sola para mostrar lo enfocado: solo showRow, al cambiar de fila */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private object DetailNoAutoScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+/** una fila de la ficha: adentro las filas siguen corriéndose solas de lado; al entrar el foco, la ficha la muestra entera */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DetailRow(rowSpec: androidx.compose.foundation.gestures.BringIntoViewSpec, index: Int, showRow: (Int) -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) {
+        Box(Modifier.onFocusChanged { if (it.hasFocus) showRow(index) }) { content() }
     }
 }
 
