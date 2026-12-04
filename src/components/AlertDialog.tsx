@@ -1,11 +1,18 @@
 // Aviso del panel (bienvenida o vencimiento). Un solo botón, enfocado de inicio; Atrás también cierra.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, StyleSheet, Text, View } from 'react-native';
 import { PanelAlert } from '../api/alerts';
 import { alpha, C, px, themed } from '../theme';
 import { Button, Logo } from './ui';
 
 export default function AlertDialog({ alert, onClose }: { alert: PanelAlert | null; onClose: () => void }) {
+  const ok = useRef<any>(null);
+  // el foco va al botón aunque la pantalla de atrás ya lo tenga o el cartel de la campanita se cierre después y lo devuelva
+  useEffect(() => {
+    if (!alert) return;
+    const ids = [0, 250, 700, 1500].map(ms => setTimeout(() => ok.current?.focus?.(), ms));
+    return () => ids.forEach(clearTimeout);
+  }, [alert]);
   if (!alert) return null;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -20,7 +27,7 @@ export default function AlertDialog({ alert, onClose }: { alert: PanelAlert | nu
             {alert.message.trim() ? <Text style={s.msg}>{alert.message}</Text> : null}
             {alert.images.length ? <AlertImages images={alert.images} interval={alert.interval} /> : null}
             <View style={s.btns}>
-              <Button label={alert.button.toUpperCase()} primary preferred last onPress={onClose} />
+              <Button label={alert.button.toUpperCase()} primary preferred last nodeRef={ok} onPress={onClose} />
             </View>
           </View>
         </View>
