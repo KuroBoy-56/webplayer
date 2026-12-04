@@ -164,7 +164,12 @@ function App() {
       if (!alertDone.current) {
         alertDone.current = true;
         // el distribuidor puede tener los avisos apagados
-        if (features().alerts) fetchAlert(ses).then(a => a && setAlert(a)).catch(() => {});
+        if (features().alerts) fetchAlert(ses).then(a => {
+          if (!a) return;
+          // la campanita se esconde en el mismo momento (no un render después, cuando ya tomó el foco)
+          setAlertOpen(true);
+          setAlert(a);
+        }).catch(() => {});
       }
     } else if (top === 'login' || top === 'distributor') {
       alertDone.current = false;
