@@ -74,11 +74,13 @@ export type ButtonProps = {
   nextFocusDown?: number;
   nextFocusLeft?: number;
   nextFocusRight?: number;
+  // para darle el foco a mano (avisos que aparecen con la pantalla ya enfocada)
+  nodeRef?: React.Ref<any>;
 };
 
 const BORDER = 3;
 
-export function Button({ label, onPress, primary, preferred, icon, small, value, left, width, big, compact, fontSize, last, disabled, onFocus, ...next }: ButtonProps) {
+export function Button({ label, onPress, primary, preferred, icon, small, value, left, width, big, compact, fontSize, last, disabled, onFocus, nodeRef, ...next }: ButtonProps) {
   useBrandRev();
   const [focused, setFocused] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
@@ -91,6 +93,7 @@ export function Button({ label, onPress, primary, preferred, icon, small, value,
   return (
     <Animated.View style={[!last && s.btnGap, width ? { width } : null, { transform: [{ scale }] }]}>
       <Pressable
+        ref={nodeRef}
         focusable={!disabled}
         hasTVPreferredFocus={preferred}
         onPress={disabled ? undefined : onPress}
