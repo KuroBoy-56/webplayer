@@ -131,15 +131,17 @@ fun DistributorScreen(message: String?, onDone: () -> Unit) {
     ) {
         PosterWall(posters, columns = if (tv) 8 else 4)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = sidePad(), vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            // TV (como Roku, en 1080p): logo 140×132 px flotando arriba a la izquierda y la tarjeta a 110 px del borde
+            if (tv) Spacer(Modifier.height(73.dp))
+            else Row(Modifier.fillMaxWidth().padding(horizontal = sidePad(), vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 LogoHeader(height = 46.dp)
                 Spacer(Modifier.weight(1f))
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.widthIn(max = if (tv) 460.dp else 400.dp).fillMaxWidth()
-                        .background(Color(0xBF000000), RoundedCornerShape(6.dp)).padding(horizontal = if (tv) 32.dp else 24.dp, vertical = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.widthIn(max = if (tv) 467.dp else 400.dp).fillMaxWidth()
+                        .background(Color(0xBF000000), RoundedCornerShape(6.dp)).padding(horizontal = if (tv) 40.dp else 24.dp, vertical = if (tv) 20.dp else 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(stringResource(R.string.dist_number), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
@@ -181,6 +183,7 @@ fun DistributorScreen(message: String?, onDone: () -> Unit) {
             }
             Spacer(Modifier.height(40.dp))
         }
+        if (tv) LogoHeader(Modifier.padding(start = 40.dp, top = 20.dp), height = 88.dp)
     }
 }
 
