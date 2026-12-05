@@ -111,12 +111,16 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
         }
     }
     // géneros con al menos una carpeta en lo que se está viendo
-    val genres = remember(cats) { Platforms.genres.filter { (_, kw) -> Platforms.categoriesFor(cats, kw).isNotEmpty() } }
-    val shown = remember(pool, cats, sort, genre, query) {
+    val genres = remember(cats, movies, series) {
+        val gs = (movies.asSequence() + series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
+        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw) }
+    }
+    val shown = remember(pool, cats, sort, genre, query, movies, series, type) {
         var l = pool
         if (genre.isNotEmpty()) Platforms.genres.find { it.first == genre }?.let { (_, kw) ->
-            val ids = Platforms.categoriesFor(cats, kw)
-            l = l.filter { it.categoryId in ids }
+            // género por título (carpeta, `genre`, mismo nombre en otra carpeta, anime), sobre todo el catálogo del tipo
+            val all = when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series }
+            l = l.filter(Platforms.genreFilter(all, Platforms.categoriesFor(cats, kw), kw))
         }
         val q = Platforms.fold(query.trim())
         if (q.isNotEmpty()) l = l.filter { Platforms.fold(it.name).contains(q) }
