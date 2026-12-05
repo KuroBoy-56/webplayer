@@ -4,7 +4,7 @@ import { imgPath, Kind } from '../api/xtream';
 import { fold, float, isAdult, shuffle, str } from '../lib/util';
 import { pref, readJson } from '../lib/storage';
 import { Key, t } from '../lib/i18n';
-import { buildTitleIndex, lookupTitle, TitleIndex } from '../lib/titles';
+import { buildTitleIndex, lookupTitle, TitleIndex, titleKeys } from '../lib/titles';
 import { TopEntry, weekShuffle, weekTop } from './top10';
 import { blockedName, CatClass, catClass, itemLevel, rateKey, ratePass } from '../lib/kids';
 import { askVerdicts, RateNeed, verdict } from './kidsrate';
@@ -522,10 +522,7 @@ class Catalog {
         const d = this.k[k];
         if (!d) continue;
         let idx = cat ? (this.visibleCats(k).some(c => c.id === cat) ? d.byCat.get(cat) || [] : []) : p ? this.idxForKw(k, p.kw) : this.allIdx(k);
-        if (g) {
-          const inGenre = new Set(this.idxForKw(k, g.kw));
-          idx = idx.filter(i => inGenre.has(i));
-        }
+        if (g) idx = this.genreFilter(k, g, idx);
         for (const i of idx) {
           const it = d.items[i];
           all.push({ k, i, n: sort === 'az' || sort === 'za' ? fold(str(it.name)) : '', v: sort === 'az' || sort === 'za' ? 0 : this.sortKey(k, it, sort === 'rating' ? 'rating' : 'added') });
@@ -545,12 +542,53 @@ class Catalog {
     return r;
   }
 
+  // Género por título (regla del web player, includes/core.php wp_filter): carpeta del género (category_id / category_ids),
+  // campo «genre» de Xtream, mismo título en una carpeta del género, o «anime» en el nombre. Los nombres de las carpetas
+  // se arman una vez por (tipo, género) y vista del catálogo. shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
+  private gNames = new Map<string, { d: object; names: Set<string> }>();
+  private genreFilter(kind: Kind, g: Platform, idx: number[]): number[] {
+    const d = this.k[kind]!;
+    const folders = new Set<string>();
+    for (const c of this.visibleCats(kind)) if (matchesKw(c.name, g.kw)) folders.add(c.id);
+    const nk = kind + '|' + g.key;
+    let names = this.gNames.get(nk)?.d === d ? this.gNames.get(nk)!.names : undefined;
+    if (!names) {
+      names = new Set();
+      for (const id of folders) for (const i of d.byCat.get(id) || []) names.add(titleKeys(str(d.items[i]?.name)).base);
+      this.gNames.set(nk, { d, names });
+    }
+    const inFolder = (it: any) => {
+      const ids = Array.isArray(it?.category_ids) && it.category_ids.length ? it.category_ids : [it?.category_id];
+      return ids.some((id: any) => folders.has(str(id)));
+    };
+    return idx.filter(i => {
+      const it = d.items[i];
+      if (inFolder(it)) return true;
+      const gs = str(it?.genre).slice(0, 120);
+      if (gs && matchesKw(gs, g.kw)) return true;
+      if (g.key === 'anime' && fold(str(it?.name)).includes('anime')) return true;
+      return names!.size > 0 && names!.has(titleKeys(str(it?.name)).base);
+    });
+  }
+
   // géneros y plataformas que tienen alguna categoría visible (géneros: del tipo elegido)
   exploreTags(type: 'all' | 'vod' | 'series', platforms: boolean): { genres: Platform[]; platforms: Platform[] } {
     const has = (kinds: Kind[], kw: string[]) => kinds.some(k => this.visibleCats(k).some(c => matchesKw(c.name, kw)));
     const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
+    // con carpeta del género o con algún título cuyo «genre» lo nombre (una pasada por tipo, en memoria)
+    const tagged = new Set<string>();
+    {
+      for (const k of kinds) {
+        for (const it of this.k[k]?.items || []) {
+          const gs = str(it?.genre).slice(0, 120);
+          if (!gs) continue;
+          for (const g of GENRES) if (!tagged.has(g.key) && matchesKw(gs, g.kw)) tagged.add(g.key);
+          if (tagged.size === GENRES.length) break;
+        }
+      }
+    }
     return {
-      genres: GENRES.filter(g => has(kinds, g.kw)),
+      genres: GENRES.filter(g => tagged.has(g.key) || has(kinds, g.kw)),
       platforms: platforms ? PLATFORMS.filter(x => has(['vod', 'series'], x.kw)) : [],
     };
   }
