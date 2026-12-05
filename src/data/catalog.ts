@@ -4,7 +4,7 @@ import { imgPath, Kind } from '../api/xtream';
 import { fold, float, isAdult, shuffle, str } from '../lib/util';
 import { pref, readJson } from '../lib/storage';
 import { Key, lang, t } from '../lib/i18n';
-import { buildTitleIndexChunked, lookupTitle, TitleIndex } from '../lib/titles';
+import { buildTitleIndexChunked, lookupTitle, TitleIndex, titleKeys } from '../lib/titles';
 import { TopEntry, weekShuffle, weekTop } from './top10';
 import { blockedName, CatClass, catClass, itemLevel, rateKey, ratePass } from '../lib/kids';
 import { askVerdicts, RateNeed, verdict } from './kidsrate';
@@ -160,7 +160,39 @@ class Catalog {
     this.clearExplore();
   }
 
+  // Género por título (regla del web player, includes/core.php wp_filter): carpeta del género (category_id / category_ids),
+  // campo «genre» de Xtream, mismo título en una carpeta del género, o «anime» en el nombre. Los nombres de las carpetas
+  // se arman una vez por (tipo, género). shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
+  private gNames = new Map<string, Set<string>>();
+  private gTags = new Map<string, Set<string>>();
+  private genreFilter(kind: Kind, g: Platform, idx: number[]): number[] {
+    const d = this.k[kind]!;
+    const folders = new Set<string>();
+    for (const c of this.visibleCats(kind)) if (matchesKw(c.name, g.kw)) folders.add(c.id);
+    const nk = kind + '|' + g.key;
+    let names = this.gNames.get(nk);
+    if (!names) {
+      names = new Set();
+      for (const id of folders) for (const i of d.byCat.get(id) || []) names.add(titleKeys(str(d.items[i]?.name)).base);
+      this.gNames.set(nk, names);
+    }
+    const inFolder = (it: any) => {
+      const ids = Array.isArray(it?.category_ids) && it.category_ids.length ? it.category_ids : [it?.category_id];
+      return ids.some((id: any) => folders.has(str(id)));
+    };
+    return idx.filter(i => {
+      const it = d.items[i];
+      if (inFolder(it)) return true;
+      const gs = str(it?.genre).slice(0, 120);
+      if (gs && matchesKw(gs, g.kw)) return true;
+      if (g.key === 'anime' && fold(str(it?.name)).includes('anime')) return true;
+      return names!.size > 0 && names!.has(titleKeys(str(it?.name)).base);
+    });
+  }
+
   private clearExplore() {
+    this.gNames.clear();
+    this.gTags.clear();
     this.exCache.clear();
     this.exBytes = 0;
     this.exRes = null;
@@ -728,10 +760,7 @@ class Catalog {
         const d = this.k[k];
         if (!d) continue;
         let idx = cat ? (this.visibleCats(k).some(c => c.id === cat) ? d.byCat.get(cat) || [] : []) : p ? this.idxForKw(k, p.kw) : this.allIdx(k);
-        if (g) {
-          const inGenre = new Set(this.idxForKw(k, g.kw));
-          idx = idx.filter(i => inGenre.has(i));
-        }
+        if (g) idx = this.genreFilter(k, g, idx);
         const offset = k === 'series' ? 1 : 0;
         for (const i of idx) all.push(2 * i + offset);
       }
@@ -785,8 +814,23 @@ class Catalog {
   exploreTags(type: 'all' | 'vod' | 'series', platforms: boolean): { genres: Platform[]; platforms: Platform[] } {
     const has = (kinds: Kind[], kw: string[]) => kinds.some(k => this.visibleCats(k).some(c => matchesKw(c.name, kw)));
     const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
+    // con carpeta del género o con algún título cuyo «genre» lo nombre (una pasada por tipo, en memoria)
+    const gk = kinds.join();
+    let tagged = this.gTags.get(gk);
+    if (!tagged) {
+      tagged = new Set();
+      for (const k of kinds) {
+        for (const it of this.k[k]?.items || []) {
+          const gs = str(it?.genre).slice(0, 120);
+          if (!gs) continue;
+          for (const g of GENRES) if (!tagged.has(g.key) && matchesKw(gs, g.kw)) tagged.add(g.key);
+          if (tagged.size === GENRES.length) break;
+        }
+      }
+      this.gTags.set(gk, tagged);
+    }
     return {
-      genres: GENRES.filter(g => has(kinds, g.kw)),
+      genres: GENRES.filter(g => tagged!.has(g.key) || has(kinds, g.kw)),
       platforms: platforms ? PLATFORMS.filter(x => has(['vod', 'series'], x.kw)) : [],
     };
   }

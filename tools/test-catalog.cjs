@@ -150,3 +150,24 @@ test('Explorar ordena posiciones de los dos tipos y conserva dos órdenes recien
   assert.equal(catalog.exCache.size, 2);
   catalog.clear();
 });
+
+test('Explorar: plataforma + género filtra el género por título (carpetas, category_ids, genre y título repetido)', () => {
+  catalog.clear();
+  const cats = [
+    { category_id: '1', category_name: 'Netflix' },
+    { category_id: '2', category_name: 'Acción' },
+    { category_id: '3', category_name: 'Otros' },
+  ];
+  catalog.set('vod', cats, [
+    { stream_id: '1', name: 'Uno', category_id: '1', category_ids: [1, 2], added: 1 },
+    { stream_id: '2', name: 'Dos', category_id: '1', genre: 'Drama, Action', added: 2 },
+    { stream_id: '3', name: 'Tres (2020)', category_id: '1', added: 3 },
+    { stream_id: '4', name: 'Tres', category_id: '2', added: 4 },
+    { stream_id: '5', name: 'Cuatro', category_id: '1', genre: 'Comedia', added: 5 },
+    { stream_id: '6', name: 'Anime Cinco', category_id: '1', added: 6 },
+  ]);
+  const ids = (g) => catalog.explore('vod', 'az', 'netflix', g, '').items.map(x => x.id).sort();
+  assert.deepEqual(ids('accion'), ['1', '2', '3']);
+  assert.deepEqual(ids('anime'), ['6']);
+  catalog.clear();
+});
