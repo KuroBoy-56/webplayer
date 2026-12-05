@@ -255,7 +255,7 @@ object Xtream {
             backdrop = Posters.clean(s("backdrop_path")),
             cast = if (kind == Kind.LIVE) "" else s("cast").ifEmpty { s("actors") },
             tm = if (kind == Kind.LIVE) "" else s("tmdb").ifEmpty { s("tmdb_id") }.filter(Char::isDigit).takeIf { it.isNotEmpty() && it != "0" }.orEmpty(),
-            genre = if (kind == Kind.LIVE) "" else s("genre").take(80),
+            genre = if (kind == Kind.LIVE) "" else s("genre").take(120),
         )
     }
 
