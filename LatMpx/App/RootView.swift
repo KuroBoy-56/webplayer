@@ -12,6 +12,9 @@ struct RootView: View {
     @ObservedObject private var lang = L10n.shared
     /** orden de borrado de caché del panel (check_mac › cache_clear) */
     @ObservedObject private var cacheClear = CacheClear.shared
+    /** perfil elegido (Continuar viendo y Mi lista son suyos) y veredictos del perfil infantil */
+    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var kids = Kids.shared
     @State private var booted = false
     @State private var gate: Gate = .open
     @State private var distMsg: String?
@@ -46,6 +49,11 @@ struct RootView: View {
                     Xtream.clearCache()
                     state.session = s
                 }, onChangeDistributor: { wipe(nil) })
+            } else if let manage = state.profilesOpen {
+                // «¿Quién está viendo?»: sin perfil elegido no se entra a la app
+                ProfilesView(manage: manage, onChosen: chose, onBack: { state.profilesOpen = nil }, onLogout: { manualLogout = true; logout() })
+            } else if !state.profileReady {
+                Splash()
             } else {
                 MainView(onLogout: { manualLogout = true; logout() }, onChangeDistributor: { wipe(nil) })
                     .id(lang.choice)
@@ -53,6 +61,7 @@ struct RootView: View {
             if let a = alert, state.session != nil {
                 PanelAlertView(alert: a) { alert = nil }
             }
+            if let p = state.entering { ProfileEnterView(profile: p, leaving: state.enterLeaving) }
             if cacheClear.notice { CacheClearNotice() }
         }
         .onAppear(perform: boot)
@@ -64,11 +73,31 @@ struct RootView: View {
         }
         .onChange(of: phase) { p in if p == .active { resumed() } }
         .onChange(of: cacheClear.notice) { on in if on { clearCacheAndRestart() } }
+        // perfil infantil: lo que se ve se arma otra vez al cambiar de perfil y al llegar veredictos de TMDB
+        .onChange(of: profiles.current) { _ in state.applyKids() }
+        .onChange(of: kids.rev) { _ in state.applyKids() }
+        // el panel contestó 410: el perfil elegido ya no existe (eliminado en otro equipo): otra vez a la pantalla de perfiles
+        .onChange(of: profiles.gone) { _ in profileGone() }
+        // Continuar viendo, Mi lista y los avisos de partidos son del perfil elegido (y se leen otra vez al cambiar de perfil)
+        .task(id: "\(state.session != nil)|\(state.profileReady)|\(profiles.current?.id ?? "")") {
+            guard state.session != nil, state.profileReady else { return }
+            Task { await Cloud.shared.load() }
+            if !Profiles.kids { Task { await MatchAlerts.shared.refresh() } }
+        }
+        // lo dudoso del perfil infantil se le pregunta al panel en segundo plano (api/kids_rate.php), sin esperar para mostrar
+        .task(id: "\(state.session != nil)|\(profiles.current?.id ?? "")") {
+            var rounds = 0
+            while state.session != nil && Profiles.kids && rounds < 60 && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: (rounds == 0 ? 2 : 4) * 1_000_000_000)
+                let more = await Kids.askPending()
+                rounds += 1
+                if !more { try? await Task.sleep(nanoseconds: 30_000_000_000) }
+            }
+        }
         .task(id: state.session) {
             ErrorReport.prepareCrash()
             guard let s = state.session else { return }
-            Task { await Cloud.shared.load() }
-            Task { await MatchAlerts.shared.refresh() }
+            Task { await startProfiles(s) }
             Task { let a = await Alerts.forLaunch(s); await MainActor.run { alert = a } }
             await state.loadCatalog(s)
             // con la app abierta el panel se vuelve a consultar cada 10 min (poll: no cuenta como otra apertura):
@@ -79,6 +108,80 @@ struct RootView: View {
             }
         }
         .onAppear { PlayerPresenter.bind(state, tenant) }
+    }
+
+    /**
+     * Perfiles (docs/PERFILES.md del panel): al entrar se leen. Apagados, una sola conexión, DEMO o el panel sin respuesta
+     * en 12 s: directo al principal, como siempre (la app nunca se queda esperando). Si no, «¿Quién está viendo?».
+     */
+    private func startProfiles(_ s: Session) async {
+        await MainActor.run { state.profileReady = false; state.profilesOpen = nil; Profiles.shared.choose(nil); Kids.resetPending() }
+        if Cloud.shared.demo { await MainActor.run { state.profileReady = true }; return }
+        let max = Int(s.maxCons) ?? 0
+        let r: Profiles.Outcome? = await withTaskGroup(of: Profiles.Outcome?.self) { g in
+            g.addTask { await Profiles.shared.load(max: max) }
+            g.addTask { try? await Task.sleep(nanoseconds: 12_000_000_000); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first
+        }
+        await MainActor.run {
+            guard state.session == s else { return }
+            if case .ok(let st)? = r, st.enabled, st.max > 1, !st.profiles.isEmpty {
+                state.profilesData = st
+                state.profilesFromAccount = false
+                state.profilesOpen = false
+            } else { state.profileReady = true }
+        }
+    }
+
+    /** se eligió un perfil (nil = perfiles apagados: nada que mostrar): el avatar va al centro con el circulito mientras se arma todo */
+    private func chose(_ p: Profiles.Profile?) {
+        if let p = p { state.entering = p }
+        Task { @MainActor in
+            let t0 = Date()
+            Profiles.shared.choose(p)
+            Cloud.shared.clear()
+            // perfil infantil: el catálogo se recorta antes de dejar la pantalla de perfiles (nunca se ve el completo)
+            Kids.resetPending()
+            state.applyKids()
+            // Inicio se arma detrás recién cuando el avatar llegó al centro y el fondo ya tapa todo
+            if p != nil { try? await Task.sleep(nanoseconds: 520_000_000) }
+            state.enterLeaving = false
+            state.stacks = [:]; state.tab = .home
+            state.profilesOpen = nil
+            state.profileReady = true
+            guard p != nil else { return }
+            // Inicio se arma debajo: el circulito (con el porcentaje) sigue hasta que está todo el catálogo (películas, series
+            // y canales), mínimo 5 s y como mucho 90 s; así al entrar no queda nada cargando
+            while state.entering != nil && Date().timeIntervalSince(t0) < 90 && (state.catalogBusy || Date().timeIntervalSince(t0) < 5) {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            // todo listo: el avatar va a su lugar en la barra de Inicio y el contenido aparece debajo
+            state.enterLeaving = true
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            state.entering = nil
+            state.enterLeaving = false
+        }
+    }
+
+    /** 410: el perfil elegido ya no existe; se vuelve a leer la lista (sin respuesta, la última: nunca se pasa solo al principal,
+     *  podía ser un perfil infantil) */
+    private func profileGone() {
+        guard let s = state.session else { return }
+        Task { @MainActor in
+            let r = await Profiles.shared.load(max: Int(s.maxCons) ?? 0)
+            var st = state.profilesData
+            if case .ok(let n) = r { st = n }
+            Profiles.shared.choose(nil)
+            Cloud.shared.clear()
+            if let st = st, st.enabled, st.max > 1, !st.profiles.isEmpty {
+                state.stacks = [:]; state.tab = .home
+                state.profilesData = st
+                state.profilesFromAccount = false
+                state.profilesOpen = false
+            }
+        }
     }
 
     private func boot() {
@@ -102,6 +205,7 @@ struct RootView: View {
 
     private func clearAll() {
         NativePlayer.shared.close()
+        Profiles.shared.choose(nil); Kids.resetPending()
         Store.logout(); Alerts.reset(); alert = nil; Xtream.clearCache(); Cloud.shared.clear(); MatchAlerts.shared.clear()
         Task { await PanelEpg.shared.clear() }
         state.reset(); state.session = nil
@@ -119,7 +223,7 @@ struct RootView: View {
             while state.play != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
             NativePlayer.shared.close()
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            Alerts.reset(); alert = nil; Cloud.shared.clear()
+            Alerts.reset(); alert = nil; Cloud.shared.clear(); Profiles.shared.choose(nil)
             await PanelEpg.shared.clear()
             StreamEngine.reset()
             state.reset(); state.session = nil
@@ -173,7 +277,7 @@ struct RootView: View {
     private func resumed() {
         guard booted else { return }
         state.refresh += 1
-        if state.session != nil { Task { await Cloud.shared.load() }; Task { await MatchAlerts.shared.refresh() } }
+        if state.session != nil && state.profileReady { Task { await Cloud.shared.load() }; if !Profiles.kids { Task { await MatchAlerts.shared.refresh() } } }
         if Tenant.active && (tenant.due() || tenant.brand?.expired() == true) { guardTenant() }
         recheck(after: 15 * 60)
     }

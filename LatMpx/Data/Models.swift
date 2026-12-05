@@ -26,6 +26,8 @@ struct Item: Codable, Hashable, Identifiable {
     /** id de TMDB que manda el servidor (tmdb / tmdb_id): una sola carátula por título en el panel (PanelImg).
      *  Opcional: el catálogo guardado de antes no lo trae y se sigue leyendo igual. */
     var tmdb: String? = nil
+    /** género del servidor (solo películas y series): el filtro del perfil infantil; opcional como tmdb (catálogo guardado de antes) */
+    var genre: String? = nil
 
     /** clave única para progreso y favoritos */
     var key: String { "\(kind.rawValue):\(id)" }

@@ -135,7 +135,13 @@ final class Cloud: ObservableObject {
     func load() async {
         // demo: no hay "Continuar viendo" ni "Mi lista"
         if demo { clearLists(); return }
-        guard let r = await call({ t in await Net.get(self.api + "?v=2&token=" + urlEnc(t)) }), let j = r.json() else { return }
+        // perfiles: Continuar viendo y Mi lista del perfil elegido (sin perfil, los del principal)
+        let prof = Profiles.param
+        guard let r = await call({ t in await Net.get(self.api + "?v=2&token=" + urlEnc(t) + (prof.isEmpty ? "" : "&profile=" + urlEnc(prof))) }) else { return }
+        // 410: ese perfil ya no existe (eliminado en otro equipo): a «¿Quién está viendo?»
+        if r.code == 410 { Profiles.shared.onGone(prof); return }
+        // mientras tanto se eligió otro perfil: esto ya no es suyo
+        guard prof == Profiles.param, let j = r.json() else { return }
         // caché de imágenes del panel encendida o apagada por el dueño (vale desde las próximas carátulas)
         if j["img"] != nil { PanelImg.on = j.b("img", true) }
         if j.b("demo") { return } // rememberDemo ya vació las listas
@@ -241,7 +247,12 @@ final class Cloud: ObservableObject {
     private func post(_ body: JObj) {
         if demo { return } // la demo no escribe nada en el panel
         let api = self.api
-        Task.detached { _ = await self.call { t in var b = body; b["token"] = t; return await Net.postJson(api, b) } }
+        // el perfil de cuando se hizo el cambio (no se manda a otro perfil si se cambia mientras tanto)
+        let prof = Profiles.param
+        Task.detached {
+            let r = await self.call { t in var b = body; b["token"] = t; if !prof.isEmpty { b["profile"] = prof }; return await Net.postJson(api, b) }
+            if r?.code == 410 { Profiles.shared.onGone(prof) }
+        }
     }
 
     /* ---------- favoritos ---------- */

@@ -9,10 +9,13 @@ import SwiftUI
 struct PhoneTopBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tenant: Tenant
+    @ObservedObject private var profiles = Profiles.shared
     let current: Tab?
     var solid = false
     var pad: CGFloat = 16
 
+    /** perfil infantil: sin Deportes ni descargas (profiles.current hace que se vuelva a dibujar al cambiar de perfil) */
+    private var kids: Bool { profiles.current != nil && Profiles.kids }
     private var big: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private var title: String {
         switch current {
@@ -28,17 +31,23 @@ struct PhoneTopBar: View {
                 LogoHeader(height: big ? 40 : 34)
                 Text(title).font(.system(size: big ? 32 : 28, weight: .bold)).foregroundColor(.white).lineLimit(1)
                 Spacer()
-                Button { state.push(.downloads) } label: {
-                    Image(systemName: "arrow.down.to.line").font(.system(size: big ? 24 : 21, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel(tr("Mis descargas"))
+                // campanita con los avisos de partidos (como Android: con perfiles, sin el infantil y con Deportes)
+                if tenant.sportsEnabled && profiles.current != nil && !kids { BellButton(big: big) }
+                if !kids {
+                    Button { state.push(.downloads) } label: {
+                        Image(systemName: "arrow.down.to.line").font(.system(size: big ? 24 : 21, weight: .semibold)).foregroundColor(.white)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel(tr("Mis descargas"))
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     if current != nil { TopChip(text: "✕", big: big) { state.open(.home) }.accessibilityLabel(tr("Inicio")) }
                     TopChip(text: tr("Series"), selected: current == .series, big: big) { state.open(.series) }
                     TopChip(text: tr("Películas"), selected: current == .movies, big: big) { state.open(.movies) }
-                    if tenant.sportsEnabled { TopChip(text: tr("Deportes"), big: big) { state.push(.sports) } }
+                    // con perfiles (no el infantil): Explorar, como el chip «Categorías» de Android
+                    if profiles.current != nil && !kids { TopChip(text: tr("Categorías"), big: big) { state.push(.browse(tr("Explorar"), .movie, [BrowseView.allMark])) } }
+                    if tenant.sportsEnabled && !kids { TopChip(text: tr("Deportes"), big: big) { state.push(.sports) } }
                     TopChip(text: tr("Mi lista"), big: big) { state.push(.saved(false)) }
                 }
             }

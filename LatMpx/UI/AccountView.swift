@@ -16,6 +16,8 @@ struct AccountView: View {
     @ObservedObject private var matchAlerts = MatchAlerts.shared
     @State private var teamsOpen = false
     @State private var aboutOpen = false
+    /** perfil elegido: «Cambiar perfil» y «Administrar perfiles» */
+    @ObservedObject private var profiles = Profiles.shared
 
     var body: some View {
         GeometryReader { g in
@@ -59,21 +61,31 @@ struct AccountView: View {
                         }
                     }
                     section(tr("Configuración de la aplicación")) {
+                        if let prof = profiles.current {
+                            setting("person.crop.circle", tr("Cambiar perfil"), prof.name) { state.openProfiles(manage: false) }
+                            Divider().background(Color(hex: 0x333333))
+                            setting("person.2", tr("Administrar perfiles"), "") { state.openProfiles(manage: true) }
+                            Divider().background(Color(hex: 0x333333))
+                        }
                         setting("lock.fill", tr("Control parental"), tr("Activado · el PIN lo administra el panel")) { pinOpen = true }
                         Divider().background(Color(hex: 0x333333))
-                        // películas y episodios guardados para ver sin internet
-                        let done = dl.entries.filter { $0.state == .done }.count
-                        let busy = dl.entries.filter { $0.state == .running || $0.state == .queued }.count
-                        setting("arrow.down.circle", tr("Mis descargas"), busy > 0 ? tr("%d listas · %d descargando", done, busy) : done > 0 ? tr("%d para ver sin internet", done) : tr("Películas y episodios para ver sin internet")) {
-                            state.push(.downloads)
+                        if !Profiles.kids {
+                            // películas y episodios guardados para ver sin internet
+                            let done = dl.entries.filter { $0.state == .done }.count
+                            let busy = dl.entries.filter { $0.state == .running || $0.state == .queued }.count
+                            setting("arrow.down.circle", tr("Mis descargas"), busy > 0 ? tr("%d listas · %d descargando", done, busy) : done > 0 ? tr("%d para ver sin internet", done) : tr("Películas y episodios para ver sin internet")) {
+                                state.push(.downloads)
+                            }
+                            Divider().background(Color(hex: 0x333333))
                         }
-                        Divider().background(Color(hex: 0x333333))
-                        if matchAlerts.enabled {
+                        if matchAlerts.enabled && !Profiles.kids {
                             setting("bell.badge", tr("Equipos favoritos"), matchAlerts.teams.isEmpty ? tr("Avisos 30 y 10 minutos antes y al empezar") : matchAlerts.teams.map { $0.name }.joined(separator: ", ")) {
                                 teamsOpen = true
                             }
                             Divider().background(Color(hex: 0x333333))
                         }
+                        // «En vivo ahora» de Inicio: deporte preferido, eventos favoritos y tarjetas de plataformas
+                        SportPrefsSection()
                         // idioma de la app: automático (el del equipo) o uno fijo; se aplica al momento
                         setting("globe", tr("Idioma de la app"), L10n.label(lang.choice)) { langOpen = true }
                         Divider().background(Color(hex: 0x333333))

@@ -18,6 +18,12 @@ struct SportEvent: Hashable, Identifiable {
     /** nombre del local y del visitante en el idioma de la app (api/sports_fixtures.php "hn" / "an"; vacío = el de TheSportsDB) */
     var homeLabel = ""
     var awayLabel = ""
+    /** en vivo (api/sports_live.php "pr"): minuto o periodo tal como lo da TheSportsDB ("67", "Q3 5:21", "HT") */
+    var progress = ""
+    /** todavía no empieza (api/sports_live.php?next=1, los próximos de «En vivo ahora»): sin marcador, con su hora */
+    var soon = false
+    /** póster del evento sin dos equipos (api/sports_live.php "th": peleas, motor, golf…) */
+    var poster = ""
 }
 
 struct SportInfo: Hashable { let label: String; let icon: String; let minutes: Int }
@@ -43,6 +49,8 @@ struct SportsData {
     var fixturesRev = 0
     /** «Solo los canales del servidor IPTV» del panel ("chan": "iptv"): en cada partido solo se nombran los que el cliente tiene */
     var iptvOnly = false
+    /** copas internacionales y de selecciones del panel (Champions, Libertadores, Mundial…) para «Eventos favoritos» */
+    var cups: [FavLeague] = []
 }
 
 /** canales de un partido en la lista del cliente: el automático, cada canal que lo transmite (el del cliente o nil), los
@@ -52,6 +60,8 @@ struct SportMatch {
     let teams: Item?
     let tv: [(TvChannel, Item?)]
     var epg: [Item] = []
+    /** best es solo un canal habitual (sin agenda, guía ni equipos): «En vivo ahora» no lo usa */
+    var guess = false
 
     /** todos los del cliente, sin repetir: el automático primero */
     func owned() -> [Item] {
@@ -102,14 +112,8 @@ enum Sports {
         return parse(j)
     }
 
-    static func parse(_ j: JObj) -> SportsData {
-        zone = .current
-        let events = j.objs("events").compactMap(event).sorted { $0.start < $1.start }
-        var sports: [String: SportInfo] = [:]
-        if let so = j.o("sports") {
-            for (k, v) in so { if let o = v as? JObj { sports[k] = SportInfo(label: o.s("label").ifEmpty(k), icon: o.s("icon"), minutes: o.i("minutes") > 0 ? o.i("minutes") : 120) } }
-        }
-        let m = j.o("match")
+    /** las reglas de "match" de api/sports.php y api/sports_live.php (nil = las de fábrica) */
+    static func rulesOf(_ m: JObj?) -> MatchRules {
         let stopArr = (m?.a("stop") ?? []).compactMap { $0 as? String }
         var alias: [String: String] = [:]
         for (k, v) in m?.o("alias") ?? [:] { alias[norm(k)] = norm((v as? String) ?? "") }
@@ -117,14 +121,25 @@ enum Sports {
         if ev.isEmpty || Rx.get(ev, true) == nil { ev = defaultEventCat }
         let sc = m?.o("scoring")
         func w(_ k: String, _ d: Int) -> Int { sc?[k] == nil ? d : sc!.i(k) }
-        let rules = MatchRules(stop: stopArr.isEmpty ? defaultStop : Set(stopArr), alias: alias, eventCategory: ev,
-                               fullName: w("fullName", 2), token: w("token", 1), teamWeight: w("teamWeight", 10), bothTeamsBonus: w("bothTeamsBonus", 15),
-                               leagueBonus: w("leagueBonus", 3), eventCategoryBonus: w("eventCategoryBonus", 6), singleTokenWeight: w("singleTokenWeight", 8))
+        return MatchRules(stop: stopArr.isEmpty ? defaultStop : Set(stopArr), alias: alias, eventCategory: ev,
+                          fullName: w("fullName", 2), token: w("token", 1), teamWeight: w("teamWeight", 10), bothTeamsBonus: w("bothTeamsBonus", 15),
+                          leagueBonus: w("leagueBonus", 3), eventCategoryBonus: w("eventCategoryBonus", 6), singleTokenWeight: w("singleTokenWeight", 8))
+    }
+
+    static func parse(_ j: JObj) -> SportsData {
+        zone = .current
+        let events = j.objs("events").compactMap(event).sorted { $0.start < $1.start }
+        var sports: [String: SportInfo] = [:]
+        if let so = j.o("sports") {
+            for (k, v) in so { if let o = v as? JObj { sports[k] = SportInfo(label: o.s("label").ifEmpty(k), icon: o.s("icon"), minutes: o.i("minutes") > 0 ? o.i("minutes") : 120) } }
+        }
+        let rules = rulesOf(j.o("match"))
         let tb = j.o("tables"), fx = j.o("fixtures")
         return SportsData(events: events, sports: sports, rules: rules,
                           tablesOn: tb?.b("on") ?? false, tablesRev: tb?.i("t") ?? 0,
                           fixturesOn: fx?.b("on") ?? false, nationsOn: (fx?.b("on") ?? false) && (fx?.b("nat") ?? false), fixturesRev: fx?.i("t") ?? 0,
-                          iptvOnly: j.s("chan") == "iptv")
+                          iptvOnly: j.s("chan") == "iptv",
+                          cups: j.objs("cups").compactMap { o -> FavLeague? in o.s("id").isEmpty ? nil : FavLeague(id: o.s("id"), name: o.s("n"), sport: o.s("sp")) })
     }
 
     /** un partido de la agenda o del JSON de 21 días (mismos campos; "l" = liga de Equipos / Selecciones) */
@@ -134,7 +149,7 @@ enum Sports {
         let tv = e.objs("tv").compactMap { t -> TvChannel? in t.s("n").isEmpty ? nil : TvChannel(name: t.s("n"), country: t.s("c")) }
         return SportEvent(id: e.s("id"), sport: e.s("sp"), league: e.s("lg"), leagueBadge: e.s("lb"), title: e.s("ev"), home: e.s("h"), away: e.s("a"),
                           homeBadge: e.s("hb"), awayBadge: e.s("ab"), homeScore: e.s("hs"), awayScore: e.s("as"), start: st, venue: e.s("v"),
-                          status: e.s("st"), postponed: e.b("pp"), tv: tv, leagueId: e.s("l"),
+                          status: e.s("st"), postponed: e.b("pp"), tv: tv, leagueId: e.s("l").ifEmpty(e.s("li")),
                           tvh: e.objs("tvh").compactMap { t -> TvChannel? in t.s("n").isEmpty ? nil : TvChannel(name: t.s("n"), country: t.s("c"), usual: true) },
                           homeLabel: e.s("hn"), awayLabel: e.s("an"))
     }
@@ -453,7 +468,7 @@ enum Sports {
         let tv = (usual ? ev.tvh : ev.tv).map { t in (t, findTv(t, ix)) }
         let teams = find(ev, ix, r)
         let owned = tv.first(where: { $0.1 != nil })?.1
-        return SportMatch(best: usual ? (teams ?? owned) : (owned ?? teams), teams: teams, tv: tv)
+        return SportMatch(best: usual ? (teams ?? owned) : (owned ?? teams), teams: teams, tv: tv, guess: usual && teams == nil && owned != nil)
     }
 
     /** El canal del partido: el primero de sus canales de TV que tiene el cliente; si no, por equipos o nombre del evento. */

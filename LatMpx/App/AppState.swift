@@ -77,12 +77,85 @@ final class AppState: ObservableObject {
     @Published var refresh = 0
     /** Cuenta › «Actualizar catálogo» en curso (no se repite y el botón lo dice) */
     @Published var catalogReloading = false
+    /** el catálogo se está bajando o renovando (loadCatalog) y cuántos tipos (películas, series, canales) ya terminaron: el
+     *  porcentaje de la carga del perfil (ProfileEnterView) */
+    @Published var catalogBusy = false
+    @Published var catalogDone = 0
+
+    /* ---------- perfiles (docs/PERFILES.md del panel) ---------- */
+    /** pantalla de perfiles abierta: false = elegir, true = administrar (nil = cerrada) */
+    @Published var profilesOpen: Bool?
+    /** abierta desde Cuenta (Atrás vuelve a la app) o al entrar */
+    @Published var profilesFromAccount = false
+    /** lo último que mandó el panel (api/profiles.php) */
+    @Published var profilesData: Profiles.Info?
+    /** el perfil ya se eligió (o no hay perfiles): ya se pueden leer Continuar viendo y Mi lista y entrar a la app */
+    @Published var profileReady = false
+    /** el perfil recién elegido: su avatar en el centro con el circulito hasta que Inicio está listo (ProfileEnterView) */
+    @Published var entering: Profiles.Profile?
+    /** todo listo: el avatar de la carga va a su lugar en la barra antes de quitarse */
+    @Published var enterLeaving = false
+
+    func openProfiles(manage: Bool) {
+        profilesFromAccount = true
+        profilesOpen = manage
+    }
+
+    /* ---------- catálogo completo y lo que se ve (perfil infantil: Kids.swift) ---------- */
+    private var allCats: [Kind: [Category]] = [:]
+    private var allItems: [Kind: [Item]] = [:]
+    /** cada armado de un tipo lleva un número: uno viejo que termina después de uno nuevo no pisa lo nuevo */
+    private var showGen: [Kind: Int] = [:]
+    /** claves de lo que se ve (con un perfil infantil, una ficha de otra cosa no se abre) */
+    private var shownKeys: Set<String> = []
+
+    /** perfil infantil: ¿se puede abrir? (sin perfil infantil, todo) */
+    func allowed(_ item: Item) -> Bool { !Profiles.kids || shownKeys.contains(item.key) }
+
+    /** perfil infantil sin canales de niños en la lista: TV en vivo no aparece */
+    var hideLive: Bool { Profiles.kids && live.isEmpty && !catalogBusy }
+
+    /** el perfil cambió o llegaron veredictos de TMDB: se vuelve a armar todo lo que se ve */
+    func applyKids() { for k in [Kind.movie, .series, .live] { show(k) } }
+
+    private func show(_ kind: Kind) {
+        showGen[kind, default: 0] += 1
+        let gen = showGen[kind] ?? 0
+        let cats = allCats[kind] ?? [], items = allItems[kind] ?? []
+        guard Profiles.kids else { assign(kind, cats, items, kids: false); return }
+        // perfil infantil sin catálogo todavía: nada (nunca las categorías sin filtrar)
+        if items.isEmpty { assign(kind, [], items, kids: true); return }
+        Task { @MainActor in
+            let r = await Task.detached(priority: .userInitiated) { Kids.filter(kind, cats, items) }.value
+            if gen == self.showGen[kind] { self.assign(kind, r.0, r.1, kids: true) }
+        }
+    }
+
+    private func assign(_ kind: Kind, _ cats: [Category], _ items: [Item], kids: Bool) {
+        switch kind {
+        case .movie: if !cats.isEmpty || kids { movieCats = cats }; movies = items
+        case .series: if !cats.isEmpty || kids { seriesCats = cats }; series = items
+        case .live: if !cats.isEmpty || kids { liveCats = cats }; live = items
+        }
+        shownKeys = kids ? Set((movies + series + live).map { $0.key }) : []
+    }
 
     func path(_ t: Tab) -> Binding<[Route]> {
         Binding(get: { self.stacks[t] ?? [] }, set: { self.stacks[t] = $0 })
     }
 
-    func push(_ r: Route) { stacks[tab, default: []].append(r) }
+    func push(_ r: Route) {
+        // lo que no pasa el filtro infantil no se abre aunque llegue por otro camino (Continuar viendo de otro equipo…);
+        // el perfil infantil tampoco tiene Deportes, búsqueda ni descargas
+        if Profiles.kids {
+            switch r {
+            case .detail(let it): if !allowed(it) { return }
+            case .sports, .search, .downloads: return
+            default: break
+            }
+        }
+        stacks[tab, default: []].append(r)
+    }
     func pop() { if !(stacks[tab]?.isEmpty ?? true) { stacks[tab]?.removeLast() } }
 
     func open(_ t: Tab) {
@@ -93,7 +166,9 @@ final class AppState: ObservableObject {
     func reset() {
         stacks = [:]; tab = .home; play = nil
         movies = []; series = []; live = []; movieCats = []; seriesCats = []; liveCats = []
+        allCats = [:]; allItems = [:]; shownKeys = []; showGen = [:]
         indexCache = [:]
+        profilesOpen = nil; profilesData = nil; profileReady = false; entering = nil; enterLeaving = false; profilesFromAccount = false
     }
 
     /* ---------- índices del catálogo (se calculan una vez por catálogo, no en cada redibujo) ---------- */
@@ -198,11 +273,9 @@ final class AppState: ObservableObject {
     /* ---------- catálogo ---------- */
     private func put(_ kind: Kind, _ cats: [Category], _ items: [Item]) {
         indexCache[kind] = nil
-        switch kind {
-        case .movie: if !cats.isEmpty { movieCats = cats }; movies = items
-        case .series: if !cats.isEmpty { seriesCats = cats }; series = items
-        case .live: if !cats.isEmpty { liveCats = cats }; live = items
-        }
+        if !cats.isEmpty { allCats[kind] = cats }
+        allItems[kind] = items
+        show(kind)
     }
 
     /**
@@ -235,8 +308,10 @@ final class AppState: ObservableObject {
     @MainActor
     func loadCatalog(_ s: Session) async {
         let kinds: [Kind] = [.movie, .series, .live]
+        catalogBusy = true; catalogDone = 0
+        defer { catalogBusy = false }
         for k in kinds { if let c = Xtream.cached(s, k) { put(k, c.0, c.1) } }
-        loading = movies.isEmpty
+        loading = (allItems[.movie] ?? []).isEmpty
         await withTaskGroup(of: (Kind, ([Category], [Item])?).self) { g in
             for k in kinds {
                 g.addTask {
@@ -248,17 +323,18 @@ final class AppState: ObservableObject {
                 guard session == s else { continue }
                 if let r = r { put(k, r.0, r.1) }
                 if k == .movie { loading = false }
+                catalogDone += 1
             }
         }
         // categorías que faltan (catálogo guardado sin categorías)
-        for k in kinds where (k == .movie ? movieCats : k == .series ? seriesCats : liveCats).isEmpty {
+        for k in kinds where (allCats[k] ?? []).isEmpty {
             let c = await Xtream.categories(s, k)
-            if session == s && !c.isEmpty { put(k, c, k == .movie ? movies : k == .series ? series : live) }
+            if session == s && !c.isEmpty { put(k, c, allItems[k] ?? []) }
         }
         loading = false
         // sin nada de un tipo: el servidor IPTV no respondió (o la línea no lo trae)
         guard session == s else { return }
-        let empty = kinds.filter { (k: Kind) -> Bool in (k == .movie ? movies : k == .series ? series : live).isEmpty }
+        let empty = kinds.filter { (k: Kind) -> Bool in (allItems[k] ?? []).isEmpty }
         if !empty.isEmpty {
             let names = empty.map { $0 == .movie ? "películas" : $0 == .series ? "series" : "canales" }.joined(separator: ", ")
             ErrorReport.report("network", "No se pudo cargar: \(names)", detail: "servidor \(s.dnsName)", screen: "catalogo")

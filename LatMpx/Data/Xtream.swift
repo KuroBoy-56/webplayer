@@ -194,7 +194,8 @@ enum Xtream {
             added: Int64(kind == .series ? o.s("last_modified") : o.s("added")) ?? 0,
             plot: o.s("plot"), epgId: o.s("epg_channel_id"), backdrop: Posters.clean(bd),
             cast: kind == .live ? "" : o.s("cast").ifEmpty(o.s("actors")),
-            tmdb: tm.isEmpty || tm == "0" ? nil : tm
+            tmdb: tm.isEmpty || tm == "0" ? nil : tm,
+            genre: kind == .live ? nil : String(o.s("genre").prefix(120))
         )
     }
 

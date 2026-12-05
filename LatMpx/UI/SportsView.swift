@@ -50,6 +50,11 @@ struct SportsView: View {
     @State private var menu: SpMenu?
     @State private var typing = false
     @State private var typed = ""
+    /** mantener presionada una tarjeta: activar o quitar los avisos de ese partido */
+    @State private var alertFor: SportEvent?
+    @ObservedObject private var ma = MatchAlerts.shared
+    /** Cuenta › Deporte preferido y Eventos favoritos: los en vivo de esos primero */
+    @ObservedObject private var prefs = SportsLive.shared
 
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -71,6 +76,16 @@ struct SportsView: View {
         }
         .onReceive(timer) { _ in now = Date().timeIntervalSince1970 }
         .sheet(item: $menu) { m in SportMenuSheet(menu: m) }
+        .confirmationDialog(alertFor.map { MatchAlerts.title($0) } ?? "", isPresented: Binding(get: { alertFor != nil }, set: { if !$0 { alertFor = nil } }),
+                            titleVisibility: .visible, presenting: alertFor) { e in
+            // empieza en 5 minutos o menos: no se puede activar, solo se explica
+            if ma.isMarked(e.id) || !MatchAlerts.tooLate(e) {
+                Button(tr(ma.isMarked(e.id) ? "Quitar las notificaciones de este evento" : "Activar notificaciones para este evento")) { toggleAlert(e) }
+            }
+            Button(tr("Cerrar"), role: .cancel) {}
+        } message: { e in
+            if !ma.isMarked(e.id) && MatchAlerts.tooLate(e) { Text(tr("Los avisos solo se pueden activar en partidos que empiezan en más de 5 minutos.")) }
+        }
         .alert(tr("Buscar canal, equipo o evento…"), isPresented: $typing) {
             TextField(tr("Canal, equipo o evento"), text: $typed)
             Button(tr("Buscar")) { let q = typed.trimmed; if !q.isEmpty { findChans(q) } }
@@ -129,6 +144,7 @@ struct SportsView: View {
         if g.isEmpty { return m }
         m.epg = g
         m.best = m.tv.first(where: { $0.1 != nil && !$0.0.usual })?.1 ?? g.first
+        m.guess = false
         return m
     }
 
@@ -259,18 +275,34 @@ struct SportsView: View {
     private func content(_ d: SportsData, _ size: CGSize) -> some View {
         let pad = sidePad(size)
         let todayKey = dayKey(now), tomorrowKey = dayKey(now + 86400)
-        let cur: SpTab = tab == .tomorrow ? .tomorrow : .today
-        // Hoy: los de hoy y los que siguen en vivo; Mañana: los de mañana. En vivo, después por hora y al final los terminados
+        let finTab = Profiles.now != nil
+        let cur: SpTab = tab == .tomorrow ? .tomorrow : (tab == .finished && finTab ? .finished : .today)
+        // Hoy: los de hoy y los que siguen en vivo; Mañana: los de mañana. En vivo, después por hora y al final los terminados.
+        // Con perfiles, Finalizados: los de hoy ya terminados (el último primero; a las 00:00 se vacía) y Hoy sin ellos
         var liveL: [SportEvent] = [], nextL: [SportEvent] = [], doneL: [SportEvent] = []
         for e in d.events.filter({ sport.isEmpty || $0.sport == sport }).sorted(by: { $0.start < $1.start }) {
             let st = Sports.status(e, d.sports[e.sport], now)
             let day = dayKey(e.start)
+            if cur == .finished { if day == todayKey && st == .fin { doneL.insert(e, at: 0) }; continue }
+            if finTab && cur == .today && st == .fin { continue }
             if !((cur == .today && (day == todayKey || st == .live)) || (cur == .tomorrow && day == tomorrowKey)) { continue }
             switch st {
             case .live: liveL.append(e)
             case .soon: nextL.append(e)
             default: doneL.append(e)
             }
+        }
+        // Cuenta › Deporte preferido y Eventos favoritos (con perfiles, sin el infantil): los en vivo de esos primero
+        let favOn = Profiles.now != nil && !Profiles.kids
+        _ = prefs.prefRev
+        let favSport = favOn ? Store.preferredSport : ""
+        let favLeagues = favOn ? Set(Store.liveLeagues.map { $0.id }) : []
+        func rank(_ e: SportEvent) -> Int {
+            if !e.leagueId.isEmpty && favLeagues.contains(e.leagueId) { return 0 }
+            return !favSport.isEmpty && e.sport.caseInsensitiveCompare(favSport) == .orderedSame ? 1 : 2
+        }
+        if !favSport.isEmpty || !favLeagues.isEmpty {
+            liveL = liveL.enumerated().sorted { rank($0.element) != rank($1.element) ? rank($0.element) < rank($1.element) : $0.offset < $1.offset }.map { $0.element }
         }
         let rows = liveL + nextL + doneL
         var sportKeys: [String] = []
@@ -305,15 +337,32 @@ struct SportsView: View {
                 LazyVGrid(columns: cols, spacing: 8) {
                     ForEach(rows) { e in
                         let c = chanOf(e, d, withDate: false)
-                        SportCard(event: e, info: d.sports[e.sport], now: now, chan: c.0, chanFound: c.1, tvLine: tvLine(e, d)) { open(e) }
+                        SportCard(event: e, info: d.sports[e.sport], now: now, chan: c.0, chanFound: c.1, tvLine: tvLine(e, d), onLong: {
+                            if Profiles.now != nil && !Profiles.kids && ma.canAsk(e) { alertFor = e }
+                        }, onWatch: { open(e) })
                     }
                 }
                 if rows.isEmpty {
-                    Text(tr("No hay partidos para mostrar.")).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Text(cur == .finished ? tr("Todavía no terminó ningún evento hoy. Aquí aparecen los de hoy cuando terminan (se vacía a las 00:00).") : tr("No hay partidos para mostrar."))
+                        .font(.system(size: cur == .finished ? 16 : 20, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.vertical, 60)
                 }
             }
             .padding(.horizontal, pad).padding(.vertical, 16)
+        }
+    }
+
+    /** activa o quita los avisos del partido (30 y 10 minutos antes y al empezar), aquí y en la nube */
+    private func toggleAlert(_ e: SportEvent) {
+        let on = !ma.isMarked(e.id)
+        Task { @MainActor in
+            switch await ma.setEvent(e, on: on) {
+            case .ok:
+                state.toast = tr(on ? "Te avisaremos 30 y 10 minutos antes y cuando empiece" : "Aviso quitado")
+                if on && ma.permission == nil { _ = await ma.requestPermission() }
+            case .off: state.toast = tr("No se pudo guardar. Inténtalo de nuevo.")
+            case .fail(let m): state.toast = m ?? tr("No se pudo guardar. Inténtalo de nuevo.")
+            }
         }
     }
 
@@ -348,7 +397,7 @@ struct SportsView: View {
 }
 
 /** Menú del partido (o de una búsqueda): las opciones en una lista; en verde los canales que tiene el cliente. */
-private struct SportMenuSheet: View {
+struct SportMenuSheet: View {
     let menu: SpMenu
     @Environment(\.dismiss) private var dismiss
 
@@ -407,7 +456,10 @@ struct SportCard: View {
     var chanFound = false
     /** «En TV: …» (nil = los canales del partido como antes; "" = ninguno) */
     var tvLine: String? = nil
+    /** mantener presionada la tarjeta: avisos del partido (nil = sin avisos) */
+    var onLong: (() -> Void)? = nil
     let onWatch: () -> Void
+    @ObservedObject private var ma = MatchAlerts.shared
 
     var body: some View {
         let st = Sports.status(event, info, now)
@@ -416,6 +468,8 @@ struct SportCard: View {
             HStack {
                 Text("\(info?.icon ?? "") \(event.league.ifEmpty(info?.label ?? event.sport))").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.muted).lineLimit(1)
                 Spacer()
+                // con aviso activado: campanita junto al estado
+                if ma.isMarked(event.id) { Image(systemName: "bell.fill").font(.system(size: 13)).foregroundColor(Color(hex: 0xFFC107)) }
                 pill(st)
             }
             if !event.home.isEmpty && !event.away.isEmpty {
@@ -452,6 +506,7 @@ struct SportCard: View {
         // toda la tarjeta abre el menú del partido (como Android TV), no solo el botón
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .onTapGesture(perform: onWatch)
+        .onLongPressGesture(minimumDuration: 0.5) { onLong?() }
     }
 
     private func team(_ name: String, _ badge: String) -> some View {

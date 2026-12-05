@@ -49,4 +49,51 @@ enum Platforms {
     static func categoriesFor(_ cats: [Category], _ kw: [String]) -> Set<String> {
         Set(cats.filter { matches($0.name, kw) }.map { $0.id })
     }
+
+    /** igual que wp_norm_title del web player: el mismo título en otra carpeta cuenta como el mismo */
+    static func normTitle(_ s: String) -> String {
+        if let c = normCache[s] { return c }
+        let n = Rx.replace(Rx.replace(s.folded, noise, " "), "[^a-z0-9]+", "")
+        if normCache.count > 200_000 { normCache.removeAll() }
+        normCache[s] = n
+        return n
+    }
+    private static let noise = "\\[[^\\]]*\\]|\\([^)]*\\)|\\b(19|20)\\d{2}\\b|\\b(4k|uhd|fhd|hd|sd|lat|latino|cast|castellano|sub|subt|subtitulado|dual|multi|es|en|vose|1080p|720p)\\b"
+    // solo desde el hilo principal (la interfaz)
+    private static var normCache: [String: String] = [:]
+    private static var titleSets: [String: Set<String>] = [:]
+
+    /**
+     * El título es del género si: carpeta del género, `genre` del servidor, mismo nombre en una carpeta del género o
+     * «anime» en el nombre (regla de core.php, igual que Android). `items` = todo el catálogo del tipo; el conjunto de
+     * nombres de las carpetas se arma una vez por (tipo, género) y se guarda.
+     */
+    static func genreFilter(_ items: [Item], _ genreCats: Set<String>, _ kw: [String], label: String) -> (Item) -> Bool {
+        var titles = Set<String>()
+        if !genreCats.isEmpty {
+            let ck = "\(items.first?.kind.rawValue ?? "")|\(label)|\(items.count)|\(genreCats.count)"
+            if let t = titleSets[ck] { titles = t }
+            else {
+                for it in items where genreCats.contains(it.categoryId) { titles.insert("\(it.kind.rawValue):\(normTitle(it.name))") }
+                if titleSets.count > 60 { titleSets.removeAll() }
+                titleSets[ck] = titles
+            }
+        }
+        let anime = kw.contains("anime")
+        var byGenre = [String: Bool]() // pocos valores distintos: se evalúa cada uno una vez
+        return { it in
+            if genreCats.contains(it.categoryId) { return true }
+            if let g = it.genre, !g.isEmpty {
+                if let b = byGenre[g] { if b { return true } }
+                else { let b = matches(g, kw); byGenre[g] = b; if b { return true } }
+            }
+            if anime && it.name.folded.contains("anime") { return true }
+            return !titles.isEmpty && titles.contains("\(it.kind.rawValue):\(normTitle(it.name))")
+        }
+    }
+
+    /** ¿hay carpeta del género o algún título con ese `genre`? (chips de género) */
+    static func genreAvailable(_ cats: [Category], _ genres: Set<String>, _ kw: [String]) -> Bool {
+        !categoriesFor(cats, kw).isEmpty || genres.contains { matches($0, kw) }
+    }
 }

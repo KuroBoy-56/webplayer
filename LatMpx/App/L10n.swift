@@ -39,9 +39,9 @@ final class L10n: ObservableObject {
 
     static func text(_ s: String) -> String {
         switch current {
-        case "en": return en[s] ?? s
-        case "pt": return pt[s] ?? s
-        case "fr": return fr[s] ?? s
+        case "en": return en[s] ?? profEn[s] ?? liveEn[s] ?? s
+        case "pt": return pt[s] ?? profPt[s] ?? livePt[s] ?? s
+        case "fr": return fr[s] ?? profFr[s] ?? liveFr[s] ?? s
         default: return s
         }
     }

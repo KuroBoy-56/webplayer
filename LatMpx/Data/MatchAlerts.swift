@@ -34,6 +34,8 @@ final class MatchAlerts: ObservableObject {
     @Published private(set) var marked: [String: JObj] = [:]
 
     private var api: String { PanelUrl.api("alerts.php") }
+    /** «&profile=» del perfil elegido (api/alerts.php guarda equipos y partidos por línea y perfil; sin perfil, el principal) */
+    private var profQuery: String { Profiles.param.isEmpty ? "" : "&profile=" + urlEnc(Profiles.param) }
 
     /** lo que dice la nube; false = sin avisos para esta línea o sin respuesta */
     private func apply(_ j: JObj?) async -> Bool {
@@ -44,7 +46,12 @@ final class MatchAlerts: ObservableObject {
         } : []
         var ev = [String: JObj]()
         for (k, v) in (on ? j.o("events") : nil) ?? [:] { if let o = v as? JObj { ev[k] = o } }
-        await MainActor.run { self.marked = ev; self.enabled = on; self.teams = list }
+        let prefs = on ? j.o("prefs") : nil
+        await MainActor.run {
+            self.marked = ev; self.enabled = on; self.teams = list
+            // deporte preferido y eventos favoritos de este perfil (la nube manda)
+            if let p = prefs, Profiles.now != nil { SportsLive.shared.applyPrefs(p) }
+        }
         return on
     }
 
@@ -58,9 +65,24 @@ final class MatchAlerts: ObservableObject {
      * off = el panel no tiene avisos para esta app (perfiles apagados para iOS)
      */
     func setProgram(_ id: String, title: String, start: Double, on: Bool) async -> SaveResult {
+        await setMark(id, title, start, "", "", on)
+    }
+
+    /** Aviso de un partido (mantener presionada su tarjeta en Deportes): igual que un programa, con sus equipos */
+    func setEvent(_ e: SportEvent, on: Bool) async -> SaveResult {
+        await setMark(e.id, Self.title(e), e.start, e.home, e.away, on)
+    }
+
+    /** activar el aviso solo vale si faltan más de 5 minutos para que empiece (quitarlo, siempre; el panel dice 409 too_late) */
+    static func tooLate(_ e: SportEvent) -> Bool { e.start <= Date().timeIntervalSince1970 + 300 }
+
+    /** solo un partido que todavía no empezó ofrece el aviso (uno en vivo ya no tiene nada que recordar), salvo quitar uno marcado */
+    func canAsk(_ e: SportEvent) -> Bool { isMarked(e.id) || e.start > Date().timeIntervalSince1970 }
+
+    private func setMark(_ id: String, _ title: String, _ start: Double, _ home: String, _ away: String, _ on: Bool) async -> SaveResult {
         guard Store.session() != nil else { return .fail(nil) }
-        let body: JObj = ["action": "event", "id": id, "on": on, "platform": Tenant.app,
-                          "event": ["t": title, "s": Int64(start * 1000), "h": "", "a": ""] as JObj]
+        let body: JObj = ["action": "event", "id": id, "on": on, "platform": Tenant.app, "profile": Profiles.param,
+                          "event": ["t": title, "s": Int64(start * 1000), "h": home, "a": away] as JObj]
         let r = await Cloud.shared.call { t in
             var b = body
             b["token"] = t
@@ -77,13 +99,13 @@ final class MatchAlerts: ObservableObject {
     @discardableResult
     func sync() async -> Bool {
         guard Store.session() != nil else { return false }
-        let r = await Cloud.shared.call { t in await Net.get(self.api + "?platform=" + urlEnc(Tenant.app) + "&token=" + urlEnc(t), timeout: 15) }
+        let r = await Cloud.shared.call { t in await Net.get(self.api + "?platform=" + urlEnc(Tenant.app) + "&token=" + urlEnc(t) + self.profQuery, timeout: 15) }
         return await apply(r?.json())
     }
 
     /** reemplaza los equipos en la nube (el celular, la TV y la computadora de la misma línea los ven) y reprograma */
     func setTeams(_ list: [FavTeam]) async -> Bool {
-        let body: JObj = ["action": "set_teams", "teams": list.map { $0.json }, "platform": Tenant.app]
+        let body: JObj = ["action": "set_teams", "teams": list.map { $0.json }, "platform": Tenant.app, "profile": Profiles.param]
         let r = await Cloud.shared.call { t in
             var b = body
             b["token"] = t
@@ -129,27 +151,34 @@ final class MatchAlerts: ObservableObject {
         return e.title.isEmpty ? e.league : e.title
     }
 
+    private static func stageText(_ stage: Int, program: Bool) -> String {
+        if program { return stage == 30 ? tr("El programa empieza en 30 minutos") : stage == 10 ? tr("Faltan 10 minutos para el programa") : tr("¡Ya empezó! El programa está en vivo") }
+        return stage == 30 ? tr("El partido empieza en 30 minutos") : stage == 10 ? tr("Está por comenzar: faltan 10 minutos") : tr("¡Ya comenzó! El partido está en vivo")
+    }
+
     /** programa los avisos de los partidos de los equipos favoritos (21 días) y de los marcados, los más cercanos primero */
     func reschedule() async {
         let c = UNUserNotificationCenter.current()
         let old = await c.pendingNotificationRequests().map { $0.identifier }.filter { $0.hasPrefix(Self.prefix) }
         c.removePendingNotificationRequests(withIdentifiers: old)
-        let st = await c.notificationSettings().authorizationStatus
-        guard st == .authorized || st == .provisional || st == .ephemeral else { return }
         let (on, names, marks) = await MainActor.run { (self.enabled, Set(self.teams.map { $0.n }), self.marked) }
-        guard on, !names.isEmpty || !marks.isEmpty else { return }
         var list: [(id: String, title: String, start: Double)] = []
         var seen = Set<String>()
-        if !names.isEmpty, let fx = await SportsPanel.fixtures(0).fx {
+        if on, !names.isEmpty, let fx = await SportsPanel.fixtures(0).fx {
             for e in fx.events where !e.postponed && (names.contains(e.home) || names.contains(e.away)) {
                 if seen.insert(e.id).inserted { list.append((e.id, Self.title(e), e.start)) }
             }
         }
-        for (id, o) in marks {
+        for (id, o) in (on ? marks : [:]) {
             // la nube guarda el inicio en milisegundos
             let raw = Double(o.s("s")) ?? 0
             if raw > 0 && seen.insert(id).inserted { list.append((id, o.s("t"), raw > 1e11 ? raw / 1000 : raw)) }
         }
+        // la campanita sale de esta lista, aunque el iPhone no deje mandar notificaciones
+        remember(list)
+        materialize()
+        let st = await c.notificationSettings().authorizationStatus
+        guard st == .authorized || st == .provisional || st == .ephemeral, on else { return }
         let now = Date().timeIntervalSince1970
         var n = 0
         for x in list.sorted(by: { $0.start < $1.start }) {
@@ -158,11 +187,7 @@ final class MatchAlerts: ObservableObject {
                 if at <= now + 5 || n >= Self.maxPending { continue }
                 let content = UNMutableNotificationContent()
                 content.title = x.title
-                if x.id.hasPrefix("tv:") {
-                    content.body = stage == 30 ? tr("El programa empieza en 30 minutos") : stage == 10 ? tr("Faltan 10 minutos para el programa") : tr("¡Ya empezó! El programa está en vivo")
-                } else {
-                    content.body = stage == 30 ? tr("El partido empieza en 30 minutos") : stage == 10 ? tr("Está por comenzar: faltan 10 minutos") : tr("¡Ya comenzó! El partido está en vivo")
-                }
+                content.body = Self.stageText(stage, program: x.id.hasPrefix("tv:"))
                 content.sound = .default
                 content.threadIdentifier = "matches"
                 let trig = UNTimeIntervalNotificationTrigger(timeInterval: at - now, repeats: false)
@@ -171,6 +196,70 @@ final class MatchAlerts: ObservableObject {
             }
         }
         Self.scheduleRefresh()
+    }
+
+    // ---------- campanita (24 h): como Android, cada aviso (30 min, 10 min, inicio) queda aquí además de la notificación ----------
+
+    struct Bell: Hashable { let at: Double; let title: String; let text: String }
+
+    /** sube con cada aviso nuevo o al leerlos: la campanita se vuelve a dibujar */
+    @Published private(set) var bellRev = 0
+    private static let ud = UserDefaults.standard
+    /** línea y perfil de ahora (cada perfil tiene su campanita) */
+    private var bkey: String { (Store.session().map { "\($0.user)@\($0.base)" } ?? "-") + "|" + Profiles.param }
+
+    /** guarda los partidos que avisan; «seen» = desde cuándo se conocen (un aviso anterior a eso no se inventa) */
+    private func remember(_ list: [(id: String, title: String, start: Double)]) {
+        let now = Date().timeIntervalSince1970
+        let key = "ma_plan|" + bkey
+        let old = Self.ud.array(forKey: key) as? [[String: Any]] ?? []
+        var seen: [String: Double] = [:]
+        for o in old { if let id = o["id"] as? String, let t = o["seen"] as? Double { seen[id] = t } }
+        let plan: [[String: Any]] = list.map { ["id": $0.id, "t": $0.title, "s": $0.start, "seen": seen[$0.id] ?? now] }
+        Self.ud.set(plan, forKey: key)
+    }
+
+    /** pasa a la campanita los avisos cuya hora ya llegó (últimas 24 h); se llama cada 30 s con la campanita a la vista */
+    func materialize() {
+        let now = Date().timeIntervalSince1970
+        let k = bkey
+        let plan = Self.ud.array(forKey: "ma_plan|" + k) as? [[String: Any]] ?? []
+        var bell = (Self.ud.array(forKey: "ma_bell|" + k) as? [[String: Any]] ?? []).filter { ($0["at"] as? Double ?? 0) >= now - 86400 }
+        var keys = Set(bell.compactMap { $0["k"] as? String })
+        var added = false
+        for p in plan {
+            guard let id = p["id"] as? String, let s = p["s"] as? Double else { continue }
+            let seen = p["seen"] as? Double ?? now
+            for stage in [30, 10, 0] {
+                let at = s - Double(stage * 60)
+                let key = id + "|" + String(stage)
+                if at > now || at < now - 86400 || at < seen - 5 || keys.contains(key) { continue }
+                bell.append(["k": key, "at": at, "t": p["t"] as? String ?? "", "x": Self.stageText(stage, program: id.hasPrefix("tv:"))])
+                keys.insert(key)
+                added = true
+            }
+        }
+        if added { Self.ud.set(bell, forKey: "ma_bell|" + k); DispatchQueue.main.async { self.bellRev += 1 } }
+    }
+
+    /** los avisos de las últimas 24 h, el más reciente primero */
+    func bellList() -> [Bell] {
+        let cut = Date().timeIntervalSince1970 - 86400
+        let all = Self.ud.array(forKey: "ma_bell|" + bkey) as? [[String: Any]] ?? []
+        return all.compactMap { o -> Bell? in
+            guard let at = o["at"] as? Double, at >= cut else { return nil }
+            return Bell(at: at, title: o["t"] as? String ?? "", text: o["x"] as? String ?? "")
+        }.sorted { $0.at > $1.at }
+    }
+
+    func unread() -> Int {
+        let seen = Self.ud.double(forKey: "ma_seen|" + bkey)
+        return bellList().filter { $0.at > seen }.count
+    }
+
+    func markRead() {
+        Self.ud.set(Date().timeIntervalSince1970, forKey: "ma_seen|" + bkey)
+        bellRev += 1
     }
 
     // ---------- actualización con la app cerrada ----------

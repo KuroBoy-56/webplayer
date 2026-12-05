@@ -4,6 +4,15 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.4 (igual a la app de Android celular)
+
+- Perfiles como Netflix (solo si el dueño los activa en el panel y la línea tiene 2 o más conexiones): «¿Quién está viendo?», PIN de 4 dígitos que revisa el panel, «¿Olvidaste el PIN?» con la contraseña de la línea, agregar / editar / borrar, avatar del perfil en la barra de abajo y «Cambiar perfil» / «Administrar perfiles» en Cuenta. Al elegir un perfil su avatar va al centro con el circulito y el porcentaje mientras carga el catálogo.
+- Perfil infantil: catálogo filtrado con las reglas del panel (kids_titles) y TMDB, sin Deportes, búsqueda ni descargas.
+- Continuar viendo y Mi lista en la nube por perfil (`profile` en progress.php; un perfil borrado vuelve a la pantalla de perfiles).
+- Chip «Categorías» arriba en Inicio (con perfiles): Explorar con Todo / Películas / Series, orden, filtro por título, géneros y plataformas; el género dentro de una plataforma se busca por título como en el web player.
+- «En vivo ahora» después del Top 10 con hasta 20 partidos (en vivo y próximos de 24 h) y «Ir a Deportes»; «Deporte preferido», «Eventos favoritos» y «Habilitar tarjetas de plataformas» en Cuenta, guardados en la nube por línea y perfil.
+- Deportes: pestaña Finalizados, favoritos primero, mantener presionada una tarjeta para activar o quitar el aviso, y campanita con los avisos de las últimas 24 h.
+
 ## Novedades de la 1.2.3 (guía completa del canal y avisos de programas)
 
 - **TV en vivo:** un toque en la guía abre la guía completa de ese canal (de hoy a pasado mañana, por día; `LiveGuideSheet`), en pantalla completa con una **X** arriba para cerrarla. Tocar un programa que todavía no empieza (a más de 5 minutos) agenda el aviso en la nube (`MatchAlerts.setProgram`, `api/alerts.php`, el mismo id «tv:canal:inicio:fin» que la TV, Roku y Android): avisan este iPhone, la TV y la computadora de la línea y el perfil; otra vez lo quita. Las notificaciones de los programas dicen «El programa empieza en 30 minutos», «Faltan 10 minutos para el programa» y «¡Ya empezó!».

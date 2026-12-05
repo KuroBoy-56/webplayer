@@ -97,67 +97,150 @@ struct PosterGrid: View {
 }
 
 /**
- * "Ver todo", plataformas y géneros. Arriba a la derecha «Ordenar» con solo los tres órdenes del web player (Agregados
- * recientemente / A - Z / Z - A / Mejor valorados; Z - A es el 3); el Top 10 la abre con Mejor valorados (all = películas y series si kind es nil).
+ * Explorar (como Android, ExploreScreen): Todo / Películas / Series, ordenar (Agregados recientemente / A - Z / Z - A /
+ * Mejor valorados), «Filtrar por título…», total, chips de género y de plataforma (solo si el distribuidor tiene
+ * plataformas) y la cuadrícula. «Ver todo» de una fila la abre con su filtro. `categoryIds` admite marcas:
+ * "*all" = películas y series, "g:<género>" = ese género; el resto son carpetas. kind nil = películas y series.
  */
 struct BrowseView: View {
+    static let genrePrefix = "g:"
+    static let allMark = "*all"
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var tenant: Tenant
+    @EnvironmentObject var cloud: Cloud
     let title: String
-    let kind: Kind?
-    let categoryIds: Set<String>
     let platform: Platform?
+    private let cats: Set<String>
+    /** 0 = todo, 1 = películas, 2 = series */
+    @State private var type: Int
     @State private var sort: Int
-    private let all: Bool
+    @State private var genre: String
+    @State private var query = ""
 
     init(title: String, kind: Kind?, categoryIds: Set<String>, platform: Platform?, sort: Int = 0, all: Bool = false) {
         self.title = title
-        self.kind = kind
-        self.categoryIds = categoryIds
         self.platform = platform
-        self.all = all
+        self.cats = categoryIds.filter { $0 != BrowseView.allMark && !$0.hasPrefix(BrowseView.genrePrefix) }
+        let g = categoryIds.first { $0.hasPrefix(BrowseView.genrePrefix) }.map { String($0.dropFirst(BrowseView.genrePrefix.count)) } ?? ""
+        _genre = State(initialValue: g)
         _sort = State(initialValue: sort)
+        let t = kind == nil || categoryIds.contains(BrowseView.allMark) ? 0 : (kind == .series ? 2 : 1)
+        _type = State(initialValue: t)
     }
 
     var body: some View {
         GeometryReader { g in
-            let base: [Item] = {
-                if let p = platform {
-                    let ids = Platforms.categoriesFor(state.visible(state.movieCats + state.seriesCats), p.kw)
-                    return (state.movies + state.series).filter { ids.contains($0.categoryId) }.sorted { $0.added > $1.added }
-                }
-                if all && kind == nil {
-                    return (state.visibleItems(state.recent(.movie)) + state.visibleItems(state.recent(.series))).sorted { $0.added > $1.added }
-                }
-                let items = state.visibleItems(state.recent(kind == .series ? .series : .movie))
-                return categoryIds.isEmpty ? items : items.filter { categoryIds.contains($0.categoryId) }
-            }()
-            let list: [Item] = {
-                switch sort {
-                case 1: return base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                case 3: return base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
-                case 2: return base.sorted { $0.rating != $1.rating ? $0.rating > $1.rating : $0.added > $1.added }
-                default: return base
-                }
-            }()
-            if list.isEmpty { EmptyMessage(text: tr("No hay títulos.")) } else { PosterGrid(items: list, size: g.size) }
+            let pad = sidePad(g.size)
+            let mCats = state.visible(state.movieCats), sCats = state.visible(state.seriesCats)
+            let movies = state.visibleItems(state.movies), series = state.visibleItems(state.series)
+            let typeItems = type == 1 ? movies : type == 2 ? series : movies + series
+            let typeCats = type == 1 ? mCats : type == 2 ? sCats : mCats + sCats
+            let shown = filtered(typeItems, typeCats)
+            let gs = Set(typeItems.lazy.compactMap { $0.genre }.filter { !$0.isEmpty })
+            let genres = Platforms.genres.filter { Platforms.genreAvailable(typeCats, gs, $0.1) }
+            let plats = tenant.platformsEnabled && cats.isEmpty && platform == nil
+                ? Platforms.list.filter { !Platforms.categoriesFor(mCats + sCats, $0.kw).isEmpty } : []
+            let cols = max(3, Int((g.size.width - pad * 2 + 8) / (posterWidth(g.size) + 8)))
+            let w = (g.size.width - pad * 2 - CGFloat(cols - 1) * 8) / CGFloat(cols)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if cats.isEmpty {
+                        HStack(spacing: 0) {
+                            ForEach([(0, tr("Todo")), (1, tr("Películas")), (2, tr("Series"))], id: \.0) { t in
+                                Text(t.1).font(.system(size: 15, weight: type == t.0 ? .bold : .regular))
+                                    .foregroundColor(type == t.0 ? .black : .white)
+                                    .padding(.horizontal, 18).padding(.vertical, 8)
+                                    .background(Capsule().fill(type == t.0 ? Color.white : Color.clear))
+                                    .onTapGesture { if type != t.0 { type = t.0; genre = "" } }
+                            }
+                        }.padding(2).overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1))
+                    }
+                    HStack(spacing: 10) {
+                        Menu {
+                            Picker(tr("Ordenar"), selection: $sort) {
+                                Text(tr("Agregados recientemente")).tag(0)
+                                Text("A - Z").tag(1)
+                                Text("Z - A").tag(3)
+                                Text(tr("Mejor valorados")).tag(2)
+                            }
+                        } label: {
+                            HStack {
+                                Text(sortLabel).lineLimit(1).foregroundColor(.white)
+                                Spacer(minLength: 2)
+                                Image(systemName: "chevron.down").foregroundColor(.white)
+                            }.font(.system(size: 14)).padding(10).background(Color.black).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.5), lineWidth: 1))
+                        }.frame(maxWidth: .infinity)
+                        HStack {
+                            TextField(tr("Filtrar por título…"), text: $query)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+                                .foregroundColor(.white)
+                            if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white) } }
+                        }.padding(10).background(Color.black).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.5), lineWidth: 1))
+                        .frame(maxWidth: .infinity)
+                    }
+                    Text(tr("%d títulos", shown.count)).font(.system(size: 14)).foregroundColor(Theme.muted)
+                    if cats.isEmpty && !genres.isEmpty {
+                        chips {
+                            chip(tr("Todos los géneros"), genre.isEmpty) { genre = "" }
+                            ForEach(genres, id: \.0) { gn in chip(tr(gn.0), genre == gn.0) { genre = genre == gn.0 ? "" : gn.0 } }
+                        }
+                    }
+                    if !plats.isEmpty {
+                        chips { ForEach(plats) { p in chip(tr(p.label), false) { state.push(.platform(p)) } } }
+                    }
+                    Divider().background(Color(hex: 0x2A2A2A))
+                    if shown.isEmpty { EmptyMessage(text: tr("No hay títulos.")).frame(height: 200) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 8), count: cols), spacing: 8) {
+                        ForEach(shown, id: \.key) { it in
+                            PosterCard(item: it, width: w, progress: (it.kind == .series ? cloud.seriesProgress(it.id) : cloud.progress(it.key))?.fraction ?? 0) {
+                                state.push(.detail(it))
+                            }
+                        }
+                    }
+                }.padding(.horizontal, pad).padding(.vertical, 12)
+            }
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Picker(tr("Ordenar"), selection: $sort) {
-                        Text(tr("Agregados recientemente")).tag(0)
-                        Text("A - Z").tag(1)
-                        Text("Z - A").tag(3)
-                        Text(tr("Mejor valorados")).tag(2)
-                    }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down").accessibilityLabel(tr("Ordenar"))
-                }
-            }
+    }
+
+    private var sortLabel: String {
+        switch sort { case 1: return "A - Z"; case 3: return "Z - A"; case 2: return tr("Mejor valorados"); default: return tr("Agregados recientemente") }
+    }
+
+    private func filtered(_ typeItems: [Item], _ typeCats: [Category]) -> [Item] {
+        var l = typeItems
+        if let p = platform {
+            let ids = Platforms.categoriesFor(typeCats, p.kw)
+            l = l.filter { ids.contains($0.categoryId) }
+        } else if !cats.isEmpty {
+            l = l.filter { cats.contains($0.categoryId) }
         }
+        if !genre.isEmpty, let gd = Platforms.genres.first(where: { $0.0 == genre }) {
+            l = l.filter(Platforms.genreFilter(typeItems, Platforms.categoriesFor(typeCats, gd.1), gd.1, label: gd.0))
+        }
+        let q = query.trimmed.folded
+        if !q.isEmpty { l = l.filter { $0.name.folded.contains(q) } }
+        switch sort {
+        case 1: return l.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case 3: return l.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+        case 2: return l.sorted { $0.rating != $1.rating ? $0.rating > $1.rating : $0.added > $1.added }
+        default: return l.sorted { $0.added > $1.added }
+        }
+    }
+
+    private func chips<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { content() } }
+    }
+
+    private func chip(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(.system(size: 15, weight: on ? .bold : .regular)).foregroundColor(on ? .black : .white).lineLimit(1)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(Capsule().fill(on ? Color.white : Color.clear))
+                .overlay(Capsule().stroke(on ? Color.white : Color.white.opacity(0.5), lineWidth: 1))
+        }.buttonStyle(.plain)
     }
 }
 
@@ -225,6 +308,13 @@ struct SearchView: View {
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(tr("Buscar"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { state.push(.browse(tr("Explorar"), .movie, [BrowseView.allMark])) } label: {
+                    Label(tr("Explorar"), systemImage: "square.grid.2x2")
+                }
+            }
+        }
         .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Películas, series o canales"))
         .task(id: q) {
             try? await Task.sleep(nanoseconds: 250_000_000)

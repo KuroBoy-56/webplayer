@@ -56,6 +56,43 @@ enum Store {
         set { p.set(newValue, forKey: "app_lang") }
     }
 
+    /** último perfil elegido en este equipo (por línea): tiene el foco en «¿Quién está viendo?» */
+    static var lastProfile: String {
+        get { p.string(forKey: "last_profile|" + scope()) ?? "" }
+        set { p.set(newValue, forKey: "last_profile|" + scope()) }
+    }
+
+    /* ---------- Deportes en Inicio (por línea y perfil, como Android) ---------- */
+    private static func profKey(_ base: String) -> String { tenantKey(base + "|" + scope() + "|" + (Profiles.now?.id ?? "")) }
+
+    /** Cuenta › Deporte preferido: «En vivo ahora» solo con ese deporte (nombre de TheSportsDB, "" = todos) */
+    static var preferredSport: String {
+        get { p.string(forKey: profKey("pref_sport")) ?? "" }
+        set { p.set(newValue, forKey: profKey("pref_sport")) }
+    }
+
+    /** Cuenta › Eventos favoritos: ninguna = todas; si no, «En vivo ahora» solo con esas ligas */
+    static var liveLeagues: [FavLeague] {
+        get {
+            (p.array(forKey: profKey("live_lg")) as? [[String: String]] ?? []).compactMap { o -> FavLeague? in
+                (o["id"] ?? "").isEmpty ? nil : FavLeague(id: o["id"] ?? "", name: o["n"] ?? "", sport: o["sp"] ?? "")
+            }
+        }
+        set { p.set(newValue.map { ["id": $0.id, "n": $0.name, "sp": $0.sport] }, forKey: profKey("live_lg")) }
+    }
+
+    /** lo último que dijo api/sports_live.php para esta línea (true hasta saberlo: mejor sin plataformas que con parpadeo) */
+    static var liveAvail: Bool {
+        get { p.object(forKey: tenantKey("live_avail|" + scope())) as? Bool ?? true }
+        set { p.set(newValue, forKey: tenantKey("live_avail|" + scope())) }
+    }
+
+    /** Cuenta › Habilitar tarjetas de plataformas: con «En vivo ahora» la fila de plataformas vuelve después de ella */
+    static var platformCards: Bool {
+        get { p.bool(forKey: profKey("plat_cards")) }
+        set { p.set(newValue, forKey: profKey("plat_cards")) }
+    }
+
     /** último canal visto (por línea) */
     static func lastChannel() -> Int { p.integer(forKey: "last_ch|" + scope()) }
     static func setLastChannel(_ id: Int) { p.set(id, forKey: "last_ch|" + scope()) }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /** Pestañas de Deportes como Android TV, Roku y Vega: Hoy, Mañana y, si el panel las ofrece, Tablas, Selecciones y Equipos */
-enum SpTab: String { case today, tomorrow, tables, nations, teams }
+enum SpTab: String { case today, tomorrow, finished, tables, nations, teams }
 
 struct SportsTabs: View {
     let data: SportsData
@@ -9,6 +9,8 @@ struct SportsTabs: View {
 
     private var tabs: [(SpTab, String)] {
         var t: [(SpTab, String)] = [(.today, tr("Hoy")), (.tomorrow, tr("Mañana"))]
+        // con perfiles: los terminados de hoy en su propia pestaña (Hoy queda con los que se juegan y los que no empiezan)
+        if Profiles.now != nil { t.append((.finished, tr("Finalizados"))) }
         if data.tablesOn { t.append((.tables, tr("Tablas"))) }
         if data.nationsOn { t.append((.nations, tr("Selecciones"))) }
         if data.fixturesOn { t.append((.teams, tr("Equipos"))) }
@@ -298,7 +300,7 @@ struct SportsTeamsView: View {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(list) { e in
                         let c = chanOf?(e)
-                        SportCard(event: e, info: data.sports[e.sport], now: now, withDate: true, chan: c?.0, chanFound: c?.1 ?? false) { onOpen(e) }
+                        SportCard(event: e, info: data.sports[e.sport], now: now, withDate: true, chan: c?.0, chanFound: c?.1 ?? false, onWatch: { onOpen(e) })
                     }
                 }
             }

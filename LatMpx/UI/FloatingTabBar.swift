@@ -9,6 +9,8 @@ import SwiftUI
 struct FloatingTabBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var cloud: Cloud
+    /** perfil elegido: su avatar va en lugar de la inicial */
+    @ObservedObject private var profiles = Profiles.shared
     let big: Bool
 
     static func height(big: Bool) -> CGFloat { big ? 76 : 64 }
@@ -17,8 +19,9 @@ struct FloatingTabBar: View {
         let cur: Tab = [.live, .search, .account].contains(state.tab) ? state.tab : .home
         HStack(spacing: 0) {
             item(.home, icon: "house", label: tr("Inicio"), cur: cur)
-            item(.live, icon: "play.tv", label: tr("TV en vivo"), cur: cur)
-            item(.search, icon: "magnifyingglass", label: tr("Buscar"), cur: cur)
+            // perfil infantil: sin búsqueda y, si no hay canales de niños, sin TV en vivo
+            if !state.hideLive { item(.live, icon: "play.tv", label: tr("TV en vivo"), cur: cur) }
+            if !Profiles.kids { item(.search, icon: "magnifyingglass", label: tr("Buscar"), cur: cur) }
             item(.account, icon: nil, label: tr("Perfil"), cur: cur)
         }
         .padding(5)
@@ -36,7 +39,10 @@ struct FloatingTabBar: View {
         let tint: Color = sel ? .white : Color(hex: 0xA6A6A6)
         return Button { state.open(t) } label: {
             VStack(spacing: 3) {
-                if let icon {
+                if icon == nil, let prof = profiles.current {
+                    // la carga del perfil termina con el avatar volando hasta aquí (ProfileEnterView)
+                    ProfileAvatarView(profile: prof, size: big ? 30 : 25, badge: false).spot { ProfileSpot.home = $0 }
+                } else if let icon {
                     Image(systemName: icon).font(.system(size: big ? 26 : 21, weight: .regular)).frame(height: big ? 30 : 25)
                 } else {
                     // perfil: la inicial del usuario en el color del panel (dueño o distribuidor)

@@ -5,6 +5,10 @@ struct HomeView: View {
     @EnvironmentObject var cloud: Cloud
     @EnvironmentObject var tenant: Tenant
     @ObservedObject private var week = WeekTop.shared
+    /** «En vivo ahora»: solo con perfiles, perfil no infantil y Deportes del distribuidor (como Android) */
+    @StateObject private var live = LiveSportsModel()
+    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var sportsPrefs = SportsLive.shared
     /** la barra se oscurece al bajar (solo cambia al cruzar el límite: no redibuja en cada paso del scroll) */
     @State private var solid = false
 
@@ -19,7 +23,16 @@ struct HomeView: View {
         .background(Theme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task { await week.load() }
+        // la fila se pide cada 30 s solo con Inicio a la vista (la tarea se cancela al salir) y se arma otra vez al llegar el catálogo
+        .task(id: "\(liveActive)|\(profiles.current?.id ?? "")") {
+            if !liveActive { await live.stop(); return }
+            await live.poll(state)
+        }
+        .onChange(of: state.live.count) { _ in if liveActive { Task { await live.rebuild(state) } } }
+        .onChange(of: sportsPrefs.prefRev) { _ in if liveActive { Task { await live.rebuild(state) } } }
     }
+
+    private var liveActive: Bool { profiles.current != nil && !Profiles.kids && tenant.sportsEnabled && state.session != nil }
 
     private func content(_ size: CGSize) -> some View {
         let pad = sidePad(size), pw = posterWidth(size)
@@ -33,11 +46,10 @@ struct HomeView: View {
         let safe = mcats + state.visible(state.seriesCats)
         // el distribuidor puede no separar su contenido por plataformas (features.platforms = false)
         let platforms = tenant.platformsEnabled ? Platforms.list.filter { !Platforms.categoriesFor(safe, $0.kw).isEmpty } : []
-        let genreRows: [(String, Set<String>, [Item])] = Platforms.genres.compactMap { (label, kw) in
-            let ids = Platforms.categoriesFor(mcats, kw)
-            if ids.isEmpty { return nil }
-            let l = Array(movies.lazy.filter { ids.contains($0.categoryId) }.prefix(30))
-            return l.count >= 4 ? (label, ids, l) : nil
+        let genreRows: [(String, [Item])] = Platforms.genres.compactMap { (label, kw) in
+            let f = Platforms.genreFilter(movies, Platforms.categoriesFor(mcats, kw), kw, label: label)
+            let l = Array(movies.lazy.filter(f).prefix(30))
+            return l.count >= 4 ? (label, l) : nil
         }
         let cont = cloud.progressList()
         let favs = cloud.favList().filter { $0.kind != .live }
@@ -64,8 +76,13 @@ struct HomeView: View {
                 ShelfRow(title: tr("Top 10 de la semana"), items: top10, pad: pad, onViewAll: { state.push(.topRated(tr("Mejor valorados"), nil)) }) { i, it in
                     Top10Card(rank: i + 1, item: it, width: pw * 1.15) { state.push(.detail(it)) }
                 }
-                ShelfRow(title: tr("Plataformas"), items: platforms, pad: pad) { _, p in
-                    PlatformCard(platform: p, width: size.width >= 700 ? 200 : 150) { state.push(.platform(p)) }
+                if liveActive && live.enabled == true { LiveSportsRow(live: live, pad: pad) }
+                // con «En vivo ahora» las plataformas solo vuelven (debajo) si se activaron en Cuenta; antes de la primera
+                // respuesta vale lo de la última vez para esta línea, así no aparecen y se van
+                if !(liveActive && !Store.platformCards && (live.enabled ?? Store.liveAvail)) {
+                    ShelfRow(title: tr("Plataformas"), items: platforms, pad: pad) { _, p in
+                        PlatformCard(platform: p, width: size.width >= 700 ? 200 : 150) { state.push(.platform(p)) }
+                    }
                 }
                 ShelfRow(title: tr("Películas recién agregadas"), items: recentM, pad: pad, onViewAll: { state.push(.browse(tr("Películas recién agregadas"), .movie, [])) }) { _, it in
                     PosterCard(item: it, width: pw) { state.push(.detail(it)) }
@@ -74,7 +91,7 @@ struct HomeView: View {
                     PosterCard(item: it, width: pw) { state.push(.detail(it)) }
                 }
                 ForEach(Array(genreRows.enumerated()), id: \.offset) { _, row in
-                    ShelfRow(title: tr(row.0), items: row.2, pad: pad, onViewAll: { state.push(.browse(tr(row.0), .movie, row.1)) }) { _, it in
+                    ShelfRow(title: tr(row.0), items: row.1, pad: pad, onViewAll: { state.push(.browse(tr(row.0), .movie, [BrowseView.genrePrefix + row.0])) }) { _, it in
                         PosterCard(item: it, width: pw) { state.push(.detail(it)) }
                     }
                 }
