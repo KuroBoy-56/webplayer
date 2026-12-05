@@ -105,7 +105,10 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     val sCats = remember(state.seriesCats, state.refresh) { Store.visibleCats(state.seriesCats) }
     val cats: List<Category> = when (type) { 1 -> mCats; 2 -> sCats; else -> mCats + sCats }
     val catName = (if (catKind == "s") sCats else mCats).firstOrNull { it.id == cat }?.name.orEmpty()
-    val genres = remember(cats) { Platforms.genres.filter { (_, kw) -> Platforms.categoriesFor(cats, kw).isNotEmpty() } }
+    val genres = remember(cats, state.movies, state.series) {
+        val gs = (state.movies.asSequence() + state.series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
+        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw) }
+    }
     val platforms = remember(mCats, sCats) {
         if (!Tenant.platformsEnabled) emptyList() else Platforms.list.filter { p -> Platforms.categoriesFor(mCats + sCats, p.kw).isNotEmpty() }
     }
@@ -355,9 +358,10 @@ object ExploreCache {
             else -> b.third
         }
         // con una carpeta elegida no hay géneros ni plataformas (como el web player)
-        if (cat.isEmpty()) for (kw in listOfNotNull(platKw, genKw)) {
-            val ids = Platforms.categoriesFor(cats, kw)
-            l = l.filter { it.categoryId in ids }
+        if (cat.isEmpty()) {
+            // plataforma por carpeta; género por título (carpeta, `genre`, mismo nombre en otra carpeta, anime)
+            if (platKw != null) { val ids = Platforms.categoriesFor(cats, platKw); l = l.filter { it.categoryId in ids } }
+            if (genKw != null) l = l.filter(Platforms.genreFilter(b.third, Platforms.categoriesFor(cats, genKw), genKw))
         }
         val q = Platforms.fold(query.trim())
         if (q.isNotEmpty()) l = l.filter { Platforms.fold(it.name).contains(q) }
