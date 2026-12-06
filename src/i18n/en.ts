@@ -568,6 +568,12 @@ const en = {
   "Los avisos de programas necesitan un perfil elegido": "Program reminders need a chosen profile",
   "OK: ver  ·  ▶: programación": "OK: watch  ·  ▶: schedule",
   "OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales": "OK: watch the live one or remind me of an upcoming one  ·  ◀: channels",
+  "Reproducir demostración": "Play demo",
+  "Video de demostración": "Demo video",
+  "Idioma y sesión": "Language and session",
+  "Versión y términos": "Version and terms",
+  "{n} videos": "{n} videos",
+  "Reproductor de video. No incluye canales ni contenido.": "Video player. Includes no channels or content.",
 };
 
 export default en;

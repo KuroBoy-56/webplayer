@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.3.9) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
 - (1.3.8) **Explorar filtra por género dentro de una plataforma:** Netflix + Acción ya no da «No encontramos títulos». La plataforma sigue por categoría y el género va por título, como el web player: carpeta del género (`category_id` / `category_ids`), campo `genre` del servidor, mismo título en una carpeta del género, o «anime» en el nombre (`data/catalog.ts`).
 - (1.3.7) **El aviso de bienvenida / vencimiento siempre con el foco:** el cartel de la campanita podía quedarse con el foco y «Entendido» no se podía pulsar; ahora el botón del aviso toma el foco al aparecer (y lo vuelve a pedir durante 1,5 s, `components/AlertDialog.tsx`, `nodeRef` de `Button`) y la campanita se esconde en el mismo momento (`App.tsx`).
 - (1.3.2) **Guía sin solapes:** cada programa termina, como mucho, cuando empieza el siguiente (`cleanGuide` en `api/xtream.ts`, también en la guía del panel y en la completa de la guía dentro del canal): un programa de las 23:00 con un fin equivocado ya no queda «en vivo» a la 1 de la mañana. Prueba nueva en `tools/test-interface.cjs`.
