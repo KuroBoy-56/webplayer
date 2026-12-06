@@ -448,6 +448,13 @@
     <string name="sp_more_details">PLUS DE DÉTAILS</string>
     <string name="sp_no_team_info">Aucune information sur cette équipe</string>
     <string name="review_no_videos">Aucune vidéo de test pour l\'instant.</string>
+    <string name="review_home">Accueil</string>
+    <string name="review_play_demo">Lire la démo</string>
+    <string name="review_n_videos">%1$d vidéos</string>
+    <string name="review_settings_sub">Langue et session</string>
+    <string name="review_about_sub">Version et conditions</string>
+    <string name="review_demo_video">Vidéo de démonstration</string>
+    <string name="review_about_text">Lecteur vidéo. Il n\'inclut ni chaînes ni contenu.</string>
     <string name="adult_content">Chaînes et catégories pour adultes</string>
     <string name="adult_hidden">Masqués</string>
     <string name="adult_visible">Visibles</string>
