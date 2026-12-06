@@ -35,7 +35,7 @@ export function ReviewSections({ page, list, onGo, onPlay, onLogout }: { page: P
         ) : (
           <>
             <View style={s.hero}>
-              <View style={[s.heroImg, grad('#FFB36B', '#FF6B8B', '#7A6BFF')]}>
+              <View style={[s.heroImg, grad('#FF6B8B')]}>
                 <Text style={s.heroPlay}>▶</Text>
               </View>
               <View style={s.heroInfo}>
