@@ -449,6 +449,13 @@
     <string name="sp_more_details">MÁS DETALLES</string>
     <string name="sp_no_team_info">No hay información de este equipo</string>
     <string name="review_no_videos">Todavía no hay videos de prueba.</string>
+    <string name="review_home">Inicio</string>
+    <string name="review_play_demo">Reproducir demostración</string>
+    <string name="review_n_videos">%1$d videos</string>
+    <string name="review_settings_sub">Idioma y sesión</string>
+    <string name="review_about_sub">Versión y términos</string>
+    <string name="review_demo_video">Video de demostración</string>
+    <string name="review_about_text">Reproductor de video. No incluye canales ni contenido.</string>
     <string name="adult_content">Canales y categorías para adultos</string>
     <string name="adult_hidden">Ocultos</string>
     <string name="adult_visible">Visibles</string>

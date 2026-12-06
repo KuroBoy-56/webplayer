@@ -448,6 +448,13 @@
     <string name="sp_more_details">MAIS DETALHES</string>
     <string name="sp_no_team_info">Não há informações sobre este time</string>
     <string name="review_no_videos">Ainda não há vídeos de teste.</string>
+    <string name="review_home">Início</string>
+    <string name="review_play_demo">Reproduzir demonstração</string>
+    <string name="review_n_videos">%1$d vídeos</string>
+    <string name="review_settings_sub">Idioma e sessão</string>
+    <string name="review_about_sub">Versão e termos</string>
+    <string name="review_demo_video">Vídeo de demonstração</string>
+    <string name="review_about_text">Reprodutor de vídeo. Não inclui canais nem conteúdo.</string>
     <string name="adult_content">Canais e categorias adultos</string>
     <string name="adult_hidden">Ocultos</string>
     <string name="adult_visible">Visíveis</string>
