@@ -11,6 +11,7 @@ GitHub Actions la compila sola en cada cambio de la rama `vega-os`.
 
 ## Qué trae
 
+- (3.2.0) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
 - (3.1.9) **Canales en vivo sin trabas del hilo de JS:** en el Fire TV cada segmento HLS trababa el hilo 1,7–3 s (miles de subarrays por paquete TS y ~5 copias del segmento). Ahora el demux guarda solo posiciones y arma un buffer por PES (`Demuxer` en `lib/tsdemux.ts`), el fragmento moof+mdat se escribe en un solo buffer (`fragmentSized` en `lib/mp4box.ts`, `TsMux.videoFrag`/`audioFrags`) y `TsMux.pushAsync` cede el turno entre etapas y cada 2000 paquetes (`player/livehls.ts`). Salida idéntica byte a byte (`tools/test-tsmux.cjs`, golden en `tools/test-tsmux.golden.json`). La bitácora anota `lento canal mux / aes / append / vigia`.
 - (3.1.8) **Explorar filtra por género dentro de una plataforma:** Netflix + Acción ya no da «No encontramos títulos». La plataforma sigue por categoría y el género va por título, como el web player: carpeta del género (`category_id` / `category_ids`), campo `genre` del servidor, mismo título en una carpeta del género, o «anime» en el nombre (`data/catalog.ts`).
 - (3.0.7) **Guía sin solapes:** cada programa termina, como mucho, cuando empieza el siguiente (`cleanGuide` en `api/xtream.ts`, también en la guía del panel y en la completa de la guía dentro del canal): un programa de las 23:00 con un fin equivocado ya no queda «en vivo» a la 1 de la mañana. Prueba nueva en `tools/test-interface.cjs`.

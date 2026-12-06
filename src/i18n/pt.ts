@@ -576,6 +576,12 @@ const pt: Record<Key, string> = {
   "Los avisos de programas necesitan un perfil elegido": "Os avisos de programas precisam de um perfil escolhido",
   "OK: ver  ·  ▶: programación": "OK: assistir  ·  ▶: programação",
   "OK: ver el de ahora o avisarme de uno que viene  ·  ◀: canales": "OK: assistir ao de agora ou me avisar de um próximo  ·  ◀: canais",
+  "Reproducir demostración": "Reproduzir demonstração",
+  "Video de demostración": "Vídeo de demonstração",
+  "Idioma y sesión": "Idioma e sessão",
+  "Versión y términos": "Versão e termos",
+  "{n} videos": "{n} vídeos",
+  "Reproductor de video. No incluye canales ni contenido.": "Reprodutor de vídeo. Não inclui canais nem conteúdo.",
 };
 
 export default pt;
