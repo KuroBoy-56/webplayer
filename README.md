@@ -12,6 +12,7 @@ del secreto `PANEL_KEY` (la misma de Vega OS e iOS).
 
 ## Novedades de la 1.3.0 (lo mismo que webOS 1.4.0)
 
+- (1.7.4) **Tema de prueba en colores sólidos:** sin degradados en los bloques ni en el destacado, para la revisión de la tienda Samsung.
 - (1.7.3) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
 - (1.7.2) **Explorar filtra por género dentro de una plataforma:** Netflix + Acción ya no da «No encontramos títulos». La plataforma sigue por categoría y el género va por título, como el web player: carpeta del género (`category_id` / `category_ids`), campo `genre` del servidor, mismo título en una carpeta del género, o «anime» en el nombre (`data/catalog.ts`).
 - (1.7.1) **El aviso de bienvenida / vencimiento siempre con el foco:** el cartel de la campanita podía quedarse con el foco y «Entendido» no se podía pulsar; ahora el botón del aviso toma el foco al aparecer (y lo vuelve a pedir durante 1,5 s, `components/AlertDialog.tsx`, `nodeRef` de `Button`) y la campanita se esconde en el mismo momento (`App.tsx`).

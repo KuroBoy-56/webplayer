@@ -1,6 +1,6 @@
 // Inicio del tema de prueba: tablero de bloques de colores (fondo morado). Sin imágenes del panel.
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { ReviewVideo } from '../api/panel';
 import { Focusable } from '../components/ui';
 import { t } from '../lib/i18n';
@@ -8,13 +8,12 @@ import { alpha, px } from '../theme';
 
 export type Page = 'home' | 'movies' | 'series' | 'settings' | 'about';
 
-// Degradado de dos o tres colores: CSS en los televisores con la app web; en Vega (sin LinearGradient en el repo) el
-// color medio. shortcut: color medio simple en Vega, cámbialo si se agrega un componente de degradado.
+// Color sólido (el medio de los colores dados), sin degradado: las tiendas de LG y Samsung rechazan los degradados.
 export function grad(...cols: string[]): any {
   const n = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const m = n(cols[0]).map((_, i) => Math.round(cols.reduce((a, c) => a + n(c)[i], 0) / cols.length));
   const base = { backgroundColor: '#' + m.map(v => v.toString(16).padStart(2, '0')).join('') };
-  return Platform.OS === 'web' ? { ...base, backgroundImage: 'linear-gradient(135deg, ' + cols.join(', ') + ')', backgroundOrigin: 'border-box' } : base;
+  return base;
 }
 
 const TILES: { page: Page; title: string; sub: string; cols: [string, string]; dark?: boolean }[] = [
