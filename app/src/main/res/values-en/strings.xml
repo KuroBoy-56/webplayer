@@ -448,6 +448,13 @@
     <string name="sp_more_details">MORE DETAILS</string>
     <string name="sp_no_team_info">No information about this team</string>
     <string name="review_no_videos">No test videos yet.</string>
+    <string name="review_home">Home</string>
+    <string name="review_play_demo">Play demo</string>
+    <string name="review_n_videos">%1$d videos</string>
+    <string name="review_settings_sub">Language and session</string>
+    <string name="review_about_sub">Version and terms</string>
+    <string name="review_demo_video">Demo video</string>
+    <string name="review_about_text">Video player. It does not include channels or content.</string>
     <string name="adult_content">Adult channels and categories</string>
     <string name="adult_hidden">Hidden</string>
     <string name="adult_visible">Visible</string>
