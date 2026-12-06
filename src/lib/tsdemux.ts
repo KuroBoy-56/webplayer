@@ -13,17 +13,6 @@ function readTs(d: Uint8Array, p: number): number {
   return (d[p] & 0x0e) * 536870912 + d[p + 1] * 4194304 + (d[p + 2] & 0xfe) * 16384 + d[p + 3] * 128 + (d[p + 4] >> 1);
 }
 
-function joinParts(parts: Uint8Array[], size: number): Uint8Array {
-  if (parts.length === 1) return parts[0];
-  const out = new Uint8Array(size);
-  let o = 0;
-  for (const p of parts) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
-}
-
 function parsePes(d: Uint8Array): Pes | null {
   if (d.length < 9 || d[0] !== 0 || d[1] !== 0 || d[2] !== 1) return null;
   const flags = d[7];
@@ -64,61 +53,99 @@ function parsePmt(d: Uint8Array, p: number, end: number): Pmt | null {
   return out;
 }
 
-// Un segmento: la PMT (si viene) y los PES de los pid pedidos, en orden
-export function demux(d: Uint8Array, pids: number[], known: Pmt | null): { pmt: Pmt | null; pes: Map<number, Pes[]> } {
-  let pmtPid = -1;
-  let pmt = known;
-  const open = new Map<number, { parts: Uint8Array[]; size: number }>();
-  const pes = new Map<number, Pes[]>();
-  const flush = (pid: number) => {
-    const o = open.get(pid);
-    if (!o || !o.size) return;
-    const p = parsePes(joinParts(o.parts, o.size));
-    if (p) pes.get(pid)!.push(p);
-    o.parts = [];
-    o.size = 0;
-  };
-  for (const pid of pids) {
-    pes.set(pid, []);
-    open.set(pid, { parts: [], size: 0 });
+// Un segmento: la PMT (si viene) y los PES de los pid pedidos, en orden. Por PES solo se guardan posiciones (números
+// sueltos, no un subarray por paquete de 188 bytes: eran miles de objetos por segmento y GC largos en Hermes) y al
+// cerrarlo se arma un único buffer. Incremental (run) para que el lector ceda el turno entre tandas de paquetes
+export class Demuxer {
+  pmt: Pmt | null;
+  readonly pes = new Map<number, Pes[]>();
+  private pmtPid = -1;
+  private open = new Map<number, { ps: number[]; es: number[]; size: number }>();
+  private i = 0;
+  private done = false;
+  constructor(private d: Uint8Array, private pids: number[], known: Pmt | null) {
+    this.pmt = known;
+    for (const pid of pids) {
+      this.pes.set(pid, []);
+      this.open.set(pid, { ps: [], es: [], size: 0 });
+    }
   }
-  for (let i = 0; i + 188 <= d.length; i += 188) {
-    if (d[i] !== 0x47) continue;
-    const unit = (d[i + 1] & 0x40) !== 0;
-    const pid = ((d[i + 1] & 0x1f) << 8) | d[i + 2];
-    const afc = (d[i + 3] >> 4) & 3;
-    if (afc === 0 || afc === 2) continue;
-    const p = i + 4 + (afc === 3 ? 1 + d[i + 4] : 0);
-    if (p >= i + 188) continue;
-    if (pid === 0) {
-      if (unit) {
-        const s = p + 1 + d[p];
-        // primer programa (no la red: número 0)
-        for (let j = s + 8; j + 4 <= s + 3 + (((d[s + 1] & 0x0f) << 8) | d[s + 2]) - 4 && j + 4 <= i + 188; j += 4) {
-          if ((d[j] << 8) | d[j + 1]) {
-            pmtPid = ((d[j + 2] & 0x1f) << 8) | d[j + 3];
-            break;
+
+  private flush(pid: number): void {
+    const o = this.open.get(pid)!;
+    if (!o.size) return;
+    const d = this.d;
+    let buf: Uint8Array;
+    if (o.ps.length === 1) buf = d.subarray(o.ps[0], o.es[0]);
+    else {
+      buf = new Uint8Array(o.size);
+      let at = 0;
+      for (let k = 0; k < o.ps.length; k++) {
+        buf.set(d.subarray(o.ps[k], o.es[k]), at);
+        at += o.es[k] - o.ps[k];
+      }
+    }
+    const p = parsePes(buf);
+    if (p) this.pes.get(pid)!.push(p);
+    o.ps = [];
+    o.es = [];
+    o.size = 0;
+  }
+
+  // procesa hasta max paquetes; true = terminó
+  run(max = Infinity): boolean {
+    if (this.done) return true;
+    const d = this.d;
+    const pids = this.pids;
+    let n = 0;
+    for (; this.i + 188 <= d.length; this.i += 188) {
+      if (++n > max) return false;
+      const i = this.i;
+      if (d[i] !== 0x47) continue;
+      const unit = (d[i + 1] & 0x40) !== 0;
+      const pid = ((d[i + 1] & 0x1f) << 8) | d[i + 2];
+      const afc = (d[i + 3] >> 4) & 3;
+      if (afc === 0 || afc === 2) continue;
+      const p = i + 4 + (afc === 3 ? 1 + d[i + 4] : 0);
+      if (p >= i + 188) continue;
+      if (pid === 0) {
+        if (unit) {
+          const s = p + 1 + d[p];
+          // primer programa (no la red: número 0)
+          for (let j = s + 8; j + 4 <= s + 3 + (((d[s + 1] & 0x0f) << 8) | d[s + 2]) - 4 && j + 4 <= i + 188; j += 4) {
+            if ((d[j] << 8) | d[j + 1]) {
+              this.pmtPid = ((d[j + 2] & 0x1f) << 8) | d[j + 3];
+              break;
+            }
           }
         }
+        continue;
       }
-      continue;
+      if (pid === this.pmtPid) {
+        if (unit) this.pmt = parsePmt(d, p, i + 188) || this.pmt;
+        // solo se buscaba la tabla de programas (primer segmento): no hace falta recorrer el resto
+        if (this.pmt && !pids.length) break;
+        continue;
+      }
+      const o = this.open.get(pid);
+      if (!o) continue;
+      if (unit) this.flush(pid);
+      if (unit || o.size) {
+        o.ps.push(p);
+        o.es.push(i + 188);
+        o.size += i + 188 - p;
+      }
     }
-    if (pid === pmtPid) {
-      if (unit) pmt = parsePmt(d, p, i + 188) || pmt;
-      // solo se buscaba la tabla de programas (primer segmento): no hace falta recorrer el resto
-      if (pmt && !pids.length) break;
-      continue;
-    }
-    const o = open.get(pid);
-    if (!o) continue;
-    if (unit) flush(pid);
-    if (unit || o.size) {
-      o.parts.push(d.subarray(p, i + 188));
-      o.size += i + 188 - p;
-    }
+    for (const pid of pids) this.flush(pid);
+    this.done = true;
+    return true;
   }
-  for (const pid of pids) flush(pid);
-  return { pmt, pes };
+}
+
+export function demux(d: Uint8Array, pids: number[], known: Pmt | null): { pmt: Pmt | null; pes: Map<number, Pes[]> } {
+  const m = new Demuxer(d, pids, known);
+  m.run();
+  return m;
 }
 
 // NAL de un bloque Annex B (separados por 00 00 01 / 00 00 00 01). Los inicios se buscan saltando de un byte 0 al

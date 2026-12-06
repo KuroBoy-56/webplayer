@@ -21,19 +21,28 @@ export function resolveUrl(base: string, ref: string): string {
 }
 
 // lista de un canal: segmentos con su número; master = lista de calidades (se usa la de más ancho de banda)
-export function parseList(body: string, base: string): { master: string; segs: Seg[]; target: number; ended: boolean; fmp4: boolean; sampleAes: boolean } {
+// maxHeight: solo variantes de esa altura o menos (modo liviano); si ninguna, la de menos ancho de banda
+export function parseList(body: string, base: string, maxHeight = 0): { master: string; segs: Seg[]; target: number; ended: boolean; fmp4: boolean; sampleAes: boolean } {
   const lines = body.split(/\r?\n/).map(l => l.trim());
   let best = '';
   let bw = -1;
+  let low = '';
+  let lowBw = Infinity;
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
     const b = Number((lines[i].match(/BANDWIDTH=(\d+)/i) || [])[1]) || 0;
     const next = lines.slice(i + 1).find(l => l && !l.startsWith('#'));
-    if (next && b > bw) {
+    const h = Number((lines[i].match(/RESOLUTION=\d+x(\d+)/i) || [])[1]) || 0;
+    if (next && b < lowBw) {
+      lowBw = b;
+      low = resolveUrl(base, next);
+    }
+    if (next && b > bw && (!maxHeight || !h || h <= maxHeight)) {
       bw = b;
       best = resolveUrl(base, next);
     }
   }
+  if (maxHeight && !best) best = low;
   const segs: Seg[] = [];
   let seq = 0;
   let dur = 0;

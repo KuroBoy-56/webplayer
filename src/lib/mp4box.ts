@@ -125,6 +125,14 @@ export function initSegment(v: VideoCfg | null, a: AudioCfg | null, aEntry?: Uin
 
 // moof + mdat de una pista: base = tiempo de decodificación de la primera muestra (en la escala de la pista)
 export function fragment(seq: number, id: number, base: number, samples: Sample[], data: Uint8Array): Uint8Array {
+  const f = fragmentSized(seq, id, base, samples, data.length);
+  f.out.set(data, f.at);
+  return f.out;
+}
+
+// Igual, pero devuelve el buffer final ya con moof + cabecera mdat y el lugar (at) donde el llamador copia los datos
+// (dataSize bytes): así el segmento no se copia varias veces (concat intermedios) en equipos con poca memoria
+export function fragmentSized(seq: number, id: number, base: number, samples: Sample[], dataSize: number): { out: Uint8Array; at: number } {
   const hi = Math.floor(base / 4294967296);
   const lo = base - hi * 4294967296;
   const build = (offset: number) => {
@@ -137,5 +145,10 @@ export function fragment(seq: number, id: number, base: number, samples: Sample[
     return box('moof', box('mfhd', [0, 0, 0, 0, ...u32(seq)]), box('traf', box('tfhd', [0, 0, 0, 0, ...u32(id)]), box('tfdt', [1, 0, 0, 0, ...u32(hi), ...u32(lo)]), box('trun', rows)));
   };
   const moof = build(build(0).length + 8);
-  return concat([moof, box('mdat', data)]);
+  const at = moof.length + 8;
+  const out = new Uint8Array(at + dataSize);
+  out.set(moof, 0);
+  out.set(u32(8 + dataSize), moof.length);
+  out.set(tag('mdat'), moof.length + 4);
+  return { out, at };
 }

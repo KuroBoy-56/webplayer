@@ -3,6 +3,7 @@ import type { Route } from '../nav';
 import { jsMemory } from '../player/membudget';
 import { APP_VERSION } from '../version';
 import { bbPending } from './blackbox';
+import { recordStall } from './stalls';
 import { read, readJson, remove, writeJson } from './storage';
 
 const ACTIVE_KEY = 'bb_run';
@@ -48,6 +49,7 @@ export function startRunTrace(isActive: boolean): void {
     const now = Date.now();
     const late = now - last - 1000;
     last = now;
+    if (late >= STALL_MS && active) recordStall(now); // en segundo plano los tics se atrasan sin que haya traba
     if (late >= STALL_MS) step('hilo trabado ' + (late / 1000).toFixed(1) + 's en ' + routeLabel(), true);
   }, 1000);
   (tick as unknown as { unref?: () => void }).unref?.(); // en las pruebas con Node no deja el proceso abierto
@@ -120,4 +122,9 @@ export function traceMemoryWarning(): void {
 export function traceSlow(name: string, since: number, limit = 300): void {
   const ms = Date.now() - since;
   if (ms > limit) step('lento ' + name + ' ' + ms + 'ms', true);
+}
+
+// el lector de canales pasó al modo liviano (MPEG-TS sin convertir) por trabas repetidas
+export function traceLightMode(): void {
+  step('modo liviano: trabas', true);
 }

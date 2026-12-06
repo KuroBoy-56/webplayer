@@ -7,8 +7,8 @@
 // Video H.264; audio AAC, MPEG (MP3 / MP2) o AC-3. Otro audio (E-AC-3, LATM) o audioIdx < 0: solo el video (se ve
 // sin sonido en vez de quedar en negro). Con otro video el lector entrega el MPEG-TS como antes.
 import { ac3Info } from '../player/mkvparse';
-import { AudioCfg, AUDIO_ID, audioEntry, concat, esdsFor, fragment, initSegment, mp4Mime, rawBox, Sample, VideoCfg, VIDEO_ID } from './mp4box';
-import { aacFrames, AacFrame, Au, demux, otherFrames, OtherInfo, Pmt, spsSize, videoAus } from './tsdemux';
+import { AudioCfg, AUDIO_ID, audioEntry, concat, esdsFor, fragmentSized, initSegment, mp4Mime, rawBox, Sample, VideoCfg, VIDEO_ID } from './mp4box';
+import { aacFrames, AacFrame, Au, demux, Demuxer, Pes, otherFrames, OtherInfo, Pmt, spsSize, videoAus } from './tsdemux';
 
 const HZ = 90000;
 const WRAP = 8589934592;
@@ -49,6 +49,8 @@ export function startIndex(aus: Au[]): number {
   const idr = aus.findIndex(x => x.pts >= 0 && x.nals.some(n => (n[0] & 0x1f) === 5));
   return idr >= 0 ? idr : aus.findIndex(x => x.key && x.pts >= 0);
 }
+
+type Parsed = { v: { aus: Au[]; carry: Au | null }; a: { frames: AacFrame[]; info: unknown } };
 
 export class TsMux {
   private pmt: Pmt | null = null;
@@ -124,15 +126,44 @@ export class TsMux {
     return '';
   }
 
-  push(seg: Uint8Array): MuxResult {
+  // PMT del primer segmento y elección de pistas; un MuxResult si ya no hay nada que hacer
+  private head(seg: Uint8Array): MuxResult | null {
     if (!this.pmt) {
       this.pmt = demux(seg, [], null).pmt;
       if (!this.pmt) return { ok: false, why: 'sin PMT' };
       const why = this.choose();
       if (why) return { ok: false, why };
     }
-    const pids = [this.vPid, this.aPid].filter(p => p >= 0);
-    const { pes } = demux(seg, pids, this.pmt);
+    return null;
+  }
+
+  private demuxer(seg: Uint8Array): Demuxer {
+    return new Demuxer(seg, [this.vPid, this.aPid].filter(p => p >= 0), this.pmt);
+  }
+
+  push(seg: Uint8Array): MuxResult {
+    const h = this.head(seg);
+    if (h) return h;
+    const m = this.demuxer(seg);
+    m.run();
+    return this.finish(this.parse(m.pes));
+  }
+
+  // Igual que push pero cede el turno (yieldFn: setTimeout 0) entre etapas y cada 2000 paquetes: en el Fire TV un
+  // segmento entero de corrido trababa el hilo de JS 1,7-3 s. Misma salida
+  async pushAsync(seg: Uint8Array, yieldFn: () => Promise<void>): Promise<MuxResult> {
+    const h = this.head(seg);
+    if (h) return h;
+    const m = this.demuxer(seg);
+    while (!m.run(2000)) await yieldFn();
+    await yieldFn();
+    const p = this.parse(m.pes);
+    await yieldFn();
+    return this.finish(p);
+  }
+
+  // cuadros de video y de audio de los PES, y la configuración (SPS/PPS, audio)
+  private parse(pes: Map<number, Pes[]>): Parsed | MuxResult {
     const v = this.vPid >= 0 ? videoAus(pes.get(this.vPid) || [], this.carry) : { aus: [] as Au[], carry: null };
     this.carry = v.carry;
     const list = pes.get(this.aPid) || [];
@@ -151,6 +182,12 @@ export class TsMux {
         this.why = 'solo video, sin audio legible';
       } else return this.wait(this.video ? 'sin audio' : 'sin SPS/PPS');
     }
+    return { v, a };
+  }
+
+  private finish(p: Parsed | MuxResult): MuxResult {
+    if ('ok' in p) return p;
+    const { v, a } = p;
     let aus = v.aus;
     let frames = a.frames;
     if (!this.started) {
@@ -183,7 +220,7 @@ export class TsMux {
     }
     if (aus.length) parts.push(this.videoFrag(aus));
     if (frames.length && this.aPid >= 0) parts.push(...this.audioFrags(frames));
-    return { ok: true, mime: this.mime, data: parts.length ? concat(parts) : null };
+    return { ok: true, mime: this.mime, data: parts.length === 0 ? null : parts.length === 1 ? parts[0] : concat(parts) };
   }
 
   // nada que entregar todavía; 3 segmentos sin poder empezar: el lector entrega el MPEG-TS como antes
@@ -267,7 +304,7 @@ export class TsMux {
   // carry); un salto de marcas (atrás o más de 2 s) se cose: el cuadro siguiente va justo después
   private videoFrag(aus: Au[]): Uint8Array {
     const samples: Sample[] = [];
-    const data: Uint8Array[] = [];
+    let total = 0;
     let base = -1;
     for (let i = 0; i < aus.length; i++) {
       const au = aus[i];
@@ -296,13 +333,27 @@ export class TsMux {
       let size = 0;
       for (const n of au.nals) {
         if (ccSei(n)) continue;
-        const len = new Uint8Array([(n.length >>> 24) & 255, (n.length >>> 16) & 255, (n.length >>> 8) & 255, n.length & 255]);
-        data.push(len, n);
         size += 4 + n.length;
       }
+      total += size;
       samples.push({ size, duration: dur, cts: Math.max(0, au.pts - au.dts), key: au.key });
     }
-    return fragment(this.seq++, VIDEO_ID, Math.max(0, base), samples, concat(data));
+    // moof + mdat en un solo buffer: cada NAL con su largo de 4 bytes se copia directo (sin un Uint8Array por NAL)
+    const { out, at } = fragmentSized(this.seq++, VIDEO_ID, Math.max(0, base), samples, total);
+    let o = at;
+    for (const au of aus) {
+      for (const n of au.nals) {
+        if (ccSei(n)) continue;
+        const l = n.length;
+        out[o] = (l >>> 24) & 255;
+        out[o + 1] = (l >>> 16) & 255;
+        out[o + 2] = (l >>> 8) & 255;
+        out[o + 3] = l & 255;
+        out.set(n, o + 4);
+        o += 4 + l;
+      }
+    }
+    return out;
   }
 
   // Audio de corrido: cada cuadro en la siguiente muestra; si el canal deja un hueco se rellena con silencio y si
@@ -321,7 +372,17 @@ export class TsMux {
     let data: Uint8Array[] = [];
     let base = 0;
     const flush = () => {
-      if (samples.length) out.push(fragment(this.seq++, AUDIO_ID, base, samples, concat(data)));
+      if (samples.length) {
+        let t = 0;
+        for (const d of data) t += d.length;
+        const f = fragmentSized(this.seq++, AUDIO_ID, base, samples, t);
+        let o = f.at;
+        for (const d of data) {
+          f.out.set(d, o);
+          o += d.length;
+        }
+        out.push(f.out);
+      }
       samples = [];
       data = [];
     };

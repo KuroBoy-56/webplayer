@@ -1,0 +1,132 @@
+{
+ "h264-720p-bframes-aac-stereo": [
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f,mp4a.40.2\"",
+   "sha": "a49a31b6201e0127000c45477afa1da56fee3f8466553f8c71ec00a913aea6ae",
+   "len": 1048896
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f,mp4a.40.2\"",
+   "sha": "a97033f913f1ef6ac0e90328bbd7178a4d489b942913bdadca99fd827f7a823a",
+   "len": 1053798
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f,mp4a.40.2\"",
+   "sha": "ce9a0afa97d83341bc92113862547eec63b5f1db9f57127ed3d9fb78fce47baf",
+   "len": 1045822
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f,mp4a.40.2\"",
+   "sha": "2cac3c7f2a73e0070d099182136b465120f3fc76319bdb529be5b67c52dca4d5",
+   "len": 1048598
+  }
+ ],
+ "h264-1080p-nobframes-aac-5.1": [
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "4f17ad44532e9ab44a70579e3b3b6c4589e7bde074b09d1e15d0571b9c407e29",
+   "len": 2115852
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "cc0bf3216f61500893fc0d2e21c8a6c4fd20bb036546824905b8317747431c72",
+   "len": 2133716
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "fd0282fa6b966df73df8df31b812e1b332c9bd14c53245d4f3ddbeb0f28e97e2",
+   "len": 2140857
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "1a199013560a88dd061616385092242e906045c19ea29ccd51ed9fcee70b0143",
+   "len": 2141344
+  }
+ ],
+ "h264-1080p-nobframes-aac-mono": [
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "46482f2da0a9cf3da36063fdc8f224eeeef05163e5f4bd1e91ea480ab3c5dda7",
+   "len": 2330033
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "f1bb78361304cf727fae042fa9d0fff27476e68e6720a8550b1c5f0d06faa3ce",
+   "len": 2339146
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "d80c32fabd76e284452eac4ed104eabfe481b83f90d8c7968b37b15f6dbb1cb8",
+   "len": 2346386
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.640028,mp4a.40.2\"",
+   "sha": "f4af41a373ef3b0246b56efa8cd337dd3dbd91890c8c4eda278e407383004b0f",
+   "len": 2347523
+  }
+ ],
+ "h264-mp2": [
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001e,mp4a.6B\"",
+   "sha": "9b7898854369412e9fb7d9035672d7f9da223eca561c87ca7c519cfb71dcf758",
+   "len": 560783
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001e,mp4a.6B\"",
+   "sha": "bbf5085bd26e7ab62a914e0ddd10d38d7fd9ecdf1f2b50cc056b2d2273d79785",
+   "len": 573467
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001e,mp4a.6B\"",
+   "sha": "6eacb9e1650b260f6ba7d5caea10537a48b1e33104adebc4d839ccec025a696f",
+   "len": 571112
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001e,mp4a.6B\"",
+   "sha": "8b475f418f4adbcc8eb2834d9506fb34c2787d085b4851fe8205e8dc44308352",
+   "len": 568095
+  }
+ ],
+ "h264-solo-video": [
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f\"",
+   "sha": "569cde6c75661a93bef8e51adbeaa7e11ae88ebfccb1df60f5a66140578292ab",
+   "len": 999403
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f\"",
+   "sha": "e0573ae5666237e8beec6f738c1bdc77b6d18c728892eac210294d0bf3615bc8",
+   "len": 1003288
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f\"",
+   "sha": "7fa699c378e7731ec22b1c10edaf556b25c1028a8f35cd1e47beaeabcffac356",
+   "len": 995346
+  },
+  {
+   "ok": true,
+   "mime": "video/mp4; codecs=\"avc1.64001f\"",
+   "sha": "562c617be7220d25ddc1d508d10beab1399253e3371c30e1b9ee4430bb5da840",
+   "len": 997038
+  }
+ ]
+}

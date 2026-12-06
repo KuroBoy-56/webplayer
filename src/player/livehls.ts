@@ -20,6 +20,8 @@ import { xuiError } from '../lib/xui';
 import { cbc } from '@noble/ciphers/aes';
 import { liveStartSeg, parseList, resolveUrl, Seg, segIv, tsStart, tsStartPts } from '../lib/hlslist';
 import { TsMux } from '../lib/tsmux';
+import { traceLightMode, traceSlow } from '../lib/runtrace';
+import { recentStalls } from '../lib/stalls';
 import { disableNativeAes, nativeAesOn, nativeCbc } from '../lib/aesnative';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -73,6 +75,15 @@ function keyBytes(d: Uint8Array): Uint8Array | null {
 let mp4Off = false;
 export function disableMp4(): void {
   mp4Off = true;
+}
+
+// Modo liviano: 2 trabas del hilo (>= 1,5 s) en 30 s con un canal abierto → el resto de la sesión no se convierte a MP4
+// (MPEG-TS tal cual) y las listas maestras eligen <= 720p. Un canal que ya abrió con MP4 sigue así hasta cerrarse
+let light = false;
+function checkLight(): void {
+  if (light || recentStalls(30000) < 2) return;
+  light = true;
+  traceLightMode();
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -496,7 +507,7 @@ export class LiveHls {
         this.lastProblem = 'lista no es HLS (' + (r.type || '?') + ', ' + r.text.length + ' bytes' + (head ? ': ' + head : '') + ')';
         return 'el servidor no devolvió una lista HLS';
       }
-      const p = parseList(r.text, r.url);
+      const p = parseList(r.text, r.url, light ? 720 : 0);
       if (p.master) {
         this.list = p.master;
         continue;
@@ -690,6 +701,15 @@ export class LiveHls {
   }
 
   private tick = (): void => {
+    const t0 = Date.now();
+    try {
+      this.tickBody();
+    } finally {
+      traceSlow('canal vigia', t0, 200);
+    }
+  };
+
+  private tickBody(): void {
     if (!this.alive || !this.sb || !this.started) return;
     // 45 s sin que llegue nada nuevo (ni renovando la lista): Player vuelve a conectar el canal desde cero
     if (Date.now() - this.lastAppend > 45000) {
@@ -749,7 +769,7 @@ export class LiveHls {
       this.stalled();
       this.v.pause();
     }
-  };
+  }
 
   // lo ya visto se borra para no llenar la memoria (keep: segundos que se dejan detrás de la imagen)
   private async trim(keep = 15): Promise<void> {
@@ -874,6 +894,7 @@ export class LiveHls {
         const t1 = Date.now();
         const plain = await this.decrypt(seg, data);
         this.decMs += Date.now() - t1;
+        traceSlow('canal aes', t1);
         if (!this.alive) return;
         if (!plain) {
           if (!(await this.failed(seg, ++fails, ++segFails))) {
@@ -982,15 +1003,21 @@ export class LiveHls {
   // Entrega un segmento: convertido a MP4 (de corrido) o, si no se puede, el MPEG-TS tal cual. 0 = error (ya avisado),
   // 1 = entregado, 2 = nada que entregar todavía
   private async deliver(data: Uint8Array): Promise<0 | 1 | 2> {
-    if (this.mode !== 'ts' && !mp4Off && !this.tsOnly) {
+    checkLight();
+    if (this.mode !== 'ts' && !mp4Off && !this.tsOnly && !(light && this.mode !== 'mp4')) {
       if (!this.mux) this.mux = new TsMux(this.noAudio ? -1 : this.audioIdx, false, this.target >= 8 ? 2 : 3);
       await sleep(0);
+      if (!this.alive) return 0;
       let r;
+      const tm = Date.now();
       try {
-        r = this.mux.push(data);
+        // por etapas, cediendo el turno: un segmento de corrido trababa el hilo de JS en el equipo
+        r = await this.mux.pushAsync(data, () => sleep(0));
       } catch (e: any) {
         r = { ok: false as const, why: 'mux: ' + String(e?.message || e).slice(0, 40) };
       }
+      traceSlow('canal mux', tm);
+      if (!this.alive) return 0;
       if (r.ok) {
         if (!r.data) return 2;
         if (!this.sb) {
@@ -1057,6 +1084,15 @@ export class LiveHls {
 
   // entrega al reproductor; con la memoria llena (QuotaExceeded) borra lo ya visto y prueba otra vez
   private async append(data: Uint8Array): Promise<boolean> {
+    const t0 = Date.now();
+    try {
+      return await this.appendTry(data);
+    } finally {
+      traceSlow('canal append', t0);
+    }
+  }
+
+  private async appendTry(data: Uint8Array): Promise<boolean> {
     for (let attempt = 0; attempt < 3; attempt++) {
       await this.idle();
       try {
