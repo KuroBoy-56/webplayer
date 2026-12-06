@@ -147,6 +147,8 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     val pw = (maxWidth - pad * 2 - 10.dp * 6) / 7
     val genreFirst = androidx.compose.runtime.remember { FocusRequester() }
     // la fila de géneros es perezosa: si se movió a la derecha, «Todos los géneros» ya no existe y bajar hacia él cerraba la app
+    // si el primer chip de géneros está enganchado al árbol (es lo que pide genreFirst para no tirar «FocusRequester is not
+    // initialized» al bajar desde la barra); sigue al nodo y no a la composición, que en la fila perezosa no van a la par
     var genreOn by remember { mutableStateOf(false) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(7), contentPadding = PaddingValues(start = pad, end = pad, top = EX_TOP, bottom = 60.dp),
@@ -217,8 +219,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
                 }
                 if (cat.isEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 2.dp)) {
                     item {
-                        androidx.compose.runtime.DisposableEffect(Unit) { genreOn = true; onDispose { genreOn = false } }
-                        ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty(), Modifier.focusRequester(genreFirst)) { genre = "" }
+                        ExChip(stringResource(R.string.ex_all_genres), genre.isEmpty(), Modifier.focusRequester(genreFirst).then(AttachedFlag { genreOn = it })) { genre = "" }
                     }
                     items(genres, key = { it.first }) { (label, _) -> ExChip(label, genre == label) { genre = label } }
                 }
@@ -382,4 +383,15 @@ object ExploreCache {
         val k = key(state.movies, state.series, m, s, 0, "", "", null, null, "", 0)
         if ((state.movies.isNotEmpty() || state.series.isNotEmpty()) && peek(k) == null) compute(k, state.movies, state.series, m, s, 0, "", "", m + s, null, null, "")
     }
+}
+
+/** Avisa cuando el modificador entra al árbol de nodos y cuando sale (onAttach / onDetach), igual que el de focusRequester. */
+private data class AttachedFlag(val onChange: (Boolean) -> Unit) : androidx.compose.ui.node.ModifierNodeElement<AttachedFlagNode>() {
+    override fun create() = AttachedFlagNode(onChange)
+    override fun update(node: AttachedFlagNode) { node.onChange = onChange }
+}
+
+private class AttachedFlagNode(var onChange: (Boolean) -> Unit) : Modifier.Node() {
+    override fun onAttach() = onChange(true)
+    override fun onDetach() = onChange(false)
 }
