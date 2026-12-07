@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.5
+
+- Si el servidor de la línea que da el panel contesta sin la cuenta («El servidor no aceptó la conexión (código 200)»), la app ya no se queda ahí: prueba también los otros DNS del panel y, si uno entra, el panel lo guarda para la próxima vez. Antes el distribuidor tenía que borrar la línea.
+
 ## Novedades de la 1.2.4 (igual a la app de Android celular)
 
 - Perfiles como Netflix (solo si el dueño los activa en el panel y la línea tiene 2 o más conexiones): «¿Quién está viendo?», PIN de 4 dígitos que revisa el panel, «¿Olvidaste el PIN?» con la contraseña de la línea, agregar / editar / borrar, avatar del perfil en la barra de abajo y «Cambiar perfil» / «Administrar perfiles» en Cuenta. Al elegir un perfil su avatar va al centro con el circulito y el porcentaje mientras carga el catálogo.

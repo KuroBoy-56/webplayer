@@ -6,7 +6,14 @@ enum Xtream {
         "\(s.base)/player_api.php?username=\(urlEnc(s.user))&password=\(urlEnc(s.pass))" + (action.isEmpty ? "" : "&action=\(action)") + extra
     }
 
-    enum LoginResult { case ok(Session), fail(String) }
+    /** rejected: el servidor dijo que no a la cuenta (no es un fallo de conexión ni una respuesta sin la cuenta) */
+    enum LoginResult { case ok(Session), fail(String, rejected: Bool = false) }
+
+    /** mismo servidor sin mirar el protocolo (host:puerto) */
+    static func sameServer(_ a: String, _ b: String) -> Bool {
+        func key(_ u: String) -> String { (normalize(u).components(separatedBy: "://").last ?? u).lowercased() }
+        return key(a) == key(b)
+    }
 
     private static func date(_ raw: String) -> String? {
         guard let t = Double(raw), t > 0 else { return nil }
@@ -23,6 +30,7 @@ enum Xtream {
     /** Prueba el usuario en cada DNS (en orden) y se queda con el primero que lo acepta. */
     static func login(_ dns: [(String, String)], user: String, pass: String) async -> LoginResult {
         var last = noServer
+        var rejected = false
         for (name, raw) in dns {
             // el panel (https) cambia http:// por https:// en las direcciones de los servidores IPTV; muchos
             // solo responden en http (p. ej. el puerto 8080). Si no contesta, se prueba el otro protocolo.
@@ -40,13 +48,13 @@ enum Xtream {
             }
             guard let j = found else {
                 // el servidor respondió pero no con la cuenta: XUI dice el motivo; si no, el código HTTP
-                if let xui = xuiError(r.text) { last = xuiMessage(xui); print("[LatMpx] login rechazado por XUI: \(xui)"); continue }
+                if let xui = xuiError(r.text) { last = xuiMessage(xui); rejected = true; print("[LatMpx] login rechazado por XUI: \(xui)"); continue }
                 if r.code > 0 && last == noServer { last = tr("El servidor no aceptó la conexión (código %d)", r.code) }
                 continue
             }
-            guard let ui = j.o("user_info"), ui.i("auth") == 1 else { last = tr("Usuario o contraseña incorrectos"); continue }
+            guard let ui = j.o("user_info"), ui.i("auth") == 1 else { last = tr("Usuario o contraseña incorrectos"); if j.o("user_info") != nil { rejected = true }; continue }
             let st = ui.s("status")
-            if !st.isEmpty && st.lowercased() != "active" { last = st.lowercased() == "expired" ? tr("Tu cuenta está vencida") : tr("Tu cuenta está %@", st); continue }
+            if !st.isEmpty && st.lowercased() != "active" { last = st.lowercased() == "expired" ? tr("Tu cuenta está vencida") : tr("Tu cuenta está %@", st); rejected = true; continue }
             if let e = Double(ui.s("exp_date")), e > 0, e < Date().timeIntervalSince1970 { last = tr("Tu cuenta está vencida"); continue }
             var s = probe
             s.expires = date(ui.s("exp_date")) ?? tr("Ilimitado")
@@ -55,7 +63,7 @@ enum Xtream {
             s.maxCons = ui.s("max_connections").ifEmpty("0")
             return .ok(s)
         }
-        return .fail(last)
+        return .fail(last, rejected: rejected)
     }
 
     /** registro del inicio de sesión (consola de Xcode, «[LatMpx] login»): servidor y código, nunca usuario ni contraseña */

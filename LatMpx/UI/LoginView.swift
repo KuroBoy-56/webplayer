@@ -193,9 +193,25 @@ struct LoginView: View {
     /** true si entró; la demo (Autodemo o el panel dice "demo") se abre en modo DEMO */
     @MainActor @discardableResult private func connect(_ line: Panel.Line) async -> Bool {
         status = tr("Conectando con %@…", line.name)
-        switch await Xtream.login([(line.name, line.base)], user: line.user, pass: line.pass) {
+        var r = await Xtream.login([(line.name, line.base)], user: line.user, pass: line.pass)
+        // el servidor de la línea respondió sin la cuenta (no la rechazó): se prueba con él y los DNS del panel
+        if case .fail(_, let rejected) = r, !rejected {
+            var d = dns
+            if d.isEmpty { d = await Panel.fetchDns().value ?? [] }
+            var named = [(line.name, line.base)]
+            for s in d where !s.trimmed.isEmpty && !named.contains(where: { Xtream.sameServer($0.1, s) }) {
+                named.append((tr("Servidor %d", named.count), Xtream.normalize(s)))
+            }
+            if named.count > 1 { r = await Xtream.login(named, user: line.user, pass: line.pass) }
+            // otro servidor aceptó: el panel lo guarda para este equipo (sin esperar ni bloquear)
+            if case .ok(let s) = r, !line.demo, !fromAutodemo, !Xtream.sameServer(s.base, line.base) {
+                let u = line.user, p = line.pass, b = s.base
+                Task.detached { _ = await Panel.submitUrl(user: u, pass: p, dns: b, replace: true) }
+            }
+        }
+        switch r {
         case .ok(let s): Cloud.shared.setDemo(line.demo || fromAutodemo, expires: line.demoExpires, duration: line.demoDuration); onLogged(s); return true
-        case .fail(let m): err = m; return false
+        case .fail(let m, _): err = m; return false
         }
     }
 
@@ -297,7 +313,7 @@ struct LoginView: View {
         let named = list.enumerated().map { ($0.offset == 0 ? "Demo" : tr("Servidor %d", $0.offset + 1), $0.element) }
         switch await Xtream.login(named, user: demo.user, pass: demo.pass) {
         case .ok(let s): Cloud.shared.setDemo(true, expires: demo.expires, duration: demo.duration); onLogged(s); return true
-        case .fail(let m): err = m; return false
+        case .fail(let m, _): err = m; return false
         }
     }
 
