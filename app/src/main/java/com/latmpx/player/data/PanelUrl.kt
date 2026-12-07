@@ -34,5 +34,8 @@ object PanelUrl {
         }
     }
 
+    /** Puerta pública del mismo panel por Cloudflare (el Worker la manda a /master/panel/api/). */
+    const val PUB_BASE = "https://mpxplayer.work/api/"
+
     fun api(file: String): String = apiBase + file
 }
