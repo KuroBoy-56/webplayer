@@ -514,5 +514,5 @@ async function runCheck(): Promise<Guard> {
     return { kind: 'wiped', message: expiredMessage(old) };
   }
   if (old && now - old.lastOk < OFFLINE_GRACE) return { kind: 'offline' };
-  return { kind: 'retry', message: r.network ? t('No se pudo comprobar tu distribuidor. Revisa tu conexión a internet.') : r.message };
+  return { kind: 'retry', message: r.network ? t('No se pudo comprobar tu distribuidor. Revisa tu conexión a internet.') + (r.message.match(/ \([^()]*\)$/)?.[0] || '') : r.message };
 }

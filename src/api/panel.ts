@@ -30,8 +30,13 @@ export type Line = Server & { user: string; pass: string; demo?: boolean; demoEx
 const PANEL_HEX =
   '4979456d507a6876665741734e4341715053773850796f374e794d34657a3475507a67694e32553250534a6b4f444d38507a41675944733050436f6e656a4d2f496e6f6949796f734e7a30554e43496d5a53553650773d3d';
 
+// puerta pública de Cloudflare del mismo panel (la que usa VIDAA): sirve cuando el dominio del hosting no llega
+const PUB_BASE = 'https://mpxplayer.work/api/';
+// puerta que respondió: '' = dominio del hosting, 'pub' = puerta pública
+let panelDoor = '';
+
 let apiBase = '';
-export function panelApiBase(): string {
+function panelOriginBase(): string {
   if (apiBase) return apiBase;
   let u = decodePanelUrl(PANEL_HEX).trim();
   if (!u) return '';
@@ -40,32 +45,45 @@ export function panelApiBase(): string {
   apiBase = u;
   return u;
 }
+// base de la puerta que funcionó (media, imágenes y avisos la leen después de una llamada a panel())
+export function panelApiBase(): string {
+  return panelDoor === 'pub' ? PUB_BASE : panelOriginBase();
+}
 
-// Llama al panel por https y, si el certificado del hosting falla, por http (igual que la web).
-// El modo que funciona se recuerda. Siempre lleva ?lang= (idioma de la app): el panel traduce sus
-// mensajes (progress, epg, sports, tmdb, alerta, media…); los códigos de error no cambian.
+// Llama al panel por la puerta del hosting y por la pública (https y, si falla, http; el certificado del hosting
+// puede fallar). Se recuerda el par puerta + esquema que da una respuesta del propio panel. Siempre lleva ?lang=
+// (idioma de la app): el panel traduce sus mensajes (progress, epg, sports, tmdb, alerta, media…); los códigos de
+// error no cambian.
 let panelMode = '';
 // esquema con el que respondió el panel ('' si aún no se sabe)
 export function panelScheme(): string {
   return panelMode;
 }
+// respuesta del propio panel, no una página del hosting o de un firewall ni el «HTTPS Required» de Cloudflare
+function fromPanel(r: HttpResult): boolean {
+  if (r.code <= 0 || r.body.trimStart().startsWith('<')) return false;
+  return r.ok || json(r) !== null;
+}
 export async function panel(file: string, method = 'GET', body = '', type = '', query = ''): Promise<HttpResult> {
-  const base = panelApiBase();
-  if (!base) return { code: 0, body: '', ok: false };
-  const url = base + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
-  const modes = panelMode ? [panelMode, 'https', 'http'] : ['https', 'http'];
+  if (!panelOriginBase()) return { code: 0, body: '', ok: false };
+  const steps: string[][] = [['', 'https'], ['pub', 'https'], ['', 'http'], ['pub', 'http']];
+  if (panelMode) steps.unshift([panelDoor, panelMode]);
   const tried = new Set<string>();
-  for (const md of modes) {
-    if (tried.has(md)) continue;
-    tried.add(md);
+  let first: HttpResult | null = null;
+  for (const [door, md] of steps) {
+    if (tried.has(door + md)) continue;
+    tried.add(door + md);
+    const url = (door === 'pub' ? PUB_BASE : panelOriginBase()) + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
     const u = md === 'http' ? url.replace(/^https:/i, 'http:') : url;
     const r = await http(u, { method, body: body || undefined, type: type || undefined, timeout: 15000 });
-    if (r.code > 0) {
+    if (fromPanel(r)) {
       panelMode = md;
+      panelDoor = door;
       return r;
     }
+    if (!first && r.code > 0) first = r;
   }
-  return { code: 0, body: '', ok: false };
+  return first || { code: 0, body: '', ok: false };
 }
 
 // "http://host:port/get.php?username=u&password=p&type=..." -> línea
@@ -323,6 +341,8 @@ async function panelLogin(action: string, payload: Record<string, any>): Promise
       clockSkew = Number(j.server_time) - Math.floor(Date.now() / 1000);
       continue;
     }
+    // el pedido llegó dos veces (se reenvió tras un tiempo agotado) y el panel lo toma por repetido: se manda uno nuevo
+    if (attempt === 0 && j && str(j.code) === 'replay') continue;
     break;
   }
   return r.code === 0 ? { ...r, error: t('No se pudo conectar con el panel.') } : r;
@@ -543,7 +563,10 @@ export async function panelTenantConfig(code: string, device: string, now: numbe
   if (!hasMasterKey()) return { ok: false, network: false, code: 'no_key', message: t('Esta versión de la app no tiene la llave del panel') };
   const data = panelEncrypt(JSON.stringify({ code, app: APP_ID, device, lang: lang() }));
   const r = await panel('login.php', 'POST', formBody({ action: 'tenant_config', data }), 'application/x-www-form-urlencoded');
-  if (r.code === 0 || r.code >= 500) return { ok: false, network: true, code: '', message: t('No se pudo conectar con el panel. Revisa tu conexión a internet.') };
+  if (r.code === 0 || r.code >= 500) {
+    const why = r.code === 0 ? 'sin respuesta' : 'HTTP ' + r.code;
+    return { ok: false, network: true, code: '', message: t('No se pudo conectar con el panel. Revisa tu conexión a internet.') + ' (' + why + ')' };
+  }
   if (!r.ok) {
     const j = json(r);
     const c = j && typeof j === 'object' ? str(j.code) : '';
