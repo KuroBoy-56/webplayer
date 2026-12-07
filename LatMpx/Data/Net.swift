@@ -35,10 +35,9 @@ enum Net {
     }()
 
     static func exec(_ request: URLRequest) async -> Resp {
-        var req = request
-        // el panel traduce sus mensajes al idioma de la app (los códigos de error no cambian)
-        if !PanelUrl.apiBase.isEmpty, req.url?.absoluteString.hasPrefix(PanelUrl.apiBase) == true {
-            req.setValue(L10n.current, forHTTPHeaderField: "Accept-Language")
+        let req = request
+        if !PanelUrl.apiBase.isEmpty, let s = req.url?.absoluteString, s.hasPrefix(PanelUrl.apiBase) {
+            return await execPanel(req, String(s.dropFirst(PanelUrl.apiBase.count)))
         }
         let r = await send(req)
         // sin respuesta con el DNS del equipo y con un DNS elegido: se prueba la IP que da ese DNS
@@ -49,6 +48,39 @@ enum Net {
         alt.setValue(host, forHTTPHeaderField: "Host")
         let r2 = await send(alt)
         return r2.code != 0 ? r2 : r
+    }
+
+    private static let pubLock = NSLock()
+    private static var usePubValue = false
+    /** puerta del panel que respondió la última vez (false = dominio propio, true = mpxplayer.work) */
+    private static var usePub: Bool {
+        get { pubLock.lock(); defer { pubLock.unlock() }; return usePubValue }
+        set { pubLock.lock(); usePubValue = newValue; pubLock.unlock() }
+    }
+
+    /** Panel: prueba la puerta recordada y después la otra; se queda con la que responde el propio panel. */
+    private static func execPanel(_ request: URLRequest, _ rest: String) async -> Resp {
+        let first = usePub
+        var firstAnswer: Resp?
+        for pub in [first, !first] {
+            var req = request
+            req.url = URL(string: (pub ? PanelUrl.pubBase : PanelUrl.apiBase) + rest)
+            // el panel traduce sus mensajes al idioma de la app (los códigos de error no cambian)
+            req.setValue(L10n.current, forHTTPHeaderField: "Accept-Language")
+            req.timeoutInterval = min(req.timeoutInterval, 20)
+            let r = await send(req)
+            if fromPanel(r) { usePub = pub; return r }
+            if firstAnswer == nil && r.code > 0 { firstAnswer = r }
+        }
+        return firstAnswer ?? Resp(code: 0, data: Data())
+    }
+
+    /** respuesta del propio panel, no una página del hosting o de un firewall */
+    private static func fromPanel(_ r: Resp) -> Bool {
+        if r.code <= 0 { return false }
+        if r.text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") { return false }
+        if r.ok { return true }
+        return r.json() != nil || r.array() != nil
     }
 
     private static func send(_ req: URLRequest) async -> Resp {

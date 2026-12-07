@@ -34,5 +34,8 @@ enum PanelUrl {
         return t + "/api/"
     }()
 
+    /** Puerta pública de Cloudflare del mismo panel (el Worker la manda a /master/panel/api/). */
+    static let pubBase = "https://mpxplayer.work/api/"
+
     static func api(_ file: String) -> String { apiBase + file }
 }

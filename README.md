@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.6
+
+- **1.2.6 — Ya no sale «No se pudo conectar con el panel» cuando sí hay internet:** si el dominio del panel no responde (DNS del proveedor, IP bloqueada en el hosting, certificado), la app prueba la puerta pública del panel (`mpxplayer.work`, Cloudflare) y se queda con la que funcione; una página de firewall o de error del hosting ya no se toma por respuesta del panel; un pedido que el panel toma por repetido se manda otra vez; el mensaje del distribuidor lleva la causa entre paréntesis (`Net.exec`, `Panel.login`).
+
 ## Novedades de la 1.2.5
 
 - Si el servidor de la línea que da el panel contesta sin la cuenta («El servidor no aceptó la conexión (código 200)»), la app ya no se queda ahí: prueba también los otros DNS del panel y, si uno entra, el panel lo guarda para la próxima vez. Antes el distribuidor tenía que borrar la línea.

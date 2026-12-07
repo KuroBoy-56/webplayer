@@ -56,6 +56,8 @@ enum Panel {
                 clockSkew = j.i("server_time") - Int(Date().timeIntervalSince1970)
                 continue
             }
+            // el pedido llegó dos veces (se reenvió tras un tiempo agotado) y el panel lo toma por repetido
+            if attempt == 0, r.code == 401, r.json()?.s("code") == "replay" { continue }
             break
         }
         if r.code == 0 { return Answer(value: nil, error: noPanel) }
@@ -255,8 +257,8 @@ enum Panel {
     static func tenantConfig(_ code: String) async -> TenantAnswer {
         if !PanelCrypto.hasKey { return TenantAnswer(value: nil, error: tr("Esta versión de la app no tiene la llave del panel"), errorCode: "no_key") }
         let a = await login("tenant_config", ["code": code, "app": Tenant.app, "device": Device.id], tag: false)
-        guard let r = a.value else { return TenantAnswer(value: nil, error: a.error, errorCode: "offline") }
-        if r.code >= 500 { return TenantAnswer(value: nil, error: noPanel, errorCode: "offline") }
+        guard let r = a.value else { return TenantAnswer(value: nil, error: (a.error == noPanel ? noPanel + " (sin respuesta)" : a.error), errorCode: "offline") }
+        if r.code >= 500 { return TenantAnswer(value: nil, error: noPanel + " (HTTP \(r.code))", errorCode: "offline") }
         if !r.ok {
             let j = r.json()
             let c = j?.s("code") ?? ""
