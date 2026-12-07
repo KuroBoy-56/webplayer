@@ -481,6 +481,23 @@ test('2.1.4: el reproductor de Amazon abrió el archivo y no pudo: el lector va 
   await c2.destroy();
 });
 
+test('3.2.1: el de Amazon solo tardó (sin imagen en 13 s): sin reproductor nuevo (vodFailed); con error real del reproductor sí vodFresh',async()=>{
+  const {c,hooks}=setup();
+  const fresh=[];hooks.vodFresh=at=>fresh.push(at);
+  const url='https://fixture.invalid/movie/u/p/slow1.mp4';
+  c.load(url,0,false);
+  c.vodError('sin imagen en 13 s');await tick();
+  assert.deepEqual(fresh,[]);assert.deepEqual(hooks.failures,[0]);
+  await c.destroy();
+  const {c:c2,hooks:h2}=setup();
+  const f2=[];h2.vodFresh=at=>f2.push(at);
+  const url2='https://fixture.invalid/movie/u/p/slow2.mp4';
+  c2.load(url2,0,false);
+  c2.vodError('error del reproductor 4');await tick();
+  assert.deepEqual(f2,[0]);assert.deepEqual(h2.failures,[]);
+  await c2.destroy();
+});
+
 test('2.1.5: Continuar viendo con el idioma guardado en Roku (audio que preparó el panel) que este equipo no reproduce: sigue con el audio predeterminado del archivo, sin el panel',async()=>{
   const {c,hooks}=setup();
   mkvTracks=[{lang:'spa',codec:'A_AAC'},{lang:'eng',codec:'A_EAC3'}];
@@ -554,13 +571,14 @@ test('2.6.5 (como 2.1.6): Continuar viendo abre con el lector aunque antes un t�
   delete memory.reader_no_audio_1;
 });
 
-test('película sin señales de vida libera el modo URL y prueba el lector sin esperar una segunda alarma',async t=>{
+test('película sin señales de vida libera el modo URL y (3.2.1) reintenta en el mismo reproductor, sin abrir el lector',async t=>{
   t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
-  const {c,video}=setup();
+  const {c,video,hooks}=setup();
   c.load('https://fixture.invalid/quiet.mp4',0,false);
   t.mock.timers.tick(12500);
   assert.equal(video.resets,1);
-  assert.equal(mp4s.length,1);
+  assert.equal(mp4s.length,0);
+  assert.deepEqual(hooks.failures,[0]);
   assert.deepEqual(calls,[]);
   await c.destroy();
 });

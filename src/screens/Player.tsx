@@ -350,10 +350,18 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     triedDns.current = false;
     dnsUrl.current = null;
     setIndex(i);
-    setSession(x => x + 1);
+    // 3.2.1: si suena el reproductor de Amazon y el episodio nuevo también irá por él, el mismo VideoPlayer (no se destruye
+    // ni se crea otro entre episodios: el cambio de VideoPlayer era lo último antes de los cierres de la app en maratones)
+    const c = ctl.current;
+    if (c && video.current && c.nativePlaying() && c.nativeVodPlanned(urlFor(i), 0)) {
+      setError('');
+      setStatus(t('Cargando…'));
+      setBuffering(true);
+      load(i, 0);
+    } else setSession(x => x + 1);
     showOverlay();
     return true;
-  }, [params, save, showOverlay]);
+  }, [params, save, showOverlay, urlFor, load]);
 
   const next = useCallback(() => openEpisode(indexRef.current + 1), [openEpisode]);
   const prevEp = useCallback(() => openEpisode(indexRef.current - 1), [openEpisode]);

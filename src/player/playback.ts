@@ -714,7 +714,9 @@ export class Playback {
     this.httpCheck();
     const pos = this.resumePos();
     this.nativeNote = nativeHttpOk(this.url) ? why : 'http_rechazado';
-    if (!this.readerTried && readerFile.test(this.url)) {
+    // 3.2.1: si el de Amazon solo tardó («sin imagen en …») no se abre un VideoPlayer nuevo: failVod reintenta en este
+    const slow = /^sin imagen en/.test(why) && nativeHttpOk(this.url);
+    if (!this.readerTried && readerFile.test(this.url) && !slow) {
       // 2.1.4: el reproductor de Amazon llegó a abrir el archivo (Vega OS 2.0): ese mismo reproductor después no muestra el
       // lector de la app (pantalla negra; lo mismo que «el equipo no aceptó el MP4 del lector» en los canales). El lector
       // va en uno nuevo. Con http rechazado al instante (Vega OS antes de 2.0) sigue en este, como siempre
@@ -895,6 +897,11 @@ export class Playback {
   // con qué se está viendo la película (para el aviso de apertura lenta). 2.1.1: también qué pasó con el reproductor de
   // Amazon (reproductor_amazon=): http_rechazado (el sistema no admite http en modo directo: Vega OS antes de 2.0),
   // error, lento (no empezó en sus plazos), abrió o no_probado
+  // 3.2.1: lo que suena es el reproductor de Amazon (no el lector propio, el panel ni shaka)
+  nativePlaying(): boolean {
+    return !this.live && this.vodNative && !this.mse && !this.remux && !this.shaka;
+  }
+
   vodMode(): string {
     const m = this.vodNative ? 'nativo' : this.mse ? 'lector ' + (this.mse instanceof MkvMse ? 'mkv ' : this.mse instanceof TsVodMse ? 'ts ' : 'mp4 ') + this.mse.diag() : this.shaka ? 'shaka' : this.remux ? 'panel' : 'directo';
     const amazon = this.nativeNote || this.carriedNote || (!nativeHttpOk(this.url) ? 'http_rechazado' : nativeKnownGood('vod') ? 'abre_en_este_equipo' : 'no_probado');
