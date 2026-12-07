@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.4.1) **Ya no sale «No se pudo conectar con el panel» cuando sí hay internet:** si el dominio del panel no responde (DNS del proveedor, IP bloqueada en el hosting, certificado), la app prueba la puerta pública del panel (`mpxplayer.work`, Cloudflare) y se queda con la que funcione; una página de firewall o de error del hosting ya no se toma por respuesta del panel; un pedido que el panel toma por repetido se manda otra vez; el mensaje lleva la causa entre paréntesis (`panel()` en `src/api/panel.ts`).
 - (1.4.0) **Ya no se queda en «El servidor no aceptó la conexión (código 200)»:** si el servidor de la línea que da el panel contesta sin la cuenta (no la rechaza), se prueban también los otros DNS del panel y, si uno entra, el panel lo guarda para la próxima vez. Antes el distribuidor tenía que borrar la línea para que el cliente volviera a entrar.
 - (1.3.9) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
 - (1.3.8) **Explorar filtra por género dentro de una plataforma:** Netflix + Acción ya no da «No encontramos títulos». La plataforma sigue por categoría y el género va por título, como el web player: carpeta del género (`category_id` / `category_ids`), campo `genre` del servidor, mismo título en una carpeta del género, o «anime» en el nombre (`data/catalog.ts`).
