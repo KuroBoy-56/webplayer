@@ -61,6 +61,8 @@ object Panel {
                 clockSkew = server - System.currentTimeMillis() / 1000
                 continue
             }
+            // el pedido llegó dos veces (se reenvió tras un tiempo agotado) y el panel lo toma por repetido: se cifra de nuevo
+            if (attempt == 0 && r.code == 401 && j?.optString("code") == "replay") continue
             break
         }
         if (r.code == 0) return Answer(null, NO_PANEL)
@@ -260,8 +262,8 @@ object Panel {
         if (!PanelCrypto.hasKey()) return TenantAnswer(null, tr(R.string.err_panel_no_key), "no_key")
         val payload = JSONObject().put("code", code).put("app", Tenant.APP).put("device", deviceId)
         val a = login("tenant_config", payload, tag = false)
-        val r = a.value ?: return TenantAnswer(null, a.error, "offline")
-        if (r.code >= 500) return TenantAnswer(null, NO_PANEL, "offline")
+        val r = a.value ?: return TenantAnswer(null, a.error?.let { if (it == NO_PANEL) "$it (sin respuesta)" else it }, "offline")
+        if (r.code >= 500) return TenantAnswer(null, NO_PANEL + " (HTTP ${r.code})", "offline")
         if (!r.ok) {
             val j = r.json()
             val c = j?.s("code").orEmpty()
