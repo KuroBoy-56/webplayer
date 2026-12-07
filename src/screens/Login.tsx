@@ -160,13 +160,15 @@ export default function Login() {
     setBusy(t('Buscando tu cuenta en los servidores…'));
     const list = servers || (await panelDnsList());
     let r = await loginAll(list, u.trim(), p.trim());
-    // línea que dio el panel (del equipo o de la Autodemo) y su servidor no contestó: la misma cuenta en los
-    // DNS del panel y, si ninguno la rechazó (solo no contestaron), se entra con ella igual (como la app de
-    // escritorio); el catálogo lo vuelve a intentar. Solo un rechazo del servidor deja en el inicio de sesión.
-    if (!r.session && r.offline && (fromPanel || demo) && servers?.length) {
+    // línea que dio el panel (del equipo o de la Autodemo) y su servidor no la aceptó: si no la rechazó (no contestó o
+    // contestó sin la cuenta) se prueban también los DNS del panel; si ninguno contesta se entra igual y el catálogo reintenta.
+    if (!r.session && !r.rejected && (fromPanel || demo) && servers?.length) {
       setBusy(t('Buscando tu cuenta en los servidores…'));
       const dns = await panelDnsList();
       if (dns.length) r = await loginAll([...servers, ...dns], u.trim(), p.trim());
+      // otro DNS entró: el panel lo guarda como servidor de la línea para que check_mac lo devuelva la próxima vez
+      const hk = (b: string) => b.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+      if (r.session && fromPanel && !demo && hasMasterKey() && hk(r.session.base) !== hk(servers[0].base)) panelSubmit(dev, r.session.user, r.session.pass, r.session.base, true).catch(() => {});
       if (!r.session && r.offline) r = { session: sessionFrom(servers[0], u.trim(), p.trim(), {}) };
     }
     if (r.session && hasMasterKey() && !fromPanel && !demo) {
