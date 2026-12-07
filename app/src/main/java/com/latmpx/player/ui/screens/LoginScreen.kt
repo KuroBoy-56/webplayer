@@ -125,9 +125,26 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
     /** true si entró; la demo (Autodemo o el panel dice "demo") se abre en modo DEMO */
     suspend fun tryLine(line: Panel.Line): Boolean {
         status = tr(R.string.login_connecting_to, line.name)
-        return when (val r = Xtream.login(listOf(line.name to line.base), line.user, line.pass)) {
-            is Xtream.LoginResult.Ok -> { Store.setDemo(line.demo || fromAutodemo, line.demoExpires, line.demoDuration); onLogged(r.session); true }
-            is Xtream.LoginResult.Fail -> { err = r.message; false }
+        var r = Xtream.login(listOf(line.name to line.base), line.user, line.pass)
+        // un servidor que contesta sin la cuenta (o no contesta) no es un rechazo: se prueban los demás DNS del panel
+        // y el que funcione se guarda en el panel para la próxima
+        if (r is Xtream.LoginResult.Fail && !r.rejected && PanelCrypto.hasKey()) {
+            val extra = Panel.fetchDns().value.orEmpty()
+            if (extra.isNotEmpty()) {
+                val r2 = Xtream.login(listOf(line.name to line.base) + extra.mapIndexed { i, s -> tr(R.string.server_n, i + 1) to s }, line.user, line.pass)
+                if (r2 is Xtream.LoginResult.Ok || (r2 as Xtream.LoginResult.Fail).rejected) r = r2
+                if (r2 is Xtream.LoginResult.Ok && !line.demo && !fromAutodemo) {
+                    fun key(b: String) = b.substringAfter("://").substringBefore('/').lowercase().removeSuffix(":80").removeSuffix(":443")
+                    if (key(r2.session.base) != key(line.base)) {
+                        val nb = r2.session.base
+                        scope.launch { runCatching { Panel.submitUrl(deviceId, line.user, line.pass, nb, validated = true, replace = true) } }
+                    }
+                }
+            }
+        }
+        return when (val f = r) {
+            is Xtream.LoginResult.Ok -> { Store.setDemo(line.demo || fromAutodemo, line.demoExpires, line.demoDuration); onLogged(f.session); true }
+            is Xtream.LoginResult.Fail -> { err = f.message; false }
         }
     }
 

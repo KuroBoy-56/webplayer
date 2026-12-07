@@ -27,7 +27,7 @@ object Xtream {
 
     sealed class LoginResult {
         data class Ok(val session: Session) : LoginResult()
-        data class Fail(val message: String) : LoginResult()
+        data class Fail(val message: String, val rejected: Boolean = false) : LoginResult()
     }
 
     /**
@@ -57,7 +57,8 @@ object Xtream {
         if (st.rank == 0) {
             ErrorReport.report("network", "Android: ningún servidor IPTV contestó al iniciar sesión", synchronized(st) { st.log.joinToString("\n") }, "Inicio de sesión")
         }
-        return LoginResult.Fail(st.message)
+        // rank 2/3 = un servidor rechazó la cuenta (credenciales, estado o error XUI); 0/1 = no contestó o no es XUI
+        return LoginResult.Fail(st.message, st.rank >= 2)
     }
 
     /** el mensaje más útil de lo que contestaron los servidores (rank 3 = cómo está la cuenta, 2 = usuario o contraseña, 1 = otra cosa) */
