@@ -11,6 +11,7 @@ GitHub Actions la compila sola en cada cambio de la rama `vega-os`.
 
 ## Qué trae
 
+- (3.2.3) **Ya no sale «No se pudo conectar con el panel» cuando sí hay internet:** si el dominio del panel no responde (DNS del proveedor, IP bloqueada en el hosting, certificado), la app prueba la puerta pública del panel (`mpxplayer.work`, Cloudflare) y se queda con la que funcione; una página de firewall o de error del hosting ya no se toma por respuesta del panel; un pedido que el panel toma por repetido se manda otra vez; el mensaje lleva la causa entre paréntesis (`panel()` en `src/api/panel.ts`).
 - (3.2.2) **Ya no se queda en «El servidor no aceptó la conexión (código 200)»:** si el servidor de la línea que da el panel contesta sin la cuenta (no la rechaza), se prueban también los otros DNS del panel y, si uno entra, el panel lo guarda para la próxima vez. Antes el distribuidor tenía que borrar la línea para que el cliente volviera a entrar.
 - (3.2.1) **Menos cierres en maratones de series:** el episodio siguiente o anterior se abre en el mismo VideoPlayer cuando suena el reproductor de Amazon y el nuevo irá por él (antes se destruía y se creaba otro entre episodios), y si el de Amazon solo tarda («sin imagen en 13 s») ya no se abre un VideoPlayer nuevo con el lector: se comprueba el servidor y se reintenta en el mismo. El VideoPlayer nuevo con el lector queda solo para errores reales del reproductor.
 - (3.2.0) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
