@@ -76,7 +76,7 @@ export function xuiMessage(code: string): string {
 // parando en la primera que acepta; una sola vez por servidor (host y puerto); https solo si en http no contestó nadie;
 // un servidor que no contesta no cuenta como intento, y pasados 20 s lo que falta va a la vez. Si ninguno contesta, se
 // avisa al panel (Errores de las apps) con cada DNS.
-type Try = { session?: Session; error?: string; answered: boolean; note: string };
+type Try = { session?: Session; error?: string; answered: boolean; rejected?: boolean; note: string };
 
 // aviso al panel cuando ninguna DNS contestó (lo conecta App con api/report.ts: este archivo no depende del reporte)
 let unreachable: (detail: string) => void = () => {};
@@ -84,7 +84,7 @@ export function onLoginUnreachable(fn: (detail: string) => void): void {
   unreachable = fn;
 }
 
-export async function loginAll(input: Server[], user: string, pass: string): Promise<{ session?: Session; error?: string; offline?: boolean }> {
+export async function loginAll(input: Server[], user: string, pass: string): Promise<{ session?: Session; error?: string; offline?: boolean; rejected?: boolean }> {
   if (!input.length) return { error: t('El panel no devolvió servidores. Inténtalo de nuevo.') };
   const lastKey = 'login_dns|' + user.trim().toLowerCase();
   const last = read(lastKey);
@@ -103,6 +103,7 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
   const none = t('No se pudo conectar con ningún servidor');
   let lastErr = none;
   const notes: string[] = [];
+  let rejected = false; // algún servidor rechazó la cuenta de verdad (no es lo mismo que contestar sin la cuenta)
   const ctrl = new AbortController();
 
   const one = async (name: string, base: string): Promise<Try> => {
@@ -114,10 +115,10 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
     if (ui && int(ui.auth) === 1) {
       const st = str(ui.status);
       if (!st || st.toLowerCase() === 'active') return { answered: true, session: sessionFrom({ name, base }, user, pass, ui), note: '' };
-      return { answered: true, error: t('Tu cuenta está {st}', { st }), note: base + ': ' + st };
+      return { answered: true, rejected: true, error: t('Tu cuenta está {st}', { st }), note: base + ': ' + st };
     }
-    if (ui) return { answered: true, error: t('Usuario o contraseña incorrectos'), note: base + ': usuario o contraseña incorrectos' };
-    if (xuiError(r.body)) return { answered: true, error: xuiMessage(xuiError(r.body)), note: base + ': XUI ' + xuiError(r.body) };
+    if (ui) return { answered: true, rejected: true, error: t('Usuario o contraseña incorrectos'), note: base + ': usuario o contraseña incorrectos' };
+    if (xuiError(r.body)) return { answered: true, rejected: true, error: xuiMessage(xuiError(r.body)), note: base + ': XUI ' + xuiError(r.body) };
     // el servidor respondió pero no con la cuenta (línea bloqueada, vencida o servidor caído)
     return { answered: true, error: t('El servidor no aceptó la conexión (código {code})', { code: r.code }), note: base + ': http ' + r.code };
   };
@@ -129,6 +130,7 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
     return one(sv.name, sv.secure);
   };
   const keep = (r: Try) => {
+    if (r.rejected) rejected = true;
     if (r.note) notes.push(r.note);
     // «usuario o contraseña incorrectos» no tapa un mensaje más claro de otro servidor (cuenta vencida, XUI…)
     if (r.error && (lastErr === none || lastErr === t('Usuario o contraseña incorrectos'))) lastErr = r.error;
@@ -163,7 +165,7 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
   }
   // ningún servidor contestó: al panel (Errores de las apps), con lo que dijo cada DNS
   if (lastErr === none) unreachable(list.length + ' DNS\n' + notes.join('\n'));
-  return { error: lastErr, offline: lastErr === none };
+  return { error: lastErr, offline: lastErr === none, rejected };
 }
 
 export type Kind = 'vod' | 'series' | 'live';
