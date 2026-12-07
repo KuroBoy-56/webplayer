@@ -294,7 +294,8 @@ struct RootView: View {
             // muestra el aviso). Si nunca la dio (usuario y contraseña escritos), «sin línea» no saca al cliente
             if (c.error == nil && c.value == nil && Panel.lineGone) || Panel.blocked != nil { clearAll(); return }
             guard iptv, let line = c.value else { return }
-            if case .fail(let m) = await Xtream.login([(line.name, line.base)], user: line.user, pass: line.pass), m != Xtream.noServer {
+            // solo un rechazo claro del servidor IPTV (cuenta vencida, desactivada, datos malos) cierra la sesión
+            if case .fail(_, let rejected) = await Xtream.login([(line.name, line.base)], user: line.user, pass: line.pass), rejected {
                 if state.session == s { clearAll() }
             }
         }
