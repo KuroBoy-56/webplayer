@@ -25,6 +25,7 @@ La HD es el mismo `app.js`: la interfaz se escala sola al tamaño de la pantalla
 
 ## Novedades de la 1.4.0
 
+- (1.8.6) **Ya no sale «No se pudo conectar con el panel» cuando sí hay internet:** si el dominio del panel no responde (DNS del proveedor, IP bloqueada en el hosting, certificado), la app prueba la puerta pública del panel (`mpxplayer.work`, Cloudflare) y se queda con la que funcione; una página de firewall o de error del hosting ya no se toma por respuesta del panel; un pedido que el panel toma por repetido se manda otra vez; el mensaje lleva la causa entre paréntesis (`panel()` en `src/api/panel.ts`).
 - (1.8.5) **Ya no se queda en «El servidor no aceptó la conexión (código 200)»:** si el servidor de la línea que da el panel contesta sin la cuenta (no la rechaza), se prueban también los otros DNS del panel y, si uno entra, el panel lo guarda para la próxima vez. Antes el distribuidor tenía que borrar la línea para que el cliente volviera a entrar.
 - (1.8.4) **Tema de prueba en colores sólidos:** sin degradados en los bloques ni en el destacado, para la revisión de la tienda LG.
 - (1.8.3) **Tema de prueba con diseño nuevo:** tablero de colores en Inicio y secciones claras con pestañas.
