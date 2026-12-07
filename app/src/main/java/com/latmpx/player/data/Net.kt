@@ -32,6 +32,7 @@ object Net {
             if (panel.isNotEmpty() && req.url.toString().startsWith(panel)) b.header("Accept-Language", Lang.current)
             chain.proceed(b.build())
         }
+        .addInterceptor(PanelDoor)
         .build()
 
     /**
