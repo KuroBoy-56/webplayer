@@ -283,7 +283,7 @@ export async function loadCatalog(force = false) {
   }
   // Top 10 de la semana del panel: si llega una lista nueva, se rehacen las filas (sin volver a descargar)
   loadWeekTop().then(changed => changed && state.session === s && refreshCatalog()).catch(() => {});
-  // las tres listas a la vez; cada una se muestra en cuanto llega
+  // las tres listas una tras otra; cada una se muestra en cuanto llega
   const kinds = (['vod', 'series', 'live'] as Kind[]).filter(k => !state.loaded[k]);
   const ctrl = new AbortController();
   const done = fetchCatalog(s, kinds, ctrl.signal).finally(() => {
@@ -295,9 +295,7 @@ export async function loadCatalog(force = false) {
 
 async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
   set({ loading: kinds[0] || '' });
-  // 3.1.3: películas y series empiezan ya; los canales esperan a que termine la primera de ellas (tres JSON enormes a la vez
-  // no caben en 1 GB)
-  const first: Promise<unknown>[] = [];
+  // 3.1.3: películas y series empezaban a la vez; desde 3.2.4 las tres van de a una (dos JSON enormes juntos no caben en 1 GB)
   const one = async (kind: Kind) => {
     const { cats, items } = await loadKind(s, kind, signal).catch(() => ({ cats: [], items: [] }));
     if (signal.aborted || state.session !== s) return;
@@ -310,9 +308,10 @@ async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
     const rev = kind === 'live' || !vs.every(k => loaded[k]) ? state.catalogRev : state.catalogRev + 1;
     set({ loaded, loading: left, catalogRev: rev, error: items.length ? state.error : t(LABEL[kind]) });
   };
-  for (const k of kinds) if (k !== 'live') first.push(one(k));
-  const rest = kinds.includes('live') ? (first.length ? Promise.race(first.map(p => p.catch(() => {}))).then(() => one('live')) : one('live')) : undefined;
-  await Promise.all([...first, rest]);
+  for (const k of kinds) {
+    if (signal.aborted || state.session !== s) return;
+    await one(k);
+  }
 }
 
 // el filtro de adultos o el PIN cambiaron: se rehacen las filas sin volver a descargar

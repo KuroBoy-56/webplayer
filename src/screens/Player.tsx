@@ -88,6 +88,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const [session, setSession] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const backgrounded = useRef(!foreground);
+  const bgAt = useRef(0);
   // abierto desde TV en vivo: al salir, el reproductor que suena vuelve a su miniatura (preview-session.ts)
   const [fromLive] = useState(() => params.kind === 'live' && takeLiveOrigin());
   // el reproductor se cierra para abrir otro canal (no se sale de la pantalla)
@@ -330,15 +331,25 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         if (!live && c && ready.current) requestedResume.current = Math.floor(c.resumePos());
         setForeground(false);
         freeMp4Memory();
+        bgAt.current = Date.now();
         bbPause();
       } else if (state === 'active' && backgrounded.current) {
         backgrounded.current = false;
+        const mins = Math.round((Date.now() - bgAt.current) / 60000);
+        if (!live && mins >= 5) {
+          // 3.2.4: tras un segundo plano largo no se crea decodificador nuevo (se cerraba al salir); la posición ya está guardada
+          bbResume();
+          bbStep('volvió tras ' + mins + ' min en segundo plano: vuelve a la ficha', true);
+          leaving.current = true;
+          nav.pop();
+          return;
+        }
         setForeground(true);
         bbResume();
       }
     });
     return () => subscription.remove();
-  }, [save, live]);
+  }, [save, live, nav]);
 
   const openEpisode = useCallback((i: number) => {
     if (params.kind !== 'episode' || !ready.current || !params.queue[i]) return false;
