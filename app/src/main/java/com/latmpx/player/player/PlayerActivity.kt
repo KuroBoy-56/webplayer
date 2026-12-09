@@ -30,7 +30,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -39,21 +38,13 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.latmpx.player.Device
 import com.latmpx.player.data.Cloud
 import com.latmpx.player.data.Kind
-import com.latmpx.player.data.Net
 import com.latmpx.player.data.Progress
 import com.latmpx.player.data.Session
 import com.latmpx.player.data.Store
@@ -117,6 +108,9 @@ class PlayerActivity : ComponentActivity() {
     /** canales: id de guía de cada uno (para la guía del panel) y la consulta de la guía en curso */
     private var epgIds: Array<String> = emptyArray()
     private var epgJob: kotlinx.coroutines.Job? = null
+    /** TV en vivo: el reproductor vino de la miniatura (LiveHandoff) y al salir vuelve a ella sin cortar */
+    private var handedIn = false
+    private var handedBack = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         open++
@@ -152,7 +146,11 @@ class PlayerActivity : ComponentActivity() {
         }
 
         tv = Device.isTv(this)
-        buildPlayer(queue[start])
+        // el canal que ya suena en la miniatura de TV en vivo: el mismo reproductor, sin volver a pedirlo
+        val held = if (kind == Kind.LIVE && localFiles == null) LiveHandoff.take(queue[start].id) else null
+        held?.let { liveAlt[it.channelId] = it.alt }
+        handedIn = held != null
+        buildPlayer(queue[start], held?.player)
         pip = PlayerPip(this, player, tv).also { it.register() }
         ui2 = PlayerUiModel(player, kind == Kind.LIVE, tv).apply {
             episodes = if (kind == Kind.SERIES) queue.map { q -> q.title.removePrefix(saveTitle).trim().trimStart('·').trim().ifEmpty { q.title } } else emptyList()
@@ -162,14 +160,22 @@ class PlayerActivity : ComponentActivity() {
                 folder = intent.getStringExtra(Play.X_FOLDER).orEmpty()
             }
             resize = Store.resizeMode
+            // reproductor de la miniatura: ya está sonando (sus avisos de «reproduciendo» ya pasaron)
+            if (handedIn) { playing = player.isPlaying; buffering = player.playbackState == Player.STATE_BUFFERING }
         }
         buildUi()
         view.player = player
         applyTitle(start)
 
         val startPos = if (fromStart) 0L else resumePosition(queue[start])
-        player.setMediaItems(queue.map { mediaItem(it) }, start, startPos)
-        player.prepare()
+        if (handedIn) {
+            // los demás canales alrededor del que ya suena (insertarlos no lo detiene)
+            player.addMediaItems(0, queue.subList(0, start).map { mediaItem(it) })
+            player.addMediaItems(queue.subList(start + 1, queue.size).map { mediaItem(it) })
+        } else {
+            player.setMediaItems(queue.map { mediaItem(it) }, start, startPos)
+            player.prepare()
+        }
         player.playWhenReady = true
         if (kind != Kind.LIVE) startPos.takeIf { it > 0 }?.let { showToast(getString(R.string.resuming_from, fmt(it))) }
         ui.post(saver)
@@ -269,21 +275,10 @@ class PlayerActivity : ComponentActivity() {
 
     /* ---------------- reproductor ---------------- */
 
-    private fun buildPlayer(first: QueueEntry) {
-        // FFmpeg entra cuando el equipo no tiene decodificador para ese audio (Dolby, DTS...)
-        val renderers = DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            .setEnableDecoderFallback(true) // si el decodificador por hardware no puede (4K/HEVC/10 bits), prueba el siguiente
-
-        val http = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.UA)
-        // películas y capítulos MP4: el índice (moov) que otro equipo dejó en la VPS / VDS (SharedIndex)
-        val data = DefaultDataSource.Factory(this, SharedIndexDataSource.Factory(http))
-        val extractors = DefaultExtractorsFactory()
-            .setConstantBitrateSeekingEnabled(true)          // AVI, MP3 y TS sin índice se pueden adelantar
-            .setConstantBitrateSeekingAlwaysEnabled(true)
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-
-        selector = DefaultTrackSelector(this)
+    private fun buildPlayer(first: QueueEntry, held: ExoPlayer?) {
+        // canales en vivo con el contexto de la app: el reproductor puede volver a la miniatura de TV en vivo
+        player = held ?: PlayerFactory.build(if (kind == Kind.LIVE) applicationContext else this, kind == Kind.LIVE)
+        selector = player.trackSelector as DefaultTrackSelector
         selector.setParameters(selector.buildUponParameters().apply {
             setPreferredAudioLanguages(*audioLanguages(first).toTypedArray())
             val sub = Store.subLang
@@ -301,80 +296,66 @@ class PlayerActivity : ComponentActivity() {
             setAllowAudioMixedMimeTypeAdaptiveness(true)
         })
 
-        val load = DefaultLoadControl.Builder()
-            // búfer amplio para 4K (alto bitrate) sin tardar en arrancar
-            .setBufferDurationsMs(if (kind == Kind.LIVE) 15_000 else 30_000, if (kind == Kind.LIVE) 40_000 else 120_000, 1_500, 3_000)
-            .setBackBuffer(if (kind == Kind.LIVE) 0 else 20_000, true)
-            .build()
+        player.addListener(listener)
+    }
 
-        player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(data, extractors))
-            .setTrackSelector(selector)
-            .setLoadControl(load)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
-            .build()
-
-        player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                applyTitle(player.currentMediaItemIndex)
-                retries = 0
-                pageRetries = 0
-                lastProbe = null
-                if (kind == Kind.LIVE) {
-                    queue.getOrNull(player.currentMediaItemIndex)?.let { Store.setLastChannel(it.id) }
-                    showToast(mediaItem?.mediaMetadata?.title?.toString() ?: "")
-                } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
-                    queue.getOrNull(player.currentMediaItemIndex)?.let { q ->
-                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*audioLanguages(q).toTypedArray()).build()
-                        val pos = resumePosition(q)
-                        if (pos > 0) player.seekTo(pos)
-                    }
+    private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            applyTitle(player.currentMediaItemIndex)
+            retries = 0
+            pageRetries = 0
+            lastProbe = null
+            if (kind == Kind.LIVE) {
+                queue.getOrNull(player.currentMediaItemIndex)?.let { Store.setLastChannel(it.id) }
+                showToast(mediaItem?.mediaMetadata?.title?.toString() ?: "")
+            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                queue.getOrNull(player.currentMediaItemIndex)?.let { q ->
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*audioLanguages(q).toTypedArray()).build()
+                    val pos = resumePosition(q)
+                    if (pos > 0) player.seekTo(pos)
                 }
             }
+        }
 
-            override fun onPlayerError(error: PlaybackException) = handleError(error)
+        override fun onPlayerError(error: PlaybackException) = handleError(error)
 
-            override fun onTracksChanged(tracks: Tracks) {
-                if (::ui2.isInitialized) ui2.tracksRev++
-                // si el usuario eligió una pista a mano, se recuerda su idioma para lo siguiente
-                if (player.trackSelectionParameters.overrides.isEmpty()) return
-                for (g in tracks.groups) {
-                    if (!g.isSelected) continue
-                    for (i in 0 until g.length) {
-                        if (!g.isTrackSelected(i)) continue
-                        val lang = g.getTrackFormat(i).language ?: continue
-                        when (g.type) {
-                            C.TRACK_TYPE_AUDIO -> {
-                                Store.audioLang = lang
-                                // (solo si eligió una pista de audio, no subtítulos)
-                                if (player.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_AUDIO }) queue.getOrNull(player.currentMediaItemIndex)?.let { pickedAudio[it.key] = lang }
-                            }
-                            C.TRACK_TYPE_TEXT -> Store.subLang = lang
+        override fun onTracksChanged(tracks: Tracks) {
+            if (::ui2.isInitialized) ui2.tracksRev++
+            // si el usuario eligió una pista a mano, se recuerda su idioma para lo siguiente
+            if (player.trackSelectionParameters.overrides.isEmpty()) return
+            for (g in tracks.groups) {
+                if (!g.isSelected) continue
+                for (i in 0 until g.length) {
+                    if (!g.isTrackSelected(i)) continue
+                    val lang = g.getTrackFormat(i).language ?: continue
+                    when (g.type) {
+                        C.TRACK_TYPE_AUDIO -> {
+                            Store.audioLang = lang
+                            // (solo si eligió una pista de audio, no subtítulos)
+                            if (player.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_AUDIO }) queue.getOrNull(player.currentMediaItemIndex)?.let { pickedAudio[it.key] = lang }
                         }
+                        C.TRACK_TYPE_TEXT -> Store.subLang = lang
                     }
                 }
-                if (tracks.groups.none { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) Store.subLang = null
             }
+            if (tracks.groups.none { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) Store.subLang = null
+        }
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (::ui2.isInitialized) { ui2.playing = isPlaying; if (!isPlaying) ui2.poke() }
-                // arrancó: se recuerda por qué protocolo entrega el video este servidor (para los siguientes)
-                if (isPlaying && !offline) Store.session()?.let { s -> if (s.base.isNotEmpty()) Store.streamFlip = s.base != session.base }
-                if (!isPlaying) saveProgress(force = true)
-                if (::pip.isInitialized) pip.update()
-            }
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (::ui2.isInitialized) { ui2.playing = isPlaying; if (!isPlaying) ui2.poke() }
+            // arrancó: se recuerda por qué protocolo entrega el video este servidor (para los siguientes)
+            if (isPlaying && !offline) Store.session()?.let { s -> if (s.base.isNotEmpty()) Store.streamFlip = s.base != session.base }
+            if (!isPlaying) saveProgress(force = true)
+            if (::pip.isInitialized) pip.update()
+        }
 
-            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                if (::pip.isInitialized) pip.update()
-            }
+        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+            if (::pip.isInitialized) pip.update()
+        }
 
-            override fun onPlaybackStateChanged(state: Int) {
-                if (::ui2.isInitialized) ui2.buffering = state == Player.STATE_BUFFERING || (state == Player.STATE_IDLE && player.playWhenReady)
-            }
-        })
+        override fun onPlaybackStateChanged(state: Int) {
+            if (::ui2.isInitialized) ui2.buffering = state == Player.STATE_BUFFERING || (state == Player.STATE_IDLE && player.playWhenReady)
+        }
     }
 
     /**
@@ -707,8 +688,36 @@ class PlayerActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) finish()
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (isFinishing) handBack()
+    }
+
+    /**
+     * Se sale de la pantalla completa de un canal que vino de la miniatura: el mismo reproductor vuelve a TV en vivo
+     * con el canal que suena (aunque se haya cambiado aquí), sin cortar ni reconectar. Va en onPause porque TV en vivo
+     * vuelve a primer plano antes de que esta pantalla se detenga.
+     */
+    private fun handBack() {
+        if (!handedIn || handedBack || !::player.isInitialized) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) return
+        if (player.playerError != null || player.playbackState == Player.STATE_IDLE) return
+        val i = player.currentMediaItemIndex
+        val q = queue.getOrNull(i) ?: return
+        handedBack = true
+        ui.removeCallbacksAndMessages(null)
+        epgJob?.cancel()
+        view.player = null
+        player.removeListener(listener)
+        if (i + 1 < player.mediaItemCount) player.removeMediaItems(i + 1, player.mediaItemCount)
+        if (i > 0) player.removeMediaItems(0, i)
+        player.playWhenReady = true
+        LiveHandoff.give(LiveHandoff.Held(player, q.id, liveAlt[q.id] ?: 0))
+    }
+
     override fun onStop() {
         super.onStop()
+        if (handedBack) return // el reproductor ya es de la miniatura
         saveProgress(force = true)
         if (::player.isInitialized && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) player.pause()
     }
@@ -718,7 +727,7 @@ class PlayerActivity : ComponentActivity() {
         open = (open - 1).coerceAtLeast(0)
         if (::pip.isInitialized) pip.unregister()
         ui.removeCallbacksAndMessages(null)
-        if (::player.isInitialized) { saveProgress(force = true); player.release() }
+        if (::player.isInitialized && !handedBack) { saveProgress(force = true); player.release() }
         super.onDestroy()
     }
 
