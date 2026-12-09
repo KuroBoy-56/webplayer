@@ -169,10 +169,12 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
     }
     val timelineEntry = remember { FocusRequester() }
 
-    // vista previa en vivo (se suelta antes de abrir la pantalla completa y al salir de la app)
+    // vista previa en vivo: su reproductor pasa a la pantalla completa y vuelve (sin cortar); se suelta al salir de la app
     val preview = remember { LivePreview(ctx) }
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
+        // de vuelta de la pantalla completa: el canal que sonaba ahí (aunque se haya cambiado) sigue en la miniatura
+        preview.adopt(s)?.let { id -> selectedId = id; focusedId = id }
         resumeTick++
         onPauseOrDispose { preview.release() }
     }
@@ -191,7 +193,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
                 selectedId = ch.id
             } else {
                 // OK sobre el canal que ya se ve: pantalla completa
-                preview.release() // libera la conexión: muchas líneas permiten una sola
+                preview.handOff() // el mismo reproductor se agranda: ni corte ni otra conexión
                 Play.live(ctx, shown, i, folder = cats.firstOrNull { it.first == cat }?.second.orEmpty())
             }
         }
@@ -269,7 +271,7 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
                 onWatch = {
                     val i = shown.indexOfFirst { it.id == selectedId }
                     if (i >= 0) play(i)
-                    else all.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 }?.let { preview.release(); Play.live(ctx, all, it) }
+                    else all.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 }?.let { preview.handOff(); Play.live(ctx, all, it) }
                 },
                 modifier = Modifier.weight(1f),
             )
