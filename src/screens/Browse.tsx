@@ -114,7 +114,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   // el distribuidor puede no separar su contenido por plataformas
   const brandRev = useBrandRev();
   const platforms = features().platforms;
-  const ready = section === 'home' ? loadedKinds.vod || loadedKinds.series : section === 'series' ? loadedKinds.series : loadedKinds.vod;
+  const ready = loadedKinds.vod && loadedKinds.series && loadedKinds.live;
   // con otra pantalla encima (ficha, reproductor) Continuar viendo y Mi lista quedan como estaban: el reproductor guarda
   // el avance cada 30 s y cada guardado volvía a dibujar todas las filas de abajo; al volver se ponen al día
   const kept = useRef({ progress: getState().progress, favorites: getState().favorites });

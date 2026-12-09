@@ -20,7 +20,7 @@ import { catalog, Item } from '../data/catalog';
 import { clock, hms, nowSec } from '../lib/util';
 import { PlayParams, useNav } from '../nav';
 import { Hooks, MenuItem, nativeLivePlanned, Playback, seedTitleLang, titlePlayHint } from '../player/playback-live';
-import { dropReturn, offerReturn, playerClosing, setLastLive, stopLivePreview, takeLiveOrigin, takePreview, waitForLivePreview } from '../player/preview-session';
+import { dropReturn, offerReturn, playerClosing, setLastLive, stopLivePreview, takeLiveOrigin, takePreview, waitForLivePreview, waitPlayersClosed } from '../player/preview-session';
 import { dropPrefetch, prefetchList, prefetchRange } from '../player/prefetch';
 import { hasHandoff } from '../player/livehls';
 import { vodKnown } from '../player/warm';
@@ -929,7 +929,7 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
     setLineMax(Number(getState().session?.max) || 0);
     const begin: Promise<void> = inherited
       ? Promise.resolve()
-      : stopLivePreview().then(waitForLivePreview).then(() => {
+      : stopLivePreview().then(waitForLivePreview).then(() => (session > 0 ? waitPlayersClosed(15000).then(closed => new Promise<void>(r => setTimeout(r, closed ? 1000 : 3000))) : undefined)).then(() => {
         if (!alive) return;
         // el primer pedido del video va mientras el reproductor se inicia (antes esperaba a que terminara)
         const first = dnsUrl.current && dnsUrl.current.i === indexRef.current ? dnsUrl.current.url : urlFor(indexRef.current);
@@ -957,6 +957,7 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
           preUrl = first;
           prefetchRange(first, 0, firstResume.current <= 5 && singleFor(first) ? MP4_HEAD : 65536);
         }
+        // el VideoPlayer ya existe (su constructor no toma el decodificador); initialize() solo corre tras la espera de arriba
         initializing = v.initialize().then(() => { initialized = true; });
         return initializing;
       });
@@ -1073,7 +1074,7 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
       // se libera en segundo plano: deinitializeSync() bloqueaba la app hasta 3 s al salir de un canal que
       // todavía conectaba (deportes) y los Atrás que se apretaban mientras tanto llegaban después a la pantalla de abajo
       try {
-        playerClosing(Promise.all([released, initializing?.catch(() => {})]).then(() => (initialized ? v.deinitialize() : undefined)));
+        playerClosing(Promise.all([released, initializing?.catch(() => {})]).then(() => (initialized || initializing ? v.deinitialize() : undefined)));
       } catch {
         // el reproductor ya estaba cerrado
       }

@@ -216,7 +216,7 @@ export default function Live({ active = true }: { active?: boolean }) {
         {focused ? (
           <>
             {/* miniatura del canal elegido con OK (empieza enseguida) */}
-            <LivePreview channel={focused} active={active} delay={150} />
+            <LivePreview channel={focused} active={active} delay={700} />
             <Text style={s.guideName}>{focused.name}</Text>
             {cur ? (
               <>
