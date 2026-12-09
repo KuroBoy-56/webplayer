@@ -92,6 +92,7 @@ object Play {
         val from = (index - 300).coerceAtLeast(0)
         val win = q.subList(from, (index + 300).coerceAtMost(q.size))
         if (com.latmpx.player.data.Store.externalPlayer) {
+            LiveHandoff.drop() // el canal se abre en otra app: la miniatura no queda sonando
             val qv = win[index - from]
             val s0 = com.latmpx.player.data.Store.session()!!
             // el protocolo con el que este servidor ya entregó video (http / https)
