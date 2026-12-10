@@ -1,22 +1,24 @@
 // Botón «DNS» (como Android e iOS): DNS seguro elegido por el usuario para saltar bloqueos del proveedor de
-// internet. El equipo no deja cambiar su DNS, así que la app resuelve el nombre del servidor IPTV con
-// DNS sobre HTTPS y, si el DNS de la red no lo encuentra, se conecta a esa IP. Solo para http (https
-// necesita el nombre para el certificado). «Automático» = el DNS de la red, sin cambios.
+// internet. El navegador del equipo no deja cambiar su DNS ni poner Host, así que la app resuelve el nombre del
+// servidor IPTV con DNS sobre HTTPS y, si el DNS de la red no lo encuentra, se conecta a esa IP. Solo para http
+// (https necesita el nombre para el certificado). «Automático» = el DNS de la red y, si no contesta, Cloudflare y
+// luego Google (se recuerda el que funcionó). El panel no depende de esto: pasa por la puerta de Cloudflare.
 import { bytesToB64, utf8Encode } from './crypto';
-import { pref, setPref } from './storage';
+import { pref, read, setPref, write } from './storage';
 import type { Key } from './i18n';
 
 // label y note se traducen al mostrarlos (t)
 export type DnsOption = { key: string; label: string; note: Key; endpoint: string };
 
+// servidores DoH por IP: funcionan aunque el DNS de la red bloquee su nombre (NextDNS no tiene IP fija)
 export const DNS_OPTIONS: DnsOption[] = [
   { key: 'auto', label: 'Automático', note: 'El DNS de tu red (recomendado)', endpoint: '' },
-  { key: 'cloudflare', label: 'Cloudflare', note: 'Rápido y privado', endpoint: 'https://cloudflare-dns.com/dns-query' },
-  { key: 'google', label: 'Google', note: 'Estable en todo el mundo', endpoint: 'https://dns.google/dns-query' },
-  { key: 'quad9', label: 'Quad9', note: 'Bloquea sitios peligrosos', endpoint: 'https://dns.quad9.net/dns-query' },
-  { key: 'adguard', label: 'AdGuard', note: 'Sin rastreo ni anuncios', endpoint: 'https://dns.adguard-dns.com/dns-query' },
+  { key: 'cloudflare', label: 'Cloudflare', note: 'Rápido y privado', endpoint: 'https://1.1.1.1/dns-query' },
+  { key: 'google', label: 'Google', note: 'Estable en todo el mundo', endpoint: 'https://8.8.8.8/dns-query' },
+  { key: 'quad9', label: 'Quad9', note: 'Bloquea sitios peligrosos', endpoint: 'https://9.9.9.9/dns-query' },
+  { key: 'adguard', label: 'AdGuard', note: 'Sin rastreo ni anuncios', endpoint: 'https://94.140.14.14/dns-query' },
   { key: 'nextdns', label: 'NextDNS', note: 'Anti-bloqueo geográfico', endpoint: 'https://dns.nextdns.io/dns-query' },
-  { key: 'opendns', label: 'OpenDNS', note: 'Filtro de Cisco', endpoint: 'https://doh.opendns.com/dns-query' },
+  { key: 'opendns', label: 'OpenDNS', note: 'Filtro de Cisco', endpoint: 'https://208.67.222.222/dns-query' },
 ];
 
 const cache: Record<string, { ip: string; until: number }> = {};
@@ -75,9 +77,27 @@ export function firstA(b: Uint8Array): string | null {
   return null;
 }
 
-async function resolve(host: string): Promise<string | null> {
+// con «Automático»: Cloudflare y luego Google, primero el que funcionó la última vez
+function providers(): DnsOption[] {
   const opt = dnsChoice();
-  if (!opt.endpoint || /^[\d.]+$/.test(host) || host.includes(':')) return null;
+  if (opt.endpoint) return [opt];
+  const last = read('dns_auto');
+  return DNS_OPTIONS.filter(o => o.key === 'cloudflare' || o.key === 'google').sort((a, b) => +(b.key === last) - +(a.key === last));
+}
+
+async function resolve(host: string): Promise<string | null> {
+  if (/^[\d.]+$/.test(host) || host.includes(':')) return null;
+  const auto = !dnsChoice().endpoint;
+  for (const opt of providers()) {
+    const ip = await ask(opt, host);
+    if (!ip) continue;
+    if (auto && read('dns_auto') !== opt.key) write('dns_auto', opt.key);
+    return ip;
+  }
+  return null;
+}
+
+async function ask(opt: DnsOption, host: string): Promise<string | null> {
   const k = opt.key + '|' + host.toLowerCase();
   const c = cache[k];
   if (c && c.until > Date.now()) return c.ip;
