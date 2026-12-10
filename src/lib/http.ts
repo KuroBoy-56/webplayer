@@ -1,11 +1,12 @@
 // Peticiones HTTP con tiempo límite.
-import { viaDns } from './securedns';
+import { dnsChoice, viaDns } from './securedns';
 
 export type HttpResult = { code: number; body: string; ok: boolean };
 
 export const UA = 'LatMpxVidaa/1.0 (Hisense Smart TV; VIDAA)';
 
-type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal };
+// noDns: el panel no usa el botón DNS (tiene su puerta de Cloudflare)
+type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
 // VIDAA: la app es una página alojada en el panel (carpeta vidaa/, junto a api/) y el navegador del televisor aplica
 // CORS. El panel se pide en la misma dirección que la página (mismo esquema y puerto: sin CORS). player_api.php del
@@ -58,7 +59,8 @@ function relayUrl(url: string): string {
 // el relevo no está (app fuera del panel) o no aceptó ese servidor: cuenta como sin conexión
 const relayFailed = (r: HttpResult) => r.code === 0 || r.code === 404 || r.body.indexOf('"relay_error"') >= 0;
 
-// sin conexión con el DNS de la red y con un DNS elegido (botón DNS): se prueba la IP que da ese DNS
+// sin conexión con el DNS de la red: se prueba la IP que da el DNS elegido (botón DNS). Con «Automático» solo si
+// falló enseguida (nombre no encontrado o bloqueado), no tras agotar el tiempo: así un servidor caído no tarda el doble
 export async function http(url: string, opts: HttpOpts = {}): Promise<HttpResult> {
   url = samePage(url);
   const xh = pageOrigin() ? xtreamHost(url) : '';
@@ -66,8 +68,10 @@ export async function http(url: string, opts: HttpOpts = {}): Promise<HttpResult
     const v = await send(relayUrl(url), opts);
     if (!relayFailed(v) || opts.signal?.aborted) return v;
   }
+  const t0 = Date.now();
   const r = await send(url, opts);
-  if (r.code !== 0 || opts.signal?.aborted) return r;
+  if (r.code !== 0 || opts.signal?.aborted || opts.noDns) return r;
+  if (!dnsChoice().endpoint && Date.now() - t0 >= (opts.timeout || 15000) - 100) return r;
   if (xh && !relayHosts.has(xh)) {
     const v = await send(relayUrl(url), opts);
     if (!relayFailed(v)) {
