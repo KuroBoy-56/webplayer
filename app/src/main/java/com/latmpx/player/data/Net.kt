@@ -33,6 +33,7 @@ object Net {
             chain.proceed(b.build())
         }
         .addInterceptor(PanelDoor)
+        .addInterceptor(AutoDns)
         .build()
 
     /**

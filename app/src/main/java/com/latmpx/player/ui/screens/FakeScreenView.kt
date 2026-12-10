@@ -37,8 +37,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.latmpx.player.data.Net
 import coil3.compose.AsyncImage
 import com.latmpx.player.data.FakeScreen
 import com.latmpx.player.ui.components.FocusBox
@@ -86,7 +90,11 @@ private fun Carousel(images: List<String>, intervalS: Int) {
 private fun LoopVideo(url: String) {
     AndroidView(
         factory = { ctx ->
-            val p = ExoPlayer.Builder(ctx).build().apply {
+            // mismo cliente que la app: DNS elegido y puerta del panel
+            val http = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.UA)
+            val p = ExoPlayer.Builder(ctx)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http)))
+                .build().apply {
                 setMediaItem(MediaItem.fromUri(url))
                 repeatMode = Player.REPEAT_MODE_ALL
                 volume = 0f
