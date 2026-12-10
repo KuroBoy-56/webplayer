@@ -3,7 +3,8 @@
 import { decodePanelUrl, dnsDecode, mopeDecrypt, mopeEncrypt } from '../lib/crypto';
 import { hasMasterKey, panelDecrypt, panelEncrypt } from '../lib/aes';
 import { formBody, http, HttpResult, json } from '../lib/http';
-import { read, remove, write } from '../lib/storage';
+import { read, readJson, remove, write, writeJson } from '../lib/storage';
+import { dnsChoice } from '../lib/securedns';
 import { cacheSeen, takeCacheOrder } from '../lib/cacheclear';
 import { APP_ID, Brand, parseConfig, reportTenantProblem, scoped, TENANT_ERRORS, TENANT_FATAL, tenantCode, tenantFields } from '../lib/tenant';
 import { lang, t } from '../lib/i18n';
@@ -32,8 +33,19 @@ const PANEL_HEX =
 
 // puerta pública de Cloudflare del mismo panel (la que usa VIDAA): sirve cuando el dominio del hosting no llega
 const PUB_BASE = 'https://mpxplayer.work/api/';
-// puerta que respondió: '' = dominio del hosting, 'pub' = puerta pública
-let panelDoor = '';
+// puerta que respondió, guardada en el equipo: d '' = dominio del hosting, 'pub' = puerta pública; m = esquema;
+// at = cuándo se encontró (a las 6 h se vuelve a probar el dominio primero)
+type Door = { d: string; m: string; at: number };
+const DOOR_KEY = 'panel_door';
+const DOOR_TTL = 6 * 3600000;
+let door: Door | null | undefined;
+function knownDoor(): Door | null {
+  if (door === undefined) {
+    const j = readJson<Door>(DOOR_KEY);
+    door = j && (j.d === '' || j.d === 'pub') && (j.m === 'https' || j.m === 'http') && j.at > 0 ? j : null;
+  }
+  return door;
+}
 
 let apiBase = '';
 function panelOriginBase(): string {
@@ -47,40 +59,64 @@ function panelOriginBase(): string {
 }
 // base de la puerta que funcionó (media, imágenes y avisos la leen después de una llamada a panel())
 export function panelApiBase(): string {
-  return panelDoor === 'pub' ? PUB_BASE : panelOriginBase();
+  return knownDoor()?.d === 'pub' ? PUB_BASE : panelOriginBase();
 }
 
-// Llama al panel por la puerta del hosting y por la pública (https y, si falla, http; el certificado del hosting
-// puede fallar). Se recuerda el par puerta + esquema que da una respuesta del propio panel. Siempre lleva ?lang=
-// (idioma de la app): el panel traduce sus mensajes (progress, epg, sports, tmdb, alerta, media…); los códigos de
-// error no cambian.
-let panelMode = '';
 // esquema con el que respondió el panel ('' si aún no se sabe)
 export function panelScheme(): string {
-  return panelMode;
+  return knownDoor()?.m || '';
 }
 // respuesta del propio panel, no una página del hosting o de un firewall ni el «HTTPS Required» de Cloudflare
 function fromPanel(r: HttpResult): boolean {
   if (r.code <= 0 || r.body.trimStart().startsWith('<')) return false;
   return r.ok || json(r) !== null;
 }
+// Llama al panel por la puerta del hosting y por la pública (https y, si falla, http; el certificado del hosting
+// puede fallar). Primero la puerta recordada con 8 s; si no contesta el panel, las otras enseguida. Con un DNS
+// elegido (botón DNS) va primero la puerta de Cloudflare: el dominio del hosting da la misma IP con cualquier DNS.
+// Mientras un pedido busca la puerta, los demás esperan y usan la que encontró. Siempre lleva ?lang= (idioma de la
+// app): el panel traduce sus mensajes (progress, epg, sports, tmdb, alerta, media…); los códigos de error no cambian.
+let confirmed = false;
+let finding: Promise<HttpResult> | null = null;
 export async function panel(file: string, method = 'GET', body = '', type = '', query = ''): Promise<HttpResult> {
   if (!panelOriginBase()) return { code: 0, body: '', ok: false };
-  const steps: string[][] = [['', 'https'], ['pub', 'https'], ['', 'http'], ['pub', 'http']];
-  if (panelMode) steps.unshift([panelDoor, panelMode]);
+  while (!confirmed && finding) await finding;
+  const known = knownDoor();
+  if (!known || Date.now() - known.at >= DOOR_TTL) confirmed = false;
+  if (confirmed) return tryDoors(file, method, body, type, query);
+  const p = tryDoors(file, method, body, type, query);
+  finding = p;
+  try {
+    return await p;
+  } finally {
+    if (finding === p) finding = null;
+  }
+}
+async function tryDoors(file: string, method: string, body: string, type: string, query: string): Promise<HttpResult> {
+  const known = knownDoor();
+  const fresh = known && Date.now() - known.at < DOOR_TTL ? known : null;
+  const viaPub = !!dnsChoice().endpoint;
+  const steps: string[][] = viaPub
+    ? [['pub', 'https'], ['', 'https'], ['pub', 'http'], ['', 'http']]
+    : [['', 'https'], ['pub', 'https'], ['', 'http'], ['pub', 'http']];
+  if (fresh) steps.splice(viaPub ? 1 : 0, 0, [fresh.d, fresh.m]);
   const tried = new Set<string>();
   let first: HttpResult | null = null;
-  for (const [door, md] of steps) {
-    if (tried.has(door + md)) continue;
-    tried.add(door + md);
-    const url = (door === 'pub' ? PUB_BASE : panelOriginBase()) + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
-    const u = md === 'http' ? url.replace(/^https:/i, 'http:') : url;
-    const r = await http(u, { method, body: body || undefined, type: type || undefined, timeout: 15000 });
+  for (const [d, m] of steps) {
+    if (tried.has(d + m)) continue;
+    tried.add(d + m);
+    const url = (d === 'pub' ? PUB_BASE : panelOriginBase()) + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
+    const u = m === 'http' ? url.replace(/^https:/i, 'http:') : url;
+    const r = await http(u, { method, body: body || undefined, type: type || undefined, timeout: tried.size === 1 ? 8000 : 15000, noDns: true });
     if (fromPanel(r)) {
-      panelMode = md;
-      panelDoor = door;
+      if (!fresh || fresh.d !== d || fresh.m !== m) {
+        door = { d, m, at: Date.now() };
+        writeJson(DOOR_KEY, door);
+      }
+      confirmed = true;
       return r;
     }
+    if (tried.size === 1) confirmed = false;
     if (!first && r.code > 0) first = r;
   }
   return first || { code: 0, body: '', ok: false };

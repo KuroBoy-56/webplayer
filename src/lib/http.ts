@@ -1,16 +1,20 @@
 // Peticiones HTTP con tiempo límite.
-import { viaDns } from './securedns';
+import { dnsChoice, viaDns } from './securedns';
 
 export type HttpResult = { code: number; body: string; ok: boolean };
 
 export const UA = 'LatMpxTizen/1.0 (Samsung Smart TV; Tizen OS)';
 
-type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal };
+// noDns: el panel no usa el botón DNS (tiene su puerta de Cloudflare)
+type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
-// sin conexión con el DNS de la red y con un DNS elegido (botón DNS): se prueba la IP que da ese DNS
+// sin conexión con el DNS de la red: se prueba la IP que da el DNS elegido (botón DNS). Con «Automático» solo si
+// falló enseguida (nombre no encontrado o bloqueado), no tras agotar el tiempo: así un servidor caído no tarda el doble
 export async function http(url: string, opts: HttpOpts = {}): Promise<HttpResult> {
+  const t0 = Date.now();
   const r = await send(url, opts);
-  if (r.code !== 0 || opts.signal?.aborted) return r;
+  if (r.code !== 0 || opts.signal?.aborted || opts.noDns) return r;
+  if (!dnsChoice().endpoint && Date.now() - t0 >= (opts.timeout || 15000) - 100) return r;
   const alt = await viaDns(url);
   return alt ? send(alt, opts) : r;
 }
