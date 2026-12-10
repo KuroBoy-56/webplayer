@@ -167,15 +167,15 @@ object Kids {
         return cats.filter { it.id in used } to out
     }
 
-    /** clave del título para api/kids_rate.php: su id de TMDB o, sin él, el nombre y el año (como la web) */
-    private fun q(x: Item): String {
+    /** clave del título para api/kids_rate.php (y api/genres.php): su id de TMDB o, sin él, el nombre y el año (como la web) */
+    fun q(x: Item): String {
         val t = if (x.kind == Kind.SERIES) "s" else "m"
         if (x.tm.isNotEmpty() && x.tm != "0") return "$t:${x.tm}"
         val md = MessageDigest.getInstance("MD5").digest((norm(x.name) + "|" + x.year).toByteArray(Charsets.UTF_8))
         return t + "n:" + md.joinToString("") { b -> "%02x".format(b) }.take(16)
     }
 
-    private fun ask(q: String, x: Item): JSONObject {
+    fun ask(q: String, x: Item): JSONObject {
         val o = JSONObject().put("q", q).put("t", if (x.kind == Kind.SERIES) "s" else "m")
         return if (x.tm.isNotEmpty() && x.tm != "0") o.put("id", x.tm) else o.put("n", x.name).put("y", x.year)
     }

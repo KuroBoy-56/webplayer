@@ -58,21 +58,29 @@ object Platforms {
     /** igual que wp_norm_title del web player: el mismo título en otra carpeta cuenta como el mismo */
     fun normTitle(s: String): String = fold(s).replace(TITLE_NOISE, " ").replace(NON_ALNUM, "")
 
-    /** el título es del género si: carpeta del género, `genre` del servidor, mismo nombre en una carpeta del género o «anime» en el nombre (regla de core.php) */
+    /** clave del género en api/genres.php (TMDB) según sus palabras clave; 4K no es un género de TMDB */
+    fun tmdbKey(kw: List<String>): String? = when (val k = kw.firstOrNull()) { null, "4k" -> null; "ciencia ficcion" -> "scifi"; else -> k }
+
+    /**
+     * el título es del género si: carpeta del género, `genre` del servidor, mismo nombre en una carpeta del género, «anime»
+     * en el nombre (regla de core.php) o TMDB le da ese género ([Genres], api/genres.php)
+     */
     fun genreFilter(items: List<Item>, genreCats: Set<String>, kw: List<String>): (Item) -> Boolean {
         val titles = HashSet<String>()
         if (genreCats.isNotEmpty()) for (it in items) if (it.categoryId in genreCats) titles.add("${it.kind}:${normTitle(it.name)}")
         val anime = "anime" in kw
+        val tmdb = tmdbKey(kw)
         val byGenre = HashMap<String, Boolean>() // pocos valores distintos: se evalúa cada uno una vez
         return { it ->
             it.categoryId in genreCats ||
                 (it.genre.isNotEmpty() && byGenre.getOrPut(it.genre) { matches(it.genre, kw) }) ||
                 (titles.isNotEmpty() && "${it.kind}:${normTitle(it.name)}" in titles) ||
-                (anime && fold(it.name).contains("anime"))
+                (anime && fold(it.name).contains("anime")) ||
+                (tmdb != null && Genres.has(it, tmdb))
         }
     }
 
-    /** ¿hay carpeta del género o algún título con ese `genre`? (para los chips de género) */
-    fun genreAvailable(cats: List<Category>, genres: Set<String>, kw: List<String>): Boolean =
-        categoriesFor(cats, kw).isNotEmpty() || genres.any { matches(it, kw) }
+    /** ¿hay carpeta del género, algún título con ese `genre` o al que TMDB le da el género ([tmdb])? (chips de género) */
+    fun genreAvailable(cats: List<Category>, genres: Set<String>, kw: List<String>, tmdb: Set<String> = emptySet()): Boolean =
+        categoriesFor(cats, kw).isNotEmpty() || genres.any { matches(it, kw) } || tmdbKey(kw)?.let { it in tmdb } == true
 }

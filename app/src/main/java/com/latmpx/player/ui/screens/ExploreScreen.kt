@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.latmpx.player.R
 import com.latmpx.player.data.Category
 import com.latmpx.player.data.Cloud
+import com.latmpx.player.data.Genres
 import com.latmpx.player.data.Item
 import com.latmpx.player.data.Kind
 import com.latmpx.player.data.Platforms
@@ -110,12 +111,21 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
             else -> base
         }
     }
-    // géneros con al menos una carpeta en lo que se está viendo
-    val genres = remember(cats, movies, series) {
-        val gs = (movies.asSequence() + series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
-        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw) }
+    // géneros de TMDB (api/genres.php) de todo el tipo visible, en segundo plano: primero la plataforma o carpeta abierta
+    val typed = remember(type, movies, series) { when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series } }
+    androidx.compose.runtime.LaunchedEffect(typed, pool) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.want(if (cat.isEmpty() && plat == null) typed else pool + typed) }
+        while (runCatching { Genres.askPending() }.getOrDefault(false)) kotlinx.coroutines.delay(15_000L)
     }
-    val shown = remember(pool, cats, sort, genre, query, movies, series, type) {
+    val tmdbGenres by androidx.compose.runtime.produceState(emptySet<String>(), typed, Genres.rev) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.keysOf(typed) }
+    }
+    // géneros con al menos una carpeta en lo que se está viendo (o que TMDB da a algún título del tipo)
+    val genres = remember(cats, movies, series, tmdbGenres) {
+        val gs = (movies.asSequence() + series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
+        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw, tmdbGenres) }
+    }
+    val shown = remember(pool, cats, sort, genre, query, movies, series, type, if (genre.isNotEmpty()) Genres.rev else 0) {
         var l = pool
         if (genre.isNotEmpty()) Platforms.genres.find { it.first == genre }?.let { (_, kw) ->
             // género por título (carpeta, `genre`, mismo nombre en otra carpeta, anime), sobre todo el catálogo del tipo
