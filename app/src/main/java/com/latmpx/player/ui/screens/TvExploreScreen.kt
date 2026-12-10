@@ -65,6 +65,7 @@ import com.latmpx.player.R
 import com.latmpx.player.data.Category
 import com.latmpx.player.data.Cloud
 import com.latmpx.player.data.Item
+import com.latmpx.player.data.Genres
 import com.latmpx.player.data.Platforms
 import com.latmpx.player.data.Store
 import com.latmpx.player.data.Tenant
@@ -105,17 +106,38 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     val sCats = remember(state.seriesCats, state.refresh) { Store.visibleCats(state.seriesCats) }
     val cats: List<Category> = when (type) { 1 -> mCats; 2 -> sCats; else -> mCats + sCats }
     val catName = (if (catKind == "s") sCats else mCats).firstOrNull { it.id == cat }?.name.orEmpty()
-    val genres = remember(cats, state.movies, state.series) {
+    // los títulos visibles del tipo elegido: sus géneros de TMDB (api/genres.php) también cuentan
+    val typed = remember(type, state.movies, state.series, mCats, sCats) {
+        val m = if (type == 2) emptyList() else mCats.map { it.id }.toHashSet().let { ids -> state.movies.filter { it.categoryId in ids } }
+        val s = if (type == 1) emptyList() else sCats.map { it.id }.toHashSet().let { ids -> state.series.filter { it.categoryId in ids } }
+        m + s
+    }
+    val tmdbGenres by androidx.compose.runtime.produceState(emptySet<String>(), typed, Genres.rev) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.keysOf(typed) }
+    }
+    val genres = remember(cats, state.movies, state.series, tmdbGenres) {
         val gs = (state.movies.asSequence() + state.series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
-        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw) }
+        Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw, tmdbGenres) }
     }
     val platforms = remember(mCats, sCats) {
         if (!Tenant.platformsEnabled) emptyList() else Platforms.list.filter { p -> Platforms.categoriesFor(mCats + sCats, p.kw).isNotEmpty() }
     }
     val plat = platforms.find { it.key == platform }
     val gen = Platforms.genres.find { it.first == genre }
+    // géneros de TMDB de todo el tipo visible en segundo plano: primero la plataforma o carpeta abierta, después el resto
+    androidx.compose.runtime.LaunchedEffect(typed, cat, plat?.key) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val first = when {
+                cat.isNotEmpty() -> typed.filter { it.categoryId == cat }
+                plat != null -> Platforms.categoriesFor(cats, plat.kw).let { ids -> typed.filter { it.categoryId in ids } }
+                else -> emptyList()
+            }
+            Genres.want(first + typed)
+        }
+        while (runCatching { Genres.askPending() }.getOrDefault(false)) kotlinx.coroutines.delay(15_000L)
+    }
     // filtrar y ordenar todo el catálogo en segundo plano (la vista de siempre ya viene armada desde Inicio): la lupa abre al momento
-    val key = ExploreCache.key(state.movies, state.series, mCats, sCats, type, cat, catKind, gen?.first, plat?.key, query, sort)
+    val key = ExploreCache.key(state.movies, state.series, mCats, sCats, type, cat, catKind, gen?.first, if (gen != null) Genres.rev else 0, plat?.key, query, sort)
     val ready by androidx.compose.runtime.produceState(ExploreCache.peek(key), key) {
         value = ExploreCache.peek(key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             ExploreCache.compute(key, state.movies, state.series, mCats, sCats, type, cat, catKind, cats, plat?.kw, gen?.second, query, sort)
@@ -380,7 +402,7 @@ object ExploreCache {
     suspend fun warm(state: AppState) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val m = Store.visibleCats(state.movieCats)
         val s = Store.visibleCats(state.seriesCats)
-        val k = key(state.movies, state.series, m, s, 0, "", "", null, null, "", 0)
+        val k = key(state.movies, state.series, m, s, 0, "", "", null, 0, null, "", 0)
         if ((state.movies.isNotEmpty() || state.series.isNotEmpty()) && peek(k) == null) compute(k, state.movies, state.series, m, s, 0, "", "", m + s, null, null, "")
     }
 }
