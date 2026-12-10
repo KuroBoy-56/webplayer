@@ -267,7 +267,7 @@ const fr: Record<Key, string> = {
   "Series recientes": "Séries récentes",
   "Servidor": "Serveur",
   "Servidor:": "Serveur :",
-  "Si tu internet bloquea el servidor, elige otro DNS. La app lo usa cuando el de tu red no responde.": "Si votre fournisseur bloque le serveur, choisissez un autre DNS. L'app l'utilise quand celui de votre réseau ne répond pas.",
+  "En este equipo el DNS cambia los servidores http; el panel pasa por Cloudflare si está bloqueado.": "Sur cet appareil, le DNS change les serveurs http ; le panneau passe par Cloudflare s'il est bloqué.",
   "Sin canal": "Aucune chaîne",
   "Sin conexión": "Hors ligne",
   "Sin información de la guía.": "Aucune information dans le guide.",

@@ -266,7 +266,7 @@ const en = {
   "Series recientes": "Recent series",
   "Servidor": "Server",
   "Servidor:": "Server:",
-  "Si tu internet bloquea el servidor, elige otro DNS. La app lo usa cuando el de tu red no responde.": "If your internet provider blocks the server, pick another DNS. The app uses it when your network's DNS doesn't respond.",
+  "En este equipo el DNS cambia los servidores http; el panel pasa por Cloudflare si está bloqueado.": "On this device the DNS changes the http servers; the panel goes through Cloudflare if it is blocked.",
   "Sin canal": "No channel",
   "Sin conexión": "Offline",
   "Sin información de la guía.": "No guide information.",

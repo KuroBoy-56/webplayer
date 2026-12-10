@@ -397,7 +397,7 @@ function DnsPicker({ onClose }: { onClose: () => void }) {
     <View style={s.dnsShade} aria-modal>
       <View style={s.dnsBox}>
         <Text style={s.title}>DNS</Text>
-        <Text style={s.dnsNote}>{t('Si tu internet bloquea el servidor, elige otro DNS. La app lo usa cuando el de tu red no responde.')}</Text>
+        <Text style={s.dnsNote}>{t('En este equipo el DNS cambia los servidores http; el panel pasa por Cloudflare si está bloqueado.')}</Text>
         {/* si no caben, la lista se desplaza (el foco la corre con las flechas); aria-modal: el foco no sale del menú */}
         <ScrollView style={s.dnsList} contentContainerStyle={s.dnsItems}>
           {DNS_OPTIONS.map(o => (
