@@ -3,7 +3,7 @@
 // de carátulas. Todo con el control; una plataforma elegida se quita con «Todas las plataformas». El orden: Agregados
 // recientemente / A - Z / Z - A / Mejor valorados. Sin botón de categorías: una carpeta solo llega por su «Ver todo». «Ver todo» de una fila la abre como pantalla
 // (init = el filtro de esa fila: plataforma, género, tipo, categoría y orden); Atrás vuelve a la fila.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Platform as RNPlatform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import KeyboardModal from '../components/KeyboardModal';
 import { Button, Focusable, Message } from '../components/ui';
@@ -44,11 +44,15 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
   const withPlatforms = features().platforms;
   const plat = withPlatforms ? PLATFORMS.find(p => p.key === platform) : undefined;
   const gen = GENRES.find(g => g.key === genre);
-  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, st.catalogRev]);
+  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, st.catalogRev, st.genreRev]);
   const res = useMemo(
     () => catalog.explore(type, sort, cat ? '' : plat?.key || '', cat ? '' : genre, q, 2000, cat?.id || '', cat?.kind || ''),
-    [type, sort, cat, plat, genre, q, st.catalogRev],
+    [type, sort, cat, plat, genre, q, st.catalogRev, st.genreRev],
   );
+  // géneros de TMDB de todo lo que se ve (primero la plataforma / carpeta abierta), en segundo plano
+  useEffect(() => {
+    if (active) catalog.exploreGenres(type, cat ? '' : plat?.key || '', cat?.id || '', cat?.kind || '');
+  }, [active, type, plat, cat, st.catalogRev]);
   const pickType = (k: Type) => (setType(k), setCat(null), setGenre(''));
 
   const title = cat ? cat.name : plat ? label(plat) : gen ? label(gen) : t('Explorar');
