@@ -8,6 +8,7 @@ import { buildTitleIndex, lookupTitle, TitleIndex, titleKeys } from '../lib/titl
 import { TopEntry, weekShuffle, weekTop } from './top10';
 import { blockedName, CatClass, catClass, itemLevel, rateKey, ratePass } from '../lib/kids';
 import { askVerdicts, RateNeed, verdict } from './kidsrate';
+import { askGenres, genreKnown, genreRev, tmdbGenres } from './genrerate';
 
 // nombre en el idioma de la app (las marcas como Netflix no están en los diccionarios y quedan igual);
 // las palabras clave (kw) siguen en español: buscan en los nombres de categoría del servidor
@@ -116,6 +117,12 @@ export function toItem(kind: Kind, it: any): Item {
 function tmdbId(it: any): string {
   const v = str(it.tmdb) || str(it.tmdb_id);
   return /^[1-9]\d{0,8}$/.test(v) ? v : '';
+}
+
+// lo que se manda a api/genres.php por un título (igual que a kids_rate.php)
+function rateNeed(kind: Kind, it: any): RateNeed {
+  const tm = tmdbId(it);
+  return { t: kind === 'series' ? 's' : 'm', ...(tm ? { id: tm } : { n: str(it?.name), y: str(it?.year) || str(it?.releaseDate).slice(0, 4) }) };
 }
 
 class Catalog {
@@ -513,7 +520,7 @@ class Catalog {
     const g = cat ? undefined : GENRES.find(x => x.key === genre);
     const needle = fold(q.trim());
     const sig = kinds.map(k => k + (this.k[k]?.items.length || 0) + ':' + this.visibleCats(k).length).join(',');
-    const key = [sig, sort, p?.key || '', g?.key || '', cat, this.kidsOn ? 1 : 0, this.unlocked ? 1 : 0].join('|');
+    const key = [sig, sort, p?.key || '', g?.key || '', cat, this.kidsOn ? 1 : 0, this.unlocked ? 1 : 0, g ? genreRev() : 0].join('|');
     let list = this.exCache.get(key);
     if (!list) {
       const all: { k: Kind; i: number; v: number; n: string }[] = [];
@@ -544,6 +551,7 @@ class Catalog {
   // Género por título (regla del web player, includes/core.php wp_filter): carpeta del género (category_id / category_ids),
   // campo «genre» de Xtream, mismo título en una carpeta del género, o «anime» en el nombre. Los nombres de las carpetas
   // se arman una vez por (tipo, género) y vista del catálogo. shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
+  // o TMDB le da ese género (api/genres.php, data/genrerate.ts).
   private gNames = new Map<string, { d: object; names: Set<string> }>();
   private genreFilter(kind: Kind, g: Platform, idx: number[]): number[] {
     const d = this.k[kind]!;
@@ -566,8 +574,45 @@ class Catalog {
       const gs = str(it?.genre).slice(0, 120);
       if (gs && matchesKw(gs, g.kw)) return true;
       if (g.key === 'anime' && fold(str(it?.name)).includes('anime')) return true;
+      if ((',' + tmdbGenres(this.rateQ(kind, i)) + ',').includes(',' + g.key + ',')) return true;
       return names!.size > 0 && names!.has(titleKeys(str(it?.name)).base);
     });
+  }
+
+  // clave de TMDB de cada título (la misma de kids_rate), una vez por lista del servidor (el perfil infantil usa la misma)
+  private rq = new WeakMap<any[], string[]>();
+  private rateQ(kind: Kind, i: number): string {
+    const items = this.k[kind]!.items;
+    let a = this.rq.get(items);
+    if (!a) this.rq.set(items, (a = []));
+    if (a[i] === undefined) {
+      const it = items[i];
+      const year = str(it?.year) || str(it?.releaseDate).slice(0, 4);
+      a[i] = rateKey(kind === 'series' ? 'series' : 'vod', str(it?.name), year, tmdbId(it));
+    }
+    return a[i];
+  }
+
+  // Al abrir Explorar: los géneros de TMDB de todo el tipo visible, primero la plataforma / carpeta abierta (en segundo
+  // plano, data/genrerate.ts; lo ya sabido no se pide)
+  exploreGenres(type: 'all' | 'vod' | 'series', platform: string, cat = '', catKind = ''): void {
+    const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
+    const p = PLATFORMS.find(x => x.key === platform);
+    const need = new Map<string, RateNeed>();
+    const add = (k: Kind, idx: number[]) => {
+      const d = this.k[k];
+      if (!d) return;
+      for (const i of idx) {
+        const q = this.rateQ(k, i);
+        if (!need.has(q) && !genreKnown(q)) need.set(q, rateNeed(k, d.items[i]));
+      }
+    };
+    if (cat) {
+      const k: Kind = catKind === 'vod' || catKind === 'series' ? catKind : kinds[0];
+      if (this.visibleCats(k).some(c => c.id === cat)) add(k, this.k[k]?.byCat.get(cat) || []);
+    } else if (p) for (const k of kinds) add(k, this.idxForKw(k, p.kw));
+    for (const k of kinds) add(k, this.allIdx(k));
+    if (need.size) askGenres(need);
   }
 
   // géneros y plataformas que tienen alguna categoría visible (géneros: del tipo elegido)
@@ -583,6 +628,11 @@ class Catalog {
           if (!gs) continue;
           for (const g of GENRES) if (!tagged.has(g.key) && matchesKw(gs, g.kw)) tagged.add(g.key);
           if (tagged.size === GENRES.length) break;
+        }
+        // y los que TMDB dio a algún título visible del tipo
+        for (const i of this.allIdx(k)) {
+          const tg = tmdbGenres(this.rateQ(k, i));
+          if (tg) for (const x of tg.split(',')) tagged.add(x);
         }
       }
     }
