@@ -7,6 +7,7 @@ import { fetchProfiles, Profile, ProfilesData } from './api/profiles';
 import type { Route } from './nav';
 import { loadKidsRules, rememberKidsRules } from './lib/kids';
 import { bindKidsRate, onVerdicts } from './data/kidsrate';
+import { bindGenreRate, onGenres } from './data/genrerate';
 import { Kind, loadKind, setStreamFlip } from './api/xtream';
 import { catalog, onCatalogReady, onSlow } from './data/catalog';
 import { traceSlow } from './lib/runtrace';
@@ -53,6 +54,8 @@ type State = {
   // aviso corto encima de todo (p. ej. "No disponible en la DEMO")
   notice: string;
   catalogRev: number;
+  // sube cuando llegan géneros de TMDB para Explorar (data/genrerate.ts)
+  genreRev: number;
   // perfiles (api/profiles.ts): lo último que dijo el panel (null = no se sabe o la línea no tiene) y el elegido
   profiles: ProfilesData | null;
   profile: Profile | null;
@@ -77,6 +80,7 @@ let state: State = {
   demoDuration: 0,
   notice: '',
   catalogRev: 0,
+  genreRev: 0,
   profiles: null,
   profile: null,
   profileGone: 0,
@@ -127,6 +131,9 @@ bindProfile(() => state.profile?.id || '', () => {
 });
 // clasificación de TMDB del perfil infantil (api/kids_rate.php), guardada por distribuidor
 bindKidsRate(items => cloud('kids_rate.php', 'POST', { items }).then(r => json(r)), () => scoped('kids_rate'));
+// géneros de TMDB de Explorar (api/genres.php, mismo pedido que kids_rate), guardados por distribuidor
+bindGenreRate(items => cloud('genres.php', 'POST', { items }).then(r => json(r)), () => scoped('genre_rate'));
+onGenres(() => set({ genreRev: state.genreRev + 1 }));
 // veredictos nuevos de TMDB para el perfil infantil: se rehacen las filas
 // (juntos, cada ~1 s: llegan en tandas y cada reconstrucción es pesada en el Fire TV)
 let verdictTimer: ReturnType<typeof setTimeout> | undefined;

@@ -8,6 +8,7 @@ import { buildTitleIndexChunked, lookupTitle, TitleIndex, titleKeys } from '../l
 import { TopEntry, weekShuffle, weekTop } from './top10';
 import { blockedName, CatClass, catClass, itemLevel, rateKey, ratePass } from '../lib/kids';
 import { askVerdicts, RateNeed, verdict } from './kidsrate';
+import { askGenres, genreKnown, genreRev, tmdbGenres } from './genrerate';
 
 // nombre en el idioma de la app (las marcas como Netflix no están en los diccionarios y quedan igual);
 // las palabras clave (kw) siguen en español: buscan en los nombres de categoría del servidor
@@ -121,6 +122,16 @@ function tmdbId(it: any): string {
   return /^[1-9]\d{0,8}$/.test(v) ? v : '';
 }
 
+// clave de TMDB del título (la misma de kids_rate) y lo que se manda por él a api/genres.php. Se calcula al usarla: no
+// se guarda una lista por título (memoria del Fire TV)
+function rateQ(kind: Kind, it: any): string {
+  return rateKey(kind === 'series' ? 'series' : 'vod', str(it?.name), str(it?.year) || str(it?.releaseDate).slice(0, 4), tmdbId(it));
+}
+function rateNeed(kind: Kind, it: any): RateNeed {
+  const tm = tmdbId(it);
+  return { t: kind === 'series' ? 's' : 'm', ...(tm ? { id: tm } : { n: str(it?.name), y: str(it?.year) || str(it?.releaseDate).slice(0, 4) }) };
+}
+
 // aviso de cálculos lentos (lo conecta state.ts a runtrace; aquí no se importa para no cruzar módulos)
 let slowHook: (name: string, since: number) => void = () => {};
 export const onSlow = (f: typeof slowHook) => {
@@ -162,7 +173,7 @@ class Catalog {
 
   // Género por título (regla del web player, includes/core.php wp_filter): carpeta del género (category_id / category_ids),
   // campo «genre» de Xtream, mismo título en una carpeta del género, o «anime» en el nombre. Los nombres de las carpetas
-  // se arman una vez por (tipo, género). shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
+  // se arman una vez por (tipo, género). O TMDB le da ese género (api/genres.php, data/genrerate.ts). shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
   private gNames = new Map<string, Set<string>>();
   private gTags = new Map<string, Set<string>>();
   private genreFilter(kind: Kind, g: Platform, idx: number[]): number[] {
@@ -186,8 +197,31 @@ class Catalog {
       const gs = str(it?.genre).slice(0, 120);
       if (gs && matchesKw(gs, g.kw)) return true;
       if (g.key === 'anime' && fold(str(it?.name)).includes('anime')) return true;
+      if ((',' + tmdbGenres(rateQ(kind, it)) + ',').includes(',' + g.key + ',')) return true;
       return names!.size > 0 && names!.has(titleKeys(str(it?.name)).base);
     });
+  }
+
+  // Al abrir Explorar: los géneros de TMDB de todo el tipo visible, primero la plataforma / carpeta abierta (en segundo
+  // plano, data/genrerate.ts; lo ya sabido no se pide). La cola guarda solo clave → lo que se manda.
+  exploreGenres(type: 'all' | 'vod' | 'series', platform: string, cat = '', catKind = ''): void {
+    const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
+    const p = PLATFORMS.find(x => x.key === platform);
+    const need = new Map<string, RateNeed>();
+    const add = (k: Kind, idx: number[]) => {
+      const d = this.k[k];
+      if (!d) return;
+      for (const i of idx) {
+        const q = rateQ(k, d.items[i]);
+        if (!need.has(q) && !genreKnown(q)) need.set(q, rateNeed(k, d.items[i]));
+      }
+    };
+    if (cat) {
+      const k: Kind = catKind === 'vod' || catKind === 'series' ? catKind : kinds[0];
+      if (this.visibleCats(k).some(c => c.id === cat)) add(k, this.k[k]?.byCat.get(cat) || []);
+    } else if (p) for (const k of kinds) add(k, this.idxForKw(k, p.kw));
+    for (const k of kinds) add(k, this.allIdx(k));
+    if (need.size) askGenres(need);
   }
 
   private clearExplore() {
@@ -740,7 +774,7 @@ class Catalog {
     const p = cat ? undefined : PLATFORMS.find(x => x.key === platform);
     const g = cat ? undefined : GENRES.find(x => x.key === genre);
     const needle = fold(q.trim());
-    const key = JSON.stringify([kinds, sort, p?.key, g?.key, cat, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats')]);
+    const key = JSON.stringify([kinds, sort, p?.key, g?.key, cat, this.unlocked, pref('hide_adult', '1'), readJson<string[]>('blocked_cats'), g ? genreRev() : 0]);
     const rk = JSON.stringify([key, needle, max]);
     if (this.exRes?.key === rk) return this.exRes.r;
     const cached = this.exCache.get(key);
@@ -815,9 +849,10 @@ class Catalog {
     const has = (kinds: Kind[], kw: string[]) => kinds.some(k => this.visibleCats(k).some(c => matchesKw(c.name, kw)));
     const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
     // con carpeta del género o con algún título cuyo «genre» lo nombre (una pasada por tipo, en memoria)
-    const gk = kinds.join();
+    const gk = kinds.join() + '|' + genreRev();
     let tagged = this.gTags.get(gk);
     if (!tagged) {
+      for (const old of this.gTags.keys()) if (!old.endsWith('|' + genreRev())) this.gTags.delete(old);
       tagged = new Set();
       for (const k of kinds) {
         for (const it of this.k[k]?.items || []) {
@@ -825,6 +860,12 @@ class Catalog {
           if (!gs) continue;
           for (const g of GENRES) if (!tagged.has(g.key) && matchesKw(gs, g.kw)) tagged.add(g.key);
           if (tagged.size === GENRES.length) break;
+        }
+        // y los que TMDB dio a algún título visible del tipo
+        const d = this.k[k];
+        if (d) for (const i of this.allIdx(k)) {
+          const tg = tmdbGenres(rateQ(k, d.items[i]));
+          if (tg) for (const x of tg.split(',')) tagged.add(x);
         }
       }
       this.gTags.set(gk, tagged);

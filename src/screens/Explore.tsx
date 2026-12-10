@@ -28,6 +28,7 @@ const SORTS: [ExploreSort, string][] = [
 
 export default function Explore({ active, init }: { active: boolean; init?: ExploreInit }) {
   const catalogRev = useAppSelector(x => x.catalogRev);
+  const genreRev = useAppSelector(x => x.genreRev);
   const [type, setType] = useState<Type>(init?.cat?.kind || init?.type || 'all');
   const [cat, setCat] = useState<Cat | null>(init?.cat || null);
   const [sort, setSort] = useState<ExploreSort>(init?.sort || 'recent');
@@ -65,11 +66,15 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
   const withPlatforms = features().platforms;
   const plat = withPlatforms ? PLATFORMS.find(p => p.key === platform) : undefined;
   const gen = GENRES.find(g => g.key === genre);
-  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, catalogRev]);
+  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, catalogRev, genreRev]);
   const res = useMemo(
     () => catalog.explore(type, sort, cat ? '' : plat?.key || '', cat ? '' : genre, q, 2000, cat?.id || '', cat?.kind || ''),
-    [type, sort, cat, plat, genre, q, catalogRev],
+    [type, sort, cat, plat, genre, q, catalogRev, genreRev],
   );
+  // géneros de TMDB de todo lo que se ve (primero la plataforma / carpeta abierta), en segundo plano
+  useEffect(() => {
+    if (active) catalog.exploreGenres(type, cat ? '' : plat?.key || '', cat?.id || '', cat?.kind || '');
+  }, [active, type, plat, cat, catalogRev]);
   const pickType = (k: Type) => (setType(k), setCat(null), setGenre(''));
 
   const title = cat ? cat.name : plat ? label(plat) : gen ? label(gen) : t('Explorar');
