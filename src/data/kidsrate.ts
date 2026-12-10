@@ -2,6 +2,7 @@
 // lo «dudoso» se ve solo si el panel dice 'ok'. Se pide en segundo plano (nunca se espera para mostrar una pantalla) y
 // se guarda por distribuidor; cuando llegan veredictos nuevos se vuelve a armar el catálogo infantil.
 import { readJson, writeJson } from '../lib/storage';
+import { whenNoVideo } from '../player/membudget';
 import { str } from '../lib/util';
 
 export type RateNeed = { t: 'm' | 's'; id?: string; n?: string; y?: string };
@@ -59,7 +60,11 @@ function schedule(ms: number): void {
   const wait = Math.max(ms, lastRun + EVERY - Date.now());
   timer = setTimeout(() => {
     timer = null;
-    run().catch(() => {});
+    // 3.2.7: con un video abierto (y hasta 10 s después de cerrarlo) espera: cada 15 s eran pedidos, JSON y guardar el mapa
+    running = true;
+    whenNoVideo().then(run).catch(() => {
+      running = false;
+    });
   }, Math.max(0, wait));
 }
 

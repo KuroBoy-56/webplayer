@@ -571,8 +571,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         const e = 'queue' in params ? params.queue[indexRef.current] : null;
         reportError('warning', 'Película o serie tardó en empezar', 'kind=' + params.kind + ' ext=' + (e?.ext || '') + ' total=' + ((Date.now() - op.t) / 1000).toFixed(1) + 's hasta_cargar=' + ((op.load - op.t) / 1000).toFixed(1) + 's continuar=' + Math.round(op.at) + ' modo=' + c.vodMode(), 'Reproductor');
       }
+      // 3.2.7: una vez por apertura (cada «playing» después de una espera lo volvía a anotar: parecían dos reproductores)
+      const first = op.t !== 0;
       op.t = 0;
-      if (!live) bbStep('reproduciendo modo=' + c.vodMode(), true);
+      if (!live && first) bbStep('reproduciendo modo=' + c.vodMode(), true);
       // por este protocolo entrega el video el servidor: los siguientes videos van primero por él
       setStreamFlip(flipped.current);
       // los idiomas del episodio siguiente, para que también empiece con el idioma elegido

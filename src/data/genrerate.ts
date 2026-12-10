@@ -3,6 +3,7 @@
 // están en la carpeta «Netflix»). Se pide en segundo plano al abrir Explorar y se guarda por distribuidor; solo se
 // guarda clave → géneros («accion,drama»; '' = en TMDB sin esos géneros; '?' = no está en TMDB).
 import { readJson, writeJson } from '../lib/storage';
+import { whenNoVideo } from '../player/membudget';
 import type { RateNeed } from './kidsrate';
 
 type Store = Record<string, [string, number]>;
@@ -72,7 +73,11 @@ function schedule(ms: number): void {
   const wait = Math.max(ms, lastRun + EVERY - Date.now());
   timer = setTimeout(() => {
     timer = null;
-    run().catch(() => {});
+    // 3.2.7: con un video abierto (y hasta 10 s después de cerrarlo) espera: cada 15 s eran pedidos, JSON y guardar el mapa
+    running = true;
+    whenNoVideo().then(run).catch(() => {
+      running = false;
+    });
   }, Math.max(0, wait));
 }
 

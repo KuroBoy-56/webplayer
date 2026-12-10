@@ -1003,3 +1003,22 @@ test('Continuar viendo conserva avances recientes y reconoce el episodio de un r
     Module._load = load;
   }
 });
+
+test('3.2.7: el idioma del título que llega con el video ya avanzado no cambia solo de reproductor (VideoPlayer nuevo a mitad del capítulo); al principio sí',async t=>{
+  const {autoSwitchOk,seedTitleLang}=require('../src/player/playback.ts');
+  assert.equal(autoSwitchOk(0,5000),false);assert.equal(autoSwitchOk(1000,20999),true);assert.equal(autoSwitchOk(1000,21000),false);
+  t.mock.timers.enable({apis:['Date'],now:500000});
+  const run=async(url,after)=>{
+    const {c,hooks}=setup({cached:dual});nativeOk();
+    const fresh=[];hooks.vodFresh=at=>fresh.push(at);
+    c.load(url,0,false);await tick();
+    c.onPlaying();
+    t.mock.timers.tick(after);
+    seedTitleLang(url,'en',1);c.schedulePrefs();
+    await new Promise(r=>setTimeout(r,250));
+    await c.destroy();
+    return fresh.length;
+  };
+  assert.equal(await run('https://fixture.invalid/movie/u/p/3271.mkv',176000),0,'a los 176 s sigue el de Amazon');
+  assert.equal(await run('https://fixture.invalid/movie/u/p/3272.mkv',3000),1,'a los 3 s pasa al lector');
+});

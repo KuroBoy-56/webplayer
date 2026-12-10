@@ -122,12 +122,16 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   const favorites = useAppSelector(x => active ? x.favorites : kept.current.favorites);
   if (active) kept.current = { progress, favorites };
 
-  // las filas del catálogo solo se rehacen cuando llega una lista nueva
+  // las filas del catálogo solo se rehacen cuando llega una lista nueva. 3.2.7: con otra pantalla encima (ficha,
+  // reproductor) se rehacen recién al volver: armar Inicio son 0,4-0,6 s del hilo de JS con el video sonando
+  const shownRev = useRef(catalogRev);
+  if (active) shownRev.current = catalogRev;
+  const rev = shownRev.current;
   const base = useMemo(() => {
     if (!ready) return { rows: [] as Row[], hero: null as Item | null, heroes: [] as Item[] };
     return section === 'home' ? catalog.home(platforms) : catalog.browse(section === 'series' ? 'series' : 'vod');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, section, catalogRev, platforms, brandRev]);
+  }, [ready, section, rev, platforms, brandRev]);
 
   // «En vivo ahora» (solo con perfiles): se pregunta al panel cada ttl mientras Inicio está a la vista
   const [live, setLive] = useState<LiveCard[]>([]);

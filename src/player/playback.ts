@@ -82,6 +82,12 @@ export function seedTitleLang(url: string, lang: string, a = -1): void {
   if (typeof lang !== 'string' || !lang || titleLang(url) || langCleared.has(fileKey(url))) return;
   setTitleLang(url, { lang, probe: a >= 0 ? a : undefined });
 }
+// 3.2.7: el idioma preferido cambia solo de reproductor (del de Amazon al lector, en un VideoPlayer nuevo) en los primeros
+// 20 s; más tarde (los idiomas del archivo llegaron con el capítulo avanzado) ese VideoPlayer nuevo a mitad del video era lo
+// último antes de un cierre. Elegirlo en el menú sigue igual
+export function autoSwitchOk(playedAt: number, now: number): boolean {
+  return playedAt > 0 && now - playedAt < 20000;
+}
 // lo que va con el avance al panel: el idioma elegido para este título (o '' si se volvió al predeterminado)
 export function titlePlayHint(url: string): { a: string; ai?: number } | undefined {
   const s = titleLang(url);
@@ -188,6 +194,8 @@ export class Playback {
   private lastSub = '';
   private wantAt = 0;
   private played = false;
+  // cuándo empezó a sonar (3.2.7: el idioma preferido ya no cambia de reproductor solo con el video avanzado)
+  private playedAt = 0;
   private vodReady = false;
   private resettingVod = false;
   private nativeTried = false;
@@ -1103,6 +1111,7 @@ export class Playback {
     this.clearSeek();
     this.clearVodTimer();
     this.played = true;
+    this.playedAt = Date.now();
     if (this.vodNative && this.mp4Paused) {
       this.mp4Paused = false;
       this.v.pause();
@@ -1387,7 +1396,7 @@ export class Playback {
       this.audioTimer = null;
       if (g !== this.gen || choice !== this.audioChange || this.remux) return;
       if (confirm()) return;
-      if (this.vodNative && this.played && readerFile.test(this.url) && (it.probe !== undefined || it.lang)) {
+      if (this.vodNative && this.played && readerFile.test(this.url) && (it.probe !== undefined || it.lang) && (user || autoSwitchOk(this.playedAt, Date.now()))) {
         this.toReaderTracks(it, undefined, user);
       } else if (user) this.hooks.toast(t('Este equipo no pudo cambiar a {x}.', { x: it.label }));
     }, 1200);
@@ -1418,7 +1427,7 @@ export class Playback {
     if (want.native === undefined && want.shaka === undefined && want.mp4 === undefined) {
       if (this.vodNative && this.played && readerFile.test(this.url) && want.probe !== undefined) {
         this.audioApplied = true;
-        this.toReaderTracks(want);
+        if (autoSwitchOk(this.playedAt, Date.now())) this.toReaderTracks(want);
       }
       return;
     }

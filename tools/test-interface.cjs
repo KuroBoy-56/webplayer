@@ -1301,3 +1301,15 @@ test('guía sin solapes: un programa con fin equivocado ya no queda «en vivo» 
   const now = 25 * h;
   assert.equal(g.find(e => e.s <= now && now < e.e).t, 'Película');
 });
+
+test('3.2.7: con el video sonando no se rehace el índice (slimMoov trababa 2-3 s) y el equipo solo sube índices de hasta 3 MB; Inicio no se arma debajo del reproductor', () => {
+  const mp4 = fs.readFileSync(require.resolve('../src/player/mp4mse.ts'), 'utf8');
+  assert.ok(!/slimMoov\(|saveIndex\(/.test(mp4), 'sin índice adelgazado ni guardado en el equipo');
+  assert.match(mp4, /const SHARE_MAX = 3 \* 1048576;/);
+  assert.match(mp4, /if \(moov\.length > SHARE_MAX\) return;\s*setTimeout/);
+  const browse = fs.readFileSync(require.resolve('../src/screens/Browse.tsx'), 'utf8');
+  assert.match(browse, /if \(active\) shownRev\.current = catalogRev;/);
+  assert.match(browse, /\}, \[ready, section, rev, platforms, brandRev\]\);/);
+  const player = fs.readFileSync(require.resolve('../src/screens/Player.tsx'), 'utf8');
+  assert.match(player, /if \(!live && first\) bbStep\('reproduciendo/);
+});

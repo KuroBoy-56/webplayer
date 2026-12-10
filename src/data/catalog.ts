@@ -1,7 +1,7 @@
 // Catálogo en memoria: filas del inicio, plataformas, géneros, búsqueda y TV en vivo
 // (misma lógica que la app de Roku y Android).
 import { imgPath, Kind } from '../api/xtream';
-import { fold, float, isAdult, shuffle, str } from '../lib/util';
+import { fold, float, isAdult, str } from '../lib/util';
 import { pref, readJson } from '../lib/storage';
 import { Key, lang, t } from '../lib/i18n';
 import { buildTitleIndexChunked, lookupTitle, TitleIndex, titleKeys } from '../lib/titles';
@@ -133,6 +133,13 @@ function rateNeed(kind: Kind, it: any): RateNeed {
 }
 
 // aviso de cálculos lentos (lo conecta state.ts a runtrace; aquí no se importa para no cruzar módulos)
+// 3.2.7: el azar de Inicio, Películas y Series (destacado, «para ti», portada) es el mismo en cada armado de esta sesión:
+// rehacer las filas (llega el Top 10 o el índice de la semana) ya no cambia de golpe todas las carátulas y el fondo (otra
+// tanda de imágenes a decodificar en 1 GB, justo antes de un cierre). Otra sesión, otro azar
+const RUN = Math.floor(Math.random() * 1e9);
+export const runShuffle = <T>(list: T[], salt: number): T[] => weekShuffle(list, RUN + salt);
+const runPick = (n: number) => RUN % Math.max(1, n);
+
 let slowHook: (name: string, since: number) => void = () => {};
 export const onSlow = (f: typeof slowHook) => {
   slowHook = f;
@@ -384,7 +391,8 @@ class Catalog {
       if (this.tBuilding[kind] !== tok) return; // el catálogo cambió mientras tanto
       delete this.tBuilding[kind];
       this.tIdx[kind] = { rev, idx };
-      readyHook();
+      // 3.2.7: películas y series terminan casi juntas: Inicio se rehace una vez, no una por cada una
+      if (!Object.values(this.tBuilding).some(Boolean)) readyHook();
     });
     return null;
   }
@@ -624,7 +632,7 @@ class Catalog {
 
     const recentMovies = this.top('vod', vodIdx, 'added', 30);
     if (recentMovies.length) {
-      hero = this.items('vod', [recentMovies[Math.floor(Math.random() * Math.min(10, recentMovies.length))]])[0];
+      hero = this.items('vod', [recentMovies[runPick(Math.min(10, recentMovies.length))]])[0];
       rows.push({
         title: t('Películas agregadas recientemente'),
         type: 'poster',
@@ -657,7 +665,7 @@ class Catalog {
       if (items.length) rows.push({ title: t('Lo mejor de {x}', { x: label(pr.p) }), type: 'poster', items: [...items, { kind: 'more', key: pr.p.key, label: t('Ver todo'), color: pr.p.color, extra: 'platform' }] });
     }
 
-    const pick = (kind: Kind, idx: number[], n: number) => this.items(kind, shuffle(idx.slice()).slice(0, n));
+    const pick = (kind: Kind, idx: number[], n: number) => this.items(kind, runShuffle(idx, kind === 'vod' ? 11 : 12).slice(0, n));
     const seriesForYou = pick('series', serIdx, 24);
     if (seriesForYou.length) rows.push({ title: t('Series para ti'), type: 'poster', items: [...seriesForYou, { kind: 'more', key: 'recent', label: t('Ver todo'), color: '', extra: 'for:series' }] });
 
@@ -684,9 +692,9 @@ class Catalog {
         const it = d.items[i];
         return str(kind === 'series' ? it?.cover : it?.stream_icon) !== '';
       });
-      out.push(...this.items(kind, shuffle(withPic).slice(0, n)));
+      out.push(...this.items(kind, runShuffle(withPic, kind === 'vod' ? 21 : 22).slice(0, n)));
     }
-    return shuffle(out);
+    return runShuffle(out, 30);
   }
 
   // ---------- películas / series ----------
@@ -700,7 +708,7 @@ class Catalog {
     if (!d) return { rows, hero: null, heroes: [] };
     const all = this.allIdx(kind);
     const recent = this.top(kind, all, 'added', 30);
-    const hero = recent.length ? this.items(kind, [recent[Math.floor(Math.random() * Math.min(10, recent.length))]])[0] : null;
+    const hero = recent.length ? this.items(kind, [recent[runPick(Math.min(10, recent.length))]])[0] : null;
     if (recent.length) {
       rows.push({
         title: t('Agregadas recientemente'),

@@ -38,14 +38,15 @@ export function setVideoOpen(open: boolean): void {
   if (videos > 0) return;
   const w = idle;
   idle = [];
-  // 3 s después de cerrar: el reproductor termina de soltar el video y la pantalla anterior se vuelve a dibujar
+  // 10 s después de cerrar (3 s hasta 3.2.6): el reproductor termina de soltar el decodificador y la ficha vuelve a dibujar
+  // sus imágenes antes de armar y subir el índice (justo ahí, de vuelta en la ficha, se cerraba la app)
   setTimeout(() => {
     if (videos > 0) {
       idle.push(...w);
       return;
     }
     for (const f of w) f();
-  }, 3000);
+  }, 10000);
 }
 
 // termina cuando no hay ningún reproductor abierto

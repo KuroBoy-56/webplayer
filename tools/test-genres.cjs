@@ -70,3 +70,26 @@ test('Netflix + Terror: vacío sin TMDB, con el título cuando TMDB dice terror'
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(sent.length, 0);
 });
+
+test('3.2.7: con un video abierto la cola de géneros espera (y hasta 10 s después de cerrarlo)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() + 120000 });
+  const mb = require('../src/player/membudget.ts');
+  const sent = [];
+  gr.bindGenreRate(async items => {
+    sent.push(...items);
+    return { success: true, r: Object.fromEntries(items.map(x => [x.q, '?'])) };
+  }, () => 'genre_rate_video');
+  const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  mb.setVideoOpen(true);
+  gr.askGenres(new Map([['mn:x', { t: 'm', n: 'X' }]]));
+  t.mock.timers.tick(20000);
+  await flush();
+  assert.strictEqual(sent.length, 0, 'nada con el video abierto');
+  mb.setVideoOpen(false);
+  t.mock.timers.tick(9000);
+  await flush();
+  assert.strictEqual(sent.length, 0, 'tampoco apenas se cierra');
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.strictEqual(sent.length, 1);
+});

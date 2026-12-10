@@ -1,6 +1,6 @@
 {
   "name": "latmpxvega",
-  "version": "3.2.6",
+  "version": "3.2.7",
   "private": true,
   "scripts": {
     "start": "react-native start",

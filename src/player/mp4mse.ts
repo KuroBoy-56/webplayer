@@ -7,7 +7,7 @@ import { MediaSource, VideoPlayer } from '@amazon-devices/react-native-w3cmedia'
 import { hostStats, rangeGet, RangeState } from './rangeget';
 import { looksTs, NOT_MP4_TS } from './tsvod';
 import { lineLimit, ReadAhead } from './readahead';
-import { dropIndex, hasIndex, loadIndex, saveIndex, saved, STALE_INDEX, fromBase64, toBase64 } from './indexstore';
+import { dropIndex, hasIndex, loadIndex, saved, STALE_INDEX, fromBase64, toBase64 } from './indexstore';
 import { shareIndex, sharedIndex, sharedStale } from './sharedindex';
 import { dropPrefetch, prefetchedAt } from './prefetch';
 export { STALE_INDEX };
@@ -106,53 +106,11 @@ function parseTrak(b: Uint8Array, s: number, e: number): Trk | null {
   if (ent) tk.entry = b.subarray(ent.s - 8, ent.e);
   if (!tk.ts) return null;
   const stsz = tbl.stsz;
-  // sin tablas: una pista del índice guardado «adelgazado» (slimMoov), solo con su descripción (idioma y códec para el
+  // sin tablas: una pista del índice adelgazado de versiones anteriores, solo con su descripción (idioma y códec para el
   // menú); o un archivo dañado. fillTables da false y el que llama decide
   if (!stsz || !u32(b, stsz.s + 8) || !(tbl.stco || tbl.co64) || !tbl.stsc || !tbl.stts) return tk;
   tk.tbl = tbl;
   return tk;
-}
-
-// caja con su cabecera
-function box(t: string, body: Uint8Array[]): Uint8Array {
-  const n = body.reduce((a, x) => a + x.length, 8);
-  const out = new Uint8Array(n);
-  out[0] = n >>> 24; out[1] = (n >> 16) & 255; out[2] = (n >> 8) & 255; out[3] = n & 255;
-  for (let i = 0; i < 4; i++) out[4 + i] = t.charCodeAt(i);
-  let o = 8;
-  for (const x of body) {
-    out.set(x, o);
-    o += x.length;
-  }
-  return out;
-}
-
-// Índice «adelgazado» para guardar en el equipo (indexstore.ts): la cabecera, el video y el audio keep completos; de
-// las demás pistas (otros idiomas, subtítulos) solo la descripción, sin sus tablas de muestras (cada audio son ~1,3 MB
-// en una película de 2 h). Elegir después otro idioma vuelve a leer el índice entero del servidor.
-export function slimMoov(moov: Uint8Array, keep: number): Uint8Array {
-  const out: Uint8Array[] = [];
-  let audio = -1;
-  // la caja entera, con su cabecera (8 bytes, o 16 si es de tamaño largo)
-  const raw = (k: { s: number; e: number }) => {
-    const h = k.s >= 16 && u32(moov, k.s - 16) === 1 ? 16 : 8;
-    return moov.subarray(k.s - h, k.e);
-  };
-  // copia la caja k dejando de sus hijas path[0] → path[1]… solo lo que diga only al final
-  const strip = (k: { t: string; s: number; e: number }, path: string[]): Uint8Array =>
-    box(k.t, kids(moov, k.s, k.e).map(c => (c.t !== path[0] ? raw(c) : path.length > 1 ? strip(c, path.slice(1)) : box(c.t, kids(moov, c.s, c.e).filter(x => x.t === 'stsd').map(raw)))));
-  for (const k of kids(moov, 0, moov.length)) {
-    if (k.t === 'mvhd') out.push(raw(k));
-    if (k.t !== 'trak') continue;
-    const mdia = kid(moov, k.s, k.e, 'mdia');
-    const hdlr = mdia ? kid(moov, mdia.s, mdia.e, 'hdlr') : null;
-    const kind = hdlr ? typ(moov, hdlr.s + 8) : '';
-    if (kind === 'soun') audio++;
-    // (los subtítulos de texto pesan poco: enteros, así se leen sin el índice completo)
-    if (kind === 'vide' || (kind === 'soun' && audio === keep) || SUB_HANDLERS.has(kind)) out.push(raw(k));
-    else out.push(strip(k, ['mdia', 'minf', 'stbl']));
-  }
-  return concat(out);
 }
 
 // Tablas de muestras de una pista: tamaño, posición en el archivo, tiempo de decodificación, desfase de presentación y
@@ -337,6 +295,8 @@ function moovIn(tl: Tail, off: number): Uint8Array | null {
 // lo que se pide del final del archivo junto con el principio (líneas de varias conexiones): el índice entero si es de
 // hasta ~3 MB (capítulos y películas con 1-3 idiomas) y, si es más grande, su final
 const SUFFIX = 3 * 1048576;
+// índices que este equipo sube a la VPS / VDS (sharedindex.ts)
+const SHARE_MAX = 3 * 1048576;
 const PARTIAL = new Map<string, MoovPart>();
 // el índice solo vive en el lector de lo que se reproduce (nada queda en memoria al cerrar)
 function rememberMoov(_url: string, _moov: Uint8Array): void {}
@@ -829,29 +789,24 @@ export class Mp4Mse {
     }
   }
 
-  // el índice de este archivo, al equipo (adelgazado: video + el audio que suena), cuando ya lleva unos segundos abierto
+  // el índice de este archivo, a la VPS / VDS del panel (si no lo tenía), cuando ya lleva unos segundos abierto.
+  // 3.2.7: ya no se arma el índice «adelgazado» (slimMoov): saveIndex no guarda nada desde 3.1.7 y rehacer un índice de 9 MB
+  // de una vez trababa el hilo de JS 2-3 s con el video sonando
   private kept = false;
   private keepIndex(wait = 8000): void {
-    if ((this.packed && !this.shared) || !this.index || this.kept) return;
+    if (this.packed || !this.index || this.kept) return;
     this.kept = true;
     const moov = this.index;
-    const keep = this.noAudio ? -1 : this.audioIdx;
+    // 3.2.7: solo índices de hasta 3 MB (texto de 4 MB, 3 partes): uno más grande lo arma el panel; armar 11 MB de texto en
+    // un equipo de 1 GB al cerrar el reproductor era lo último antes de un cierre
+    if (moov.length > SHARE_MAX) return;
     setTimeout(() => {
       // (el tamaño del archivo se sabe con la primera respuesta del servidor)
       if (!this.alive || !this.size) {
         this.kept = false;
         return;
       }
-      try {
-        const slim = slimMoov(moov, keep);
-        // el calentamiento en segundo plano no guarda índices grandes (se leen al abrir; guardarlos y decodificarlos traba)
-        if (!(this.idxOnly && slim.length > 4194304)) saveIndex(this.url, this.size, slim);
-      } catch {
-        // índice raro: no se guarda
-      }
-      // entero (con todos los idiomas) al panel para los demás equipos, si el panel no lo tenía. 2.8.0: solo hasta 8 MB
-      // (más grande, el texto pasaba de 11 MB: no lo aceptaba la VPS y se armaba igual, en memoria, mientras se veía)
-      if (!this.shared && moov.length <= 8 * 1048576) shareIndex(this.url, 'm', this.size, () => toBase64(moov));
+      shareIndex(this.url, 'm', this.size, () => toBase64(moov));
     }, wait);
   }
 

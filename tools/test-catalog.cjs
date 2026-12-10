@@ -13,11 +13,13 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const store = new Map();
 let week = null;
 let appLang = 'es';
+// orden al azar de la semana: identidad, salvo en la prueba del azar fijo (3.2.7)
+let shuf = a => a;
 Module._load = function (request, parent, isMain) {
   if (request === '../api/xtream') return { imgPath: x => x || '' };
   if (request === '../lib/storage') return { pref: (k, d) => (store.has(k) ? store.get(k) : d), readJson: k => (store.has(k) ? JSON.parse(store.get(k)) : null), read: () => '', write() {} };
   if (request === '../lib/i18n' || request === './i18n') return { t: k => k, lang: () => appLang };
-  if (request === './top10') return { weekTop: () => week, weekShuffle: a => a };
+  if (request === './top10') return { weekTop: () => week, weekShuffle: (a, salt) => shuf(a, salt) };
   // perfil infantil (2.7.0): la prueba es del catálogo completo
   if (request === './kidsrate') return { askVerdicts() {}, verdict: () => '' };
   if (request === '../lib/kids') return { catClass: () => '', itemLevel: () => '', ratePass: () => false, rateKey: () => '', blockedName: () => false };
@@ -29,7 +31,7 @@ after(() => {
   Module._load = originalLoad;
   require.extensions['.ts'] = previousTs;
 });
-const { catalog } = require('../src/data/catalog.ts');
+const { catalog, onCatalogReady } = require('../src/data/catalog.ts');
 
 function fill(nv, ns) {
   const NM = ['Netflix', 'Disney+', 'HBO Max', 'Accion', 'Comedia', 'Terror', 'Drama', 'Estrenos', 'Adultos XXX'];
@@ -170,4 +172,49 @@ test('Explorar: plataforma + género filtra el género por título (carpetas, ca
   assert.deepEqual(ids('accion'), ['1', '2', '3']);
   assert.deepEqual(ids('anime'), ['6']);
   catalog.clear();
+});
+
+test('3.2.7: rehacer Inicio (llega la lista de la semana) deja el mismo destacado y las mismas «para ti»: no otra tanda de carátulas', () => {
+  // como el de top10.ts: mismo resultado con la misma semilla
+  shuf = (list, salt) => {
+    let x = salt >>> 0;
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      x = (x * 1664525 + 1013904223) >>> 0;
+      const j = Math.floor((x / 4294967296) * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  try {
+    fill(3000, 1500);
+    const sig = h => JSON.stringify([h.hero?.id, h.heroes.map(x => x.id), h.rows.filter(r => /para ti/.test(r.title)).map(r => r.items.map(x => x.id || x.key))]);
+    const h1 = catalog.home(true);
+    week = { week: 'w', movies: [], series: [], all: [] };
+    const h2 = catalog.home(true);
+    assert.notEqual(h2, h1, 'se rehízo');
+    assert.equal(sig(h2), sig(h1));
+    assert.equal(catalog.browse('vod').hero?.id, catalog.browse('vod').hero?.id);
+  } finally {
+    shuf = a => a;
+    week = null;
+    catalog.clear();
+  }
+});
+
+test('3.2.7: con el índice de la semana de películas y series armándose a la vez, Inicio se rehace una sola vez', async () => {
+  let ready = 0;
+  onCatalogReady(() => ready++);
+  try {
+    week = { week: 'w', movies: [{ t: 'P1' }], series: [{ t: 'S1' }], all: [{ t: 'P1' }, { t: 'S1', k: 's' }] };
+    fill(3000, 1500);
+    for (let i = 0; i < 200 && (!catalog.tIdx.vod || !catalog.tIdx.series); i++) await new Promise(r => setTimeout(r, 10));
+    assert.ok(catalog.tIdx.vod && catalog.tIdx.series, 'los dos índices armados');
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(ready, 1);
+  } finally {
+    onCatalogReady(() => {});
+    week = null;
+    catalog.clear();
+  }
 });
