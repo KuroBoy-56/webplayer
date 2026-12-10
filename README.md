@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.7
+
+- **1.2.7 — Explorar: géneros por TMDB:** «Netflix + Terror» o «Netflix + Anime» ya no salen vacíos: además de la carpeta, el campo `genre` y el mismo título en otra carpeta, un título entra en el género si TMDB se lo da (`api/genres.php` del panel, mismo pedido y clave de título que `kids_rate.php`; en segundo plano, lotes de 400, guardado por distribuidor 30 días; `Genres.swift`). Los chips de género también cuentan esos géneros.
+
 ## Novedades de la 1.2.6
 
 - **1.2.6 — Ya no sale «No se pudo conectar con el panel» cuando sí hay internet:** si el dominio del panel no responde (DNS del proveedor, IP bloqueada en el hosting, certificado), la app prueba la puerta pública del panel (`mpxplayer.work`, Cloudflare) y se queda con la que funcione; una página de firewall o de error del hosting ya no se toma por respuesta del panel; un pedido que el panel toma por repetido se manda otra vez; el mensaje del distribuidor lleva la causa entre paréntesis (`Net.exec`, `Panel.login`).

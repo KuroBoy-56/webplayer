@@ -65,7 +65,7 @@ enum Platforms {
 
     /**
      * El título es del género si: carpeta del género, `genre` del servidor, mismo nombre en una carpeta del género o
-     * «anime» en el nombre (regla de core.php, igual que Android). `items` = todo el catálogo del tipo; el conjunto de
+     * «anime» en el nombre (regla de core.php, igual que Android) o TMDB le da ese género (Genres, api/genres.php). `items` = todo el catálogo del tipo; el conjunto de
      * nombres de las carpetas se arma una vez por (tipo, género) y se guarda.
      */
     static func genreFilter(_ items: [Item], _ genreCats: Set<String>, _ kw: [String], label: String) -> (Item) -> Bool {
@@ -80,6 +80,7 @@ enum Platforms {
             }
         }
         let anime = kw.contains("anime")
+        let tmdb = Genres.keys[label]
         var byGenre = [String: Bool]() // pocos valores distintos: se evalúa cada uno una vez
         return { it in
             if genreCats.contains(it.categoryId) { return true }
@@ -88,12 +89,13 @@ enum Platforms {
                 else { let b = matches(g, kw); byGenre[g] = b; if b { return true } }
             }
             if anime && it.name.folded.contains("anime") { return true }
+            if let k = tmdb, Genres.has(it, k) { return true }
             return !titles.isEmpty && titles.contains("\(it.kind.rawValue):\(normTitle(it.name))")
         }
     }
 
-    /** ¿hay carpeta del género o algún título con ese `genre`? (chips de género) */
-    static func genreAvailable(_ cats: [Category], _ genres: Set<String>, _ kw: [String]) -> Bool {
-        !categoriesFor(cats, kw).isEmpty || genres.contains { matches($0, kw) }
+    /** ¿hay carpeta del género, algún título con ese `genre` o uno al que TMDB le dio el género (`tmdb`)? (chips de género) */
+    static func genreAvailable(_ cats: [Category], _ genres: Set<String>, _ kw: [String], label: String = "", tmdb: Set<String> = []) -> Bool {
+        !categoriesFor(cats, kw).isEmpty || genres.contains { matches($0, kw) } || Genres.keys[label].map { tmdb.contains($0) } == true
     }
 }

@@ -108,6 +108,8 @@ struct BrowseView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tenant: Tenant
     @EnvironmentObject var cloud: Cloud
+    /** géneros de TMDB (api/genres.php): al llegar se rearman la lista y los chips */
+    @ObservedObject private var tmdbGenres = Genres.shared
     let title: String
     let platform: Platform?
     private let cats: Set<String>
@@ -135,9 +137,11 @@ struct BrowseView: View {
             let movies = state.visibleItems(state.movies), series = state.visibleItems(state.series)
             let typeItems = type == 1 ? movies : type == 2 ? series : movies + series
             let typeCats = type == 1 ? mCats : type == 2 ? sCats : mCats + sCats
+            let _ = tmdbGenres.rev
             let shown = filtered(typeItems, typeCats)
             let gs = Set(typeItems.lazy.compactMap { $0.genre }.filter { !$0.isEmpty })
-            let genres = Platforms.genres.filter { Platforms.genreAvailable(typeCats, gs, $0.1) }
+            let tg = Genres.keysIn(typeItems)
+            let genres = Platforms.genres.filter { Platforms.genreAvailable(typeCats, gs, $0.1, label: $0.0, tmdb: tg) }
             let plats = tenant.platformsEnabled && cats.isEmpty && platform == nil
                 ? Platforms.list.filter { !Platforms.categoriesFor(mCats + sCats, $0.kw).isEmpty } : []
             let cols = max(3, Int((g.size.width - pad * 2 + 8) / (posterWidth(g.size) + 8)))
@@ -203,6 +207,19 @@ struct BrowseView: View {
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // géneros de TMDB de todo el tipo visible: primero la plataforma / carpeta abierta, después el resto (sin bloquear)
+        .task(id: "\(type)|\(state.movies.count)|\(state.series.count)") {
+            let movies = state.visibleItems(state.movies), series = state.visibleItems(state.series)
+            let typeItems = type == 1 ? movies : type == 2 ? series : movies + series
+            let typeCats = type == 1 ? state.visible(state.movieCats) : type == 2 ? state.visible(state.seriesCats) : state.visible(state.movieCats) + state.visible(state.seriesCats)
+            if let p = platform {
+                let ids = Platforms.categoriesFor(typeCats, p.kw)
+                Genres.request(typeItems.filter { ids.contains($0.categoryId) })
+            } else if !cats.isEmpty {
+                Genres.request(typeItems.filter { cats.contains($0.categoryId) })
+            }
+            Genres.request(typeItems)
+        }
     }
 
     private var sortLabel: String {

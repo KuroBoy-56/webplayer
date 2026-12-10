@@ -175,7 +175,7 @@ final class Kids: ObservableObject {
     }
 
     /** clave del título para api/kids_rate.php: su id de TMDB o, sin él, el nombre y el año (como la web) */
-    private static func q(_ x: Item) -> String {
+    static func q(_ x: Item) -> String {
         let t = x.kind == .series ? "s" : "m"
         if let tm = x.tmdb, !tm.isEmpty, tm != "0" { return "\(t):\(tm)" }
         return t + "n:" + String(md5Hex(norm(x.name) + "|" + x.year).prefix(16))
@@ -185,7 +185,7 @@ final class Kids: ObservableObject {
         Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func ask(_ q: String, _ x: Item) -> JObj {
+    static func ask(_ q: String, _ x: Item) -> JObj {
         var o: JObj = ["q": q, "t": x.kind == .series ? "s" : "m"]
         if let tm = x.tmdb, !tm.isEmpty, tm != "0" { o["id"] = tm } else { o["n"] = x.name; o["y"] = x.year }
         return o
