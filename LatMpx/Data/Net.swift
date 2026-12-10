@@ -40,9 +40,9 @@ enum Net {
             return await execPanel(req, String(s.dropFirst(PanelUrl.apiBase.count)))
         }
         let r = await send(req)
-        // sin respuesta con el DNS del equipo y con un DNS elegido: se prueba la IP que da ese DNS
-        // (con el nombre en Host); con respuesta se usa tal cual, para no romper servidores que van por nombre
-        guard r.code == 0, let u = req.url, let (nu, host) = await SecureDns.rewrite(u) else { return r }
+        // sin respuesta: se prueba la IP que da el DNS elegido (con «Automático», Cloudflare y luego Google) con el
+        // nombre en Host; con respuesta se usa tal cual, para no romper servidores que van por nombre
+        guard r.code == 0, let u = req.url, let (nu, host) = await SecureDns.rewrite(u, fallback: true) else { return r }
         var alt = req
         alt.url = nu
         alt.setValue(host, forHTTPHeaderField: "Host")
@@ -50,26 +50,50 @@ enum Net {
         return r2.code != 0 ? r2 : r
     }
 
-    private static let pubLock = NSLock()
-    private static var usePubValue = false
-    /** puerta del panel que respondió la última vez (false = dominio propio, true = mpxplayer.work) */
-    private static var usePub: Bool {
-        get { pubLock.lock(); defer { pubLock.unlock() }; return usePubValue }
-        set { pubLock.lock(); usePubValue = newValue; pubLock.unlock() }
+    /**
+     * Puerta del panel: el dominio propio o la de Cloudflare (mpxplayer.work). La que contestó se guarda en el equipo,
+     * así el próximo arranque va directo; con la de Cloudflare guardada se vuelve a probar el dominio cada 6 h. Con un
+     * DNS elegido (no «Automático») el panel va primero por Cloudflare: el DNS no arregla un hosting bloqueado.
+     */
+    enum Door {
+        static let recheck: Double = 6 * 3600
+        private static let d = UserDefaults.standard
+
+        /** true = la puerta de Cloudflare primero */
+        static func pick(storedPub: Bool, at: Double, now: Double, provider: Bool) -> Bool {
+            provider || (storedPub && now - at < recheck)
+        }
+
+        static var pub: Bool {
+            pick(storedPub: d.bool(forKey: "panel_door_pub"), at: d.double(forKey: "panel_door_at"),
+                 now: Date().timeIntervalSince1970, provider: Store.dns != "auto")
+        }
+
+        /** se guarda solo al cambiar (la hora cuenta desde el cambio, para volver a probar el dominio a las 6 h) */
+        static func set(_ pub: Bool) {
+            if d.bool(forKey: "panel_door_pub") == pub && (!pub || Date().timeIntervalSince1970 - d.double(forKey: "panel_door_at") < recheck) { return }
+            d.set(pub, forKey: "panel_door_pub")
+            d.set(Date().timeIntervalSince1970, forKey: "panel_door_at")
+        }
     }
 
-    /** Panel: prueba la puerta recordada y después la otra; se queda con la que responde el propio panel. */
+    /** base de la puerta de ahora, para lo del panel que no pasa por exec (imágenes, video del motor) */
+    static var panelBase: String { PanelUrl.apiBase.isEmpty || !Door.pub ? PanelUrl.apiBase : PanelUrl.pubBase }
+
+    /** Panel: la puerta elegida con ~8 s y, si no es el panel quien contesta, la otra enseguida. */
     private static func execPanel(_ request: URLRequest, _ rest: String) async -> Resp {
-        let first = usePub
+        let first = Door.pub
         var firstAnswer: Resp?
         for pub in [first, !first] {
             var req = request
             req.url = URL(string: (pub ? PanelUrl.pubBase : PanelUrl.apiBase) + rest)
             // el panel traduce sus mensajes al idioma de la app (los códigos de error no cambian)
             req.setValue(L10n.current, forHTTPHeaderField: "Accept-Language")
-            req.timeoutInterval = min(req.timeoutInterval, 20)
+            req.timeoutInterval = min(req.timeoutInterval, pub == first ? 8 : 20)
             let r = await send(req)
-            if fromPanel(r) { usePub = pub; return r }
+            // también si falló: los pedidos que empiecen ahora van directo a la otra puerta, sin esperar
+            Door.set(fromPanel(r) ? pub : !pub)
+            if fromPanel(r) { return r }
             if firstAnswer == nil && r.code > 0 { firstAnswer = r }
         }
         return firstAnswer ?? Resp(code: 0, data: Data())

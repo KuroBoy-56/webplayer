@@ -27,10 +27,10 @@ enum PanelImg {
         Insecure.SHA1.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /** "https://panel/api/" o "" (caché apagada o sin token del panel) */
+    /** "https://panel/api/" (o la puerta de Cloudflare si el dominio no contesta) o "" (caché apagada o sin token) */
     private static func base() -> String {
         guard on, let t = Store.cloudToken, !t.isEmpty else { return "" }
-        return PanelUrl.apiBase
+        return Net.panelBase
     }
 
     private static func token() -> String { urlEnc(Store.cloudToken ?? "") }

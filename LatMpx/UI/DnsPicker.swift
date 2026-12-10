@@ -50,7 +50,7 @@ struct DnsSheet: View {
                         .listRowBackground(Color(hex: 0x1F1F1F))
                     }
                 } footer: {
-                    Text(tr("Cambia el DNS si algún canal o servidor no abre en tu red. Se aplica a los servidores IPTV y al video."))
+                    Text(tr("En este equipo el DNS solo cambia los servidores http que no abren con el de tu red; el panel pasa por Cloudflare si está bloqueado."))
                         .foregroundColor(Theme.muted)
                 }
             }

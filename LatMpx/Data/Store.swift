@@ -50,6 +50,12 @@ enum Store {
         set { p.set(newValue, forKey: "dns") }
     }
 
+    /** con «Automático»: el DNS (cloudflare / google) que contestó la última vez que la red no resolvía */
+    static var dnsAuto: String {
+        get { p.string(forKey: "dns_auto") ?? "" }
+        set { if newValue != dnsAuto { p.set(newValue, forKey: "dns_auto") } }
+    }
+
     /** idioma de la app: "auto" (el del equipo) o es / en / pt / fr */
     static var appLang: String {
         get { p.string(forKey: "app_lang") ?? "auto" }

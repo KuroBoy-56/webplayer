@@ -148,7 +148,7 @@ final class PlayerModel: ObservableObject {
         audio = []; subs = []; time = 0; length = 0; error = nil; errorDetail = nil
         loadSeq += 1
         let raw = urls, my = loadSeq
-        if SecureDns.current.endpoint.isEmpty || request.offline { open(raw[0]); return }
+        if !SecureDns.chosen || request.offline { open(raw[0]); return }
         // DNS elegido en Ajustes: si las direcciones de siempre no abren, se prueba la IP que da ese DNS
         buffering = true
         freshPlayer()

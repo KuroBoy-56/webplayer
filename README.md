@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.8
+
+- **1.2.8 — DNS de verdad y puerta de Cloudflare rápida:** la puerta del panel que contestó se guarda en el equipo (el próximo arranque va directo; con la de Cloudflare se vuelve a probar el dominio cada 6 h), el primer intento espera ~8 s y los demás pedidos ya van por la otra puerta; las imágenes y el video del motor del panel siguen esa puerta; con un DNS elegido el panel va primero por Cloudflare; los servidores DoH van por IP (1.1.1.1, 8.8.8.8, 9.9.9.9, 94.140.14.14, 208.67.222.222; NextDNS por nombre) con el nombre de respaldo; con «Automático» un servidor http que no contesta se prueba con Cloudflare y luego Google; el texto del selector dice lo que el DNS cambia en iOS (`Net.Door`, `SecureDns`).
+
 ## Novedades de la 1.2.7
 
 - **1.2.7 — Explorar: géneros por TMDB:** «Netflix + Terror» o «Netflix + Anime» ya no salen vacíos: además de la carpeta, el campo `genre` y el mismo título en otra carpeta, un título entra en el género si TMDB se lo da (`api/genres.php` del panel, mismo pedido y clave de título que `kids_rate.php`; en segundo plano, lotes de 400, guardado por distribuidor 30 días; `Genres.swift`). Los chips de género también cuentan esos géneros.
