@@ -3,6 +3,7 @@
 // (antes se apaga la vista previa: no se usan dos conexiones de la línea a la vez). Mientras carga, el logo.
 import { KeplerVideoSurfaceView, VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { useForeground } from '../lib/away';
 import { StyleSheet, View } from 'react-native';
 import { LIVE_FORMATS, liveUrl, otherScheme, streamFlip } from '../api/xtream';
 import { Item } from '../data/catalog';
@@ -18,7 +19,9 @@ import { ChannelLogo } from './ui';
 export { stopLivePreview } from '../player/preview-session';
 
 // delay: espera antes de conectar (la pantalla de canales la pone con OK: casi enseguida)
-export default memo(function LivePreview({ channel, active, delay = 2500 }: { channel: Item | null; active: boolean; delay?: number }) {
+export default memo(function LivePreview({ channel, active: shown, delay = 2500 }: { channel: Item | null; active: boolean; delay?: number }) {
+  // 3.2.9: con la app en segundo plano la miniatura se cierra (y no conecta); al volver, otra vez
+  const active = useForeground() && shown;
   const surface = useRef('');
   const video = useRef<VideoPlayer | null>(null);
   const [playing, setPlaying] = useState(false);

@@ -216,7 +216,35 @@ export function restoreSession(): boolean {
 
 // demo: la sesión salió del botón Autodemo o el panel la marcó como DEMO (check_mac); un inicio
 // de sesión normal la deja en false
+// 3.2.9: arranque limpio tras 15 min fuera (App.tsx): como cerrar sesión, pero las listas IPTV ya bajadas se quedan en
+// memoria para no bajarlas otra vez; si entra otra línea, setSession las borra. Una descarga a medias sigue al entrar
+let keptLine = '';
+const lineOf = (s: Session) => tenantCode() + '|' + s.user + '@' + s.base;
+export function restartClean() {
+  if (state.session) keptLine = lineOf(state.session);
+  cancelCatalogLoad();
+  forgetCloud();
+  lastSent.clear();
+  catalog.unlocked = false;
+  catalog.setKids(false);
+  catalog.trimDerived();
+  set({ session: null, loading: '', error: '', progress: [], favorites: [], demo: false, demoExpires: 0, demoDuration: 0, profiles: null, profile: null, menuHidden: false, notice: '' });
+}
+
+// segundo plano: la descarga de las listas se suelta (al volver antes de 15 min sigue con lo que falta: resumeCatalog)
+export function pauseCatalogLoad() {
+  cancelCatalogLoad();
+}
+export function resumeCatalog() {
+  if (state.session && (['vod', 'series', 'live'] as Kind[]).some(k => !state.loaded[k])) loadCatalog();
+}
+
 export function setSession(s: Session, demo = false, demoExpires = 0, demoDuration = 0) {
+  if (keptLine && keptLine !== lineOf(s)) {
+    catalog.clear();
+    set({ loaded: { vod: false, series: false, live: false } });
+  }
+  keptLine = '';
   // sesión iniciada con el identificador actual: el panel ya lo tiene registrado con la línea
   deviceRegistered();
   byHand = false;

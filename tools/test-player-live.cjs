@@ -57,7 +57,8 @@ class Mkv {
 }
 class PanelHls {static supported(){return true;}}
 let lives = [];
-class LiveHls {static supported(){return true;}constructor(v,url,audio,noAudio,tsOnly){this.tsOnly=tsOnly;this.frozen=false;this.noShow=false;this.mf=false;lives.push(this);}isMp4(){return !this.tsOnly;}mediaFailed(){return this.mf;}otherAudio(){return false;}async start(){return '';}audioLangs(){return [];}diag(){return '';}destroy(){}}
+let lightOn=0;
+class LiveHls {static supported(){return true;}constructor(v,url,audio,noAudio,tsOnly,mp4Only){this.tsOnly=tsOnly;this.mp4Only=mp4Only;this.slowMux=false;this.frozen=false;this.noShow=false;this.mf=false;lives.push(this);}isMp4(){return !this.tsOnly;}mediaFailed(){return this.mf;}otherAudio(){return false;}async start(){return '';}audioLangs(){return [];}diag(){return '';}destroy(){}}
 const media = {
   engineDenied:()=>'',knownNow:()=>probe,knownTracks:async()=>probe||noTracks,shareTracks:(u,p)=>shared.push([u,p]),
   fileTracks:async()=>probe||noTracks,
@@ -74,7 +75,7 @@ Module._load = function(request,parent,isMain){
   if(request==='./mp4mse') return {Mp4Mse:Mp4,NOT_MP4_MKV:'el archivo es MKV',STALE_INDEX:'índice guardado viejo',mp4Ready:u=>ready.has(u),dropWarm:u=>dropped.push(u)};
   if(request==='./mkvmse') return {MkvMse:Mkv,mkvKnown:()=>false,dropMkvWarm:()=>{}};
   if(request==='./hls') return {PanelHls};
-  if(request==='./livehls') return {LiveHls,disableMp4:()=>{}};
+  if(request==='./livehls') return {LiveHls,disableMp4:()=>{},lightMode:()=>{lightOn++;}};
   return originalLoad.call(this,request,parent,isMain);
 };
 const {Playback} = require('../src/player/playback-live.ts');
@@ -426,4 +427,10 @@ test('nativo: lo que la ficha preparaba con el lector se corta al abrir con el n
   c2.load(u2,0,false);await tick();
   assert.equal(mp4s.length,1);
   ready.delete(u2);await c2.destroy();
+});
+
+test('3.2.9: conversión del canal lenta seguida: modo liviano y el mismo canal otra vez en este reproductor (una vez)',async()=>{
+  lives=[];lightOn=0;const {c}=setup();c.load('http://fixture.invalid/live/u/p/91.m3u8',0,true);await tick();
+  lives[0].slowMux=true;assert.equal(c.liveNext(),'here');assert.equal(lightOn,1);assert.equal(lives.length,2);
+  assert.equal(lives[1].mp4Only,false);await c.destroy();lives=[];
 });

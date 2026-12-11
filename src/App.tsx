@@ -32,14 +32,16 @@ import { onLoginUnreachable, setStreamFlip } from './api/xtream';
 import { bindReportContext, installCrashReporter, reportError, reportPreviousRun, setRecover } from './api/report';
 import ScreenGuard from './components/ScreenGuard';
 import { bbClose, bbStep } from './lib/blackbox';
-import { startRunTrace, setRunTraceActive, traceRoute, traceMemoryWarning } from './lib/runtrace';
+import { startRunTrace, setRunTraceActive, traceRoute, traceMemoryWarning, traceAway, noteAwayExit } from './lib/runtrace';
+import { awayAction, AWAY_MS } from './lib/away';
+import { dropReturn, stopLivePreview, waitPlayersClosed } from './player/preview-session';
 import { ImagesOff } from './components/ChainImage';
 import { clearImageMemory } from './lib/imagememory';
 import { clearImageSources } from './lib/images';
 import { catalog } from './data/catalog';
 import { notePressure } from './player/membudget';
 import { freeMp4Memory } from './player/mp4mse';
-import { checkTenant, deviceId, getState, Guard, loadCatalog, loadCloud, logout, restoreSession, showNotice, tenantCheckDue, useAppSelector, setAlertOpen } from './state';
+import { checkTenant, deviceId, getState, Guard, loadCatalog, loadCloud, logout, pauseCatalogLoad, restartClean, restoreSession, resumeCatalog, showNotice, tenantCheckDue, useAppSelector, setAlertOpen } from './state';
 import { deviceBlocked, deviceSync, onCacheClear, panelAnswered, panelCheckMac, panelLineGone, registerPending, sessionVerdict } from './api/panel';
 
 // errores al panel (Errores de las apps): cierres de JavaScript y fallos de reproducción
@@ -118,7 +120,59 @@ export default function Root() {
       }, 3000);
     }));
   }, []);
-  return <App key={boot} />;
+  // 3.2.9: 15 min o más fuera = la app muerta (lib/away.ts). En segundo plano se suelta lo que trabaja y a los 15 min se
+  // cierra el proceso; si ese temporizador no corrió, al volver se desmonta todo, se espera a que los reproductores se
+  // suelten y se monta otra vez desde el principio (como al abrirla), con las listas IPTV ya bajadas
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    let since = 0;
+    let exitTimer: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'background') {
+        if (since) return;
+        since = Date.now();
+        pauseCatalogLoad();
+        dropReturn();
+        void stopLivePreview();
+        exitTimer = setTimeout(() => {
+          noteAwayExit(Math.round((Date.now() - since) / 60000));
+          BackHandler.exitApp();
+        }, AWAY_MS);
+      } else if (st === 'active' && since) {
+        const ms = Date.now() - since;
+        since = 0;
+        if (exitTimer) clearTimeout(exitTimer);
+        if (awayAction(ms) === 'keep') {
+          resumeCatalog();
+          return;
+        }
+        traceAway('arranque limpio tras ' + Math.round(ms / 60000) + ' min fuera');
+        bbClose();
+        restartClean();
+        setDown(true);
+      }
+    });
+    return () => {
+      sub.remove();
+      if (exitTimer) clearTimeout(exitTimer);
+    };
+  }, []);
+  // ya desmontado todo (los reproductores registraron su cierre): se espera a que terminen y se arranca de cero
+  useEffect(() => {
+    if (!down) return;
+    let alive = true;
+    stopLivePreview()
+      .then(() => waitPlayersClosed(15000))
+      .then(() => {
+        if (!alive) return;
+        setBoot(b => b + 1);
+        setDown(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [down]);
+  return down ? <View style={{ flex: 1, backgroundColor: '#000' }} /> : <App key={boot} />;
 }
 
 function App() {
@@ -254,7 +308,8 @@ function App() {
     // la tele suele quedar encendida: la demo se corta a su hora y el panel se consulta cada 10 min
     const tick = setInterval(() => {
       const st = getState();
-      if (!st.session) return;
+      // 3.2.9: en segundo plano no se sondea nada (al volver, el listener de arriba pregunta si hace falta)
+      if (!st.session || AppState.currentState === 'background') return;
       if (st.demo && st.demoExpires > 0 && Date.now() / 1000 >= st.demoExpires) {
         logout();
         setStack([{ name: 'login' }]);
@@ -341,7 +396,7 @@ function App() {
     const sub = AppState.addEventListener('change', st => {
       if (st === 'active' && tenantCheckDue()) run();
     });
-    const timer = setInterval(() => tenantCheckDue() && run(), 15 * 60000);
+    const timer = setInterval(() => AppState.currentState !== 'background' && tenantCheckDue() && run(), 15 * 60000);
     return () => {
       sub.remove();
       clearInterval(timer);

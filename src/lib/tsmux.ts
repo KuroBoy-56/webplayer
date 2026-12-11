@@ -12,6 +12,8 @@ import { aacFrames, AacFrame, Au, demux, Demuxer, Pes, otherFrames, OtherInfo, P
 
 const HZ = 90000;
 const WRAP = 8589934592;
+// cuadros de video que se leen o se copian de corrido antes de ceder el turno (pushAsync)
+const CHUNK = 60;
 
 export type MuxResult = { ok: true; mime: string; data: Uint8Array | null } | { ok: false; why: string };
 
@@ -37,6 +39,23 @@ function ccSei(n: Uint8Array): boolean {
     p++;
   }
   return type + (n[p] ?? 0) === 4;
+}
+
+// cada NAL de los cuadros [from, to) con su largo de 4 bytes, copiado directo al fragmento (sin un Uint8Array por NAL)
+function writeNals(out: Uint8Array, o: number, aus: Au[], from: number, to: number): number {
+  for (let k = from; k < to; k++) {
+    for (const n of aus[k].nals) {
+      if (ccSei(n)) continue;
+      const l = n.length;
+      out[o] = (l >>> 24) & 255;
+      out[o + 1] = (l >>> 16) & 255;
+      out[o + 2] = (l >>> 8) & 255;
+      out[o + 3] = l & 255;
+      out.set(n, o + 4);
+      o += 4 + l;
+    }
+  }
+  return o;
 }
 
 const same = (a: Uint8Array | null, b: Uint8Array | null) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
@@ -82,6 +101,8 @@ export class TsMux {
   private started = false;
   private startPts = 0;
   private waits = 0;
+  // ms de cálculo del último pushAsync (sin las esperas: si el total es mucho mayor, el hilo estaba ocupado en otra cosa)
+  busy = 0;
   // para el reporte: cuadros de silencio puestos y cuadros de audio descartados, saltos cosidos
   filled = 0;
   dropped = 0;
@@ -142,29 +163,89 @@ export class TsMux {
   }
 
   push(seg: Uint8Array): MuxResult {
-    const h = this.head(seg);
-    if (h) return h;
-    const m = this.demuxer(seg);
-    m.run();
-    return this.finish(this.parse(m.pes));
+    const g = this.steps(seg);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
   }
 
-  // Igual que push pero cede el turno (yieldFn: setTimeout 0) entre etapas y cada 2000 paquetes: en el Fire TV un
-  // segmento entero de corrido trababa el hilo de JS 1,7-3 s. Misma salida
+  // Igual que push pero cede el turno (yieldFn: setTimeout 0) en cada etapa: en el Fire TV un segmento de corrido
+  // trababa el hilo de JS 1,3-3 s y Vega cerraba la app. 3.2.9: también al leer los cuadros, entre video y audio y al
+  // copiar el video (antes solo en el demux). Misma salida. busy: ms de cálculo (sin las esperas) para la caja negra
   async pushAsync(seg: Uint8Array, yieldFn: () => Promise<void>): Promise<MuxResult> {
+    let busy = 0;
+    let t = Date.now();
+    try {
+      const g = this.steps(seg);
+      let r = g.next();
+      while (!r.done) {
+        busy += Date.now() - t;
+        await yieldFn();
+        t = Date.now();
+        r = g.next();
+      }
+      return r.value;
+    } finally {
+      this.busy = busy + Date.now() - t;
+    }
+  }
+
+  // un segmento por etapas (cada yield es un punto donde pushAsync cede el turno)
+  private *steps(seg: Uint8Array): Generator<void, MuxResult, void> {
     const h = this.head(seg);
     if (h) return h;
     const m = this.demuxer(seg);
-    while (!m.run(2000)) await yieldFn();
-    await yieldFn();
-    const p = this.parse(m.pes);
-    await yieldFn();
-    return this.finish(p);
+    while (!m.run(2000)) yield;
+    yield;
+    let v: { aus: Au[]; carry: Au | null } | undefined;
+    if (this.vPid >= 0) {
+      const list = m.pes.get(this.vPid) || [];
+      v = { aus: [], carry: this.carry };
+      for (let i = 0; i < list.length; i += CHUNK) {
+        const r = videoAus(list.slice(i, i + CHUNK), v.carry);
+        for (const au of r.aus) v.aus.push(au);
+        v.carry = r.carry;
+        if (i + CHUNK < list.length) yield;
+      }
+    }
+    const b = this.begin(this.parse(m.pes, v));
+    if ('ok' in b) return b;
+    yield;
+    // el video primero (su número de fragmento y el cosido de saltos, que el audio usa), después el audio y al final
+    // un solo buffer: init + video + audio (antes el video se copiaba dos veces: su fragmento y concat)
+    const plan = b.aus.length ? this.videoPlan(b.aus) : null;
+    const audio = b.frames.length && this.aPid >= 0 ? this.audioFrags(b.frames) : [];
+    if (!plan) {
+      const parts = [...b.parts, ...audio];
+      return { ok: true, mime: this.mime, data: parts.length === 0 ? null : parts.length === 1 ? parts[0] : concat(parts) };
+    }
+    yield;
+    let pre = 0;
+    for (const x of b.parts) pre += x.length;
+    let post = 0;
+    for (const x of audio) post += x.length;
+    const { out, at } = fragmentSized(plan.seq, VIDEO_ID, plan.base, plan.samples, plan.total, pre, post);
+    let o = 0;
+    for (const x of b.parts) {
+      out.set(x, o);
+      o += x.length;
+    }
+    o = at;
+    for (let i = 0; i < b.aus.length; i += CHUNK) {
+      o = writeNals(out, o, b.aus, i, Math.min(b.aus.length, i + CHUNK));
+      if (i + CHUNK < b.aus.length) yield;
+    }
+    for (const x of audio) {
+      out.set(x, o);
+      o += x.length;
+    }
+    return { ok: true, mime: this.mime, data: out };
   }
 
   // cuadros de video y de audio de los PES, y la configuración (SPS/PPS, audio)
-  private parse(pes: Map<number, Pes[]>): Parsed | MuxResult {
-    const v = this.vPid >= 0 ? videoAus(pes.get(this.vPid) || [], this.carry) : { aus: [] as Au[], carry: null };
+  // pre: los cuadros de video ya leídos por partes (pushAsync)
+  private parse(pes: Map<number, Pes[]>, pre?: { aus: Au[]; carry: Au | null }): Parsed | MuxResult {
+    const v = pre || (this.vPid >= 0 ? videoAus(pes.get(this.vPid) || [], this.carry) : { aus: [] as Au[], carry: null });
     this.carry = v.carry;
     const list = pes.get(this.aPid) || [];
     const none = { frames: [] as AacFrame[], info: null, rest: null };
@@ -185,7 +266,8 @@ export class TsMux {
     return { v, a };
   }
 
-  private finish(p: Parsed | MuxResult): MuxResult {
+  // dónde empieza (primer segmento) y el inicio (init) si cambió la configuración
+  private begin(p: Parsed | MuxResult): MuxResult | { aus: Au[]; frames: AacFrame[]; parts: Uint8Array[] } {
     if ('ok' in p) return p;
     const { v, a } = p;
     let aus = v.aus;
@@ -218,9 +300,7 @@ export class TsMux {
       if (au && this.kind !== 'aac') this.mime = this.mime.replace(/"$/, (this.vPid >= 0 ? ',' : '') + this.aCodec + '"').replace(/codecs="",?/, 'codecs="');
       this.dirty = false;
     }
-    if (aus.length) parts.push(this.videoFrag(aus));
-    if (frames.length && this.aPid >= 0) parts.push(...this.audioFrags(frames));
-    return { ok: true, mime: this.mime, data: parts.length === 0 ? null : parts.length === 1 ? parts[0] : concat(parts) };
+    return { aus, frames, parts };
   }
 
   // nada que entregar todavía; 3 segmentos sin poder empezar: el lector entrega el MPEG-TS como antes
@@ -302,7 +382,7 @@ export class TsMux {
 
   // Cada cuadro dura hasta el siguiente (el último del segmento, hasta el primero del que viene: queda guardado en
   // carry); un salto de marcas (atrás o más de 2 s) se cose: el cuadro siguiente va justo después
-  private videoFrag(aus: Au[]): Uint8Array {
+  private videoPlan(aus: Au[]): { seq: number; base: number; samples: Sample[]; total: number } {
     const samples: Sample[] = [];
     let total = 0;
     let base = -1;
@@ -338,22 +418,7 @@ export class TsMux {
       total += size;
       samples.push({ size, duration: dur, cts: Math.max(0, au.pts - au.dts), key: au.key });
     }
-    // moof + mdat en un solo buffer: cada NAL con su largo de 4 bytes se copia directo (sin un Uint8Array por NAL)
-    const { out, at } = fragmentSized(this.seq++, VIDEO_ID, Math.max(0, base), samples, total);
-    let o = at;
-    for (const au of aus) {
-      for (const n of au.nals) {
-        if (ccSei(n)) continue;
-        const l = n.length;
-        out[o] = (l >>> 24) & 255;
-        out[o + 1] = (l >>> 16) & 255;
-        out[o + 2] = (l >>> 8) & 255;
-        out[o + 3] = l & 255;
-        out.set(n, o + 4);
-        o += 4 + l;
-      }
-    }
-    return out;
+    return { seq: this.seq++, base: Math.max(0, base), samples, total };
   }
 
   // Audio de corrido: cada cuadro en la siguiente muestra; si el canal deja un hueco se rellena con silencio y si

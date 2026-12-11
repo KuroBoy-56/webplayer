@@ -972,6 +972,41 @@ test('2.6.11: películas y series: el reproductor nuevo espera el cierre real de
   assert.equal(now, true);
   t.mock.timers.reset();
 });
+test('3.2.9: tras un segundo plano largo el reproductor nuevo espera el cierre real del anterior (aunque venció su tope) y 3 s más', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  let none = 'x';
+  previews.afterLongBackground(15000).then(v => { none = v; });
+  await flush();
+  assert.equal(none, null, 'sin segundo plano largo: nada que esperar');
+  let done;
+  // el reproductor se cerró al pasar a segundo plano y su cierre no terminó mientras la app dormía (venció el tope de 15 s)
+  previews.playerClosing(new Promise(resolve => { done = resolve; }));
+  t.mock.timers.tick(16000);
+  await flush();
+  previews.markLongBackground();
+  let got = null;
+  previews.afterLongBackground(15000).then(v => { got = v; });
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(got, null, 'todavía espera el cierre');
+  done();
+  await flush();
+  t.mock.timers.tick(2900);
+  await flush();
+  assert.equal(got, null, 'y 3 s para el sistema');
+  // (un cierre de una prueba anterior que nunca termina: como mucho 15 s desde que se empezó a esperar)
+  t.mock.timers.tick(7200);
+  await flush();
+  t.mock.timers.tick(3100);
+  await flush();
+  assert.equal(typeof got, 'boolean', 'nunca espera para siempre');
+  let again = 'x';
+  previews.afterLongBackground(15000).then(v => { again = v; });
+  await flush();
+  assert.equal(again, null, 'una sola vez');
+  t.mock.timers.reset();
+});
 test('canal: empieza en el primer IDR del segmento (no en un cuadro I cualquiera: imagen verde o quieta al abrir)', () => {
   const { startIndex } = require('../src/lib/tsmux.ts');
   const au = (type, key, pts = 100) => ({ pts, dts: pts, key, nals: [new Uint8Array([type, 0x88])] });

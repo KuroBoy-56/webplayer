@@ -118,8 +118,13 @@ let playerReleased: Promise<void> = Promise.resolve();
 // iniciaba mientras tanto, había dos reproductores a la vez con un solo decodificador (la app se cerraba)
 let playerReleasedLong: Promise<void> = Promise.resolve();
 const LONG_CLOSE_MS = 15000;
+// 3.2.9: cierres que todavía no terminaron de verdad (aunque ya vencieron su tope) y si se volvió de un segundo plano largo
+const unsettled = new Set<Promise<void>>();
+let longBack = 0;
 export function playerClosing(p: Promise<void>): void {
   const settled = p.then(() => {}, () => {});
+  unsettled.add(settled);
+  settled.then(() => unsettled.delete(settled));
   const capped = Promise.race([settled, new Promise<void>(r => setTimeout(r, 5000))]);
   playerReleased = Promise.all([playerReleased, capped]).then(() => {});
   const long = Promise.race([settled, new Promise<void>(r => setTimeout(r, LONG_CLOSE_MS))]);
@@ -129,6 +134,22 @@ export function playerClosing(p: Promise<void>): void {
 // espera a que se cierren de verdad los reproductores anteriores (como mucho maxMs): true si se cerraron todos
 export function waitPlayersClosed(maxMs: number): Promise<boolean> {
   return Promise.race([playerReleasedLong.then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), maxMs))]);
+}
+
+// El reproductor se cerró por un segundo plano largo (Player.tsx). El siguiente que se abra (Continuar en la ficha) espera
+// el cierre real del anterior (hasta maxMs desde ahora, aunque haya vencido su tope de 15 s mientras la app dormía) y 3 s
+// más para que el sistema suelte el decodificador: abrir uno nuevo encima del que no terminó cerraba la app. null = no
+// hubo segundo plano largo; si no, true si todo se cerró
+export function markLongBackground(): void {
+  longBack = Date.now();
+}
+export function afterLongBackground(maxMs: number, settleMs = 3000): Promise<boolean | null> {
+  // solo el primero que se abra en los 10 min siguientes
+  const fresh = longBack > 0 && Date.now() - longBack < 600000;
+  longBack = 0;
+  if (!fresh) return Promise.resolve(null);
+  const all = Promise.race([Promise.all([...unsettled]).then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), maxMs))]);
+  return all.then(ok => new Promise<boolean>(r => setTimeout(() => r(ok), settleMs)));
 }
 
 export function waitForLivePreview(): Promise<void> {

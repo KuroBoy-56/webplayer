@@ -10,6 +10,7 @@ import { BackHandler, Image, Modal, StyleSheet, Text, View } from 'react-native'
 import { Button, Focusable } from './ui';
 import { bellMarkSeen, bellMessages, BellMsg, bellUnseen } from '../data/liveTv';
 import { useAppState } from '../state';
+import { inForeground } from '../lib/away';
 import { t } from '../lib/i18n';
 import { C, px, themed } from '../theme';
 
@@ -52,7 +53,8 @@ export default function Bell({ profile, iconStyle, focusStyle, active = true, se
   useEffect(() => {
     alive.current = true;
     run();
-    const id = setInterval(run, 600000);
+    // 3.2.9: en segundo plano no se sondea
+    const id = setInterval(() => inForeground() && run(), 600000);
     return () => {
       alive.current = false;
       clearInterval(id);

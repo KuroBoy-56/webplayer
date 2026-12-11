@@ -6,6 +6,7 @@
 import { HWEvent, useTVEventHandler } from '@amazon-devices/react-native-kepler';
 import { KeplerCaptionsView, KeplerVideoSurfaceView, VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
 import { reportError } from '../api/report';
+import { awayAction } from '../lib/away';
 import { bbClose, bbOpen, bbSafeMode, bbPause, bbResume, bbStep } from '../lib/blackbox';
 import { engineDenied, warmTracks } from '../api/media';
 import { viaDns } from '../lib/securedns';
@@ -19,7 +20,7 @@ import { useListScroll } from '../lib/listscroll';
 import { clock, hms, nowSec } from '../lib/util';
 import { PlayParams, useNav } from '../nav';
 import { Hooks, MenuItem, nativeLivePlanned, Playback, seedTitleLang, titlePlayHint } from '../player/playback';
-import { dropReturn, offerReturn, playerClosing, setLastLive, stopLivePreview, takeLiveOrigin, takePreview, waitForLivePreview, waitPlayersClosed } from '../player/preview-session';
+import { afterLongBackground, dropReturn, markLongBackground, offerReturn, playerClosing, setLastLive, stopLivePreview, takeLiveOrigin, takePreview, waitForLivePreview, waitPlayersClosed } from '../player/preview-session';
 import { dropPrefetch, prefetchList, prefetchRange } from '../player/prefetch';
 import { hasHandoff } from '../player/livehls';
 import { vodKnown, warmStop } from '../player/warm';
@@ -88,7 +89,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const [session, setSession] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const backgrounded = useRef(!foreground);
-  const bgAt = useRef(0);
+  // 3.2.9: desde el montaje si se abrió en segundo plano (con 0, al volver contaba como un segundo plano larguísimo)
+  const bgAt = useRef(Date.now());
+  // lo que esperó el reproductor nuevo tras un segundo plano largo (va a la caja negra al abrir)
+  const bgNote = useRef('');
   // abierto desde TV en vivo: al salir, el reproductor que suena vuelve a su miniatura (preview-session.ts)
   const [fromLive] = useState(() => params.kind === 'live' && takeLiveOrigin());
   // el reproductor se cierra para abrir otro canal (no se sale de la pantalla)
@@ -293,6 +297,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         const e = params.queue[i];
         const what = 'kind=' + params.kind + ' titulo=' + String(e?.title || e?.id || '').slice(0, 80) + ' ext=' + (e?.ext || '') + ' continuar=' + Math.round(resume) + ' servidor=' + src.replace(/^(https?:\/\/[^/]+).*$/i, '$1');
         bbOpen(what);
+        if (bgNote.current) bbStep(bgNote.current, true);
+        bgNote.current = '';
         safe = resume > 0 && bbSafeMode(what);
         if (safe) bbStep('modo seguro tras cierre', true);
       }
@@ -336,10 +342,12 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       } else if (state === 'active' && backgrounded.current) {
         backgrounded.current = false;
         const mins = Math.round((Date.now() - bgAt.current) / 60000);
-        if (!live && mins >= 5) {
+        // (15 min o más: App.tsx arranca de cero; aquí no hace falta nada)
+        if (!live && mins >= 5 && awayAction(Date.now() - bgAt.current) === 'keep') {
           // 3.2.4: tras un segundo plano largo no se crea decodificador nuevo (se cerraba al salir); la posición ya está guardada
           bbResume();
           bbStep('volvió tras ' + mins + ' min en segundo plano: vuelve a la ficha', true);
+          markLongBackground();
           leaving.current = true;
           nav.pop();
           return;
@@ -904,7 +912,14 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     });
     const begin: Promise<void> = inherited
       ? Promise.resolve()
-      : stopLivePreview().then(waitForLivePreview).then(() => (live ? true : waitPlayersClosed(15000).then(settle))).then(closed => {
+      : stopLivePreview().then(waitForLivePreview).then(() => (live ? true : waitPlayersClosed(15000).then(settle))).then(async closed => {
+        // 3.2.9: primero tras un segundo plano largo: el anterior cerrado de verdad y 3 s para el sistema
+        const t0 = Date.now();
+        const bg = live ? null : await afterLongBackground(15000);
+        if (bg !== null) {
+          bgNote.current = 'tras segundo plano largo esperó ' + ((Date.now() - t0) / 1000).toFixed(1) + 's' + (bg ? '' : ' (el reproductor anterior no terminó de cerrarse)');
+          closed = closed && bg;
+        }
         if (!alive) return;
         if (!live && session > 0) {
           const waited = (Date.now() - waitFrom) / 1000;

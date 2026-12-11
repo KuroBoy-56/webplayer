@@ -70,3 +70,38 @@ test('TsMux: salida idéntica a la de referencia', { skip: !have && 'sin ffmpeg:
   if (update) fs.writeFileSync(GOLDEN, JSON.stringify(out, null, 1) + '\n');
   console.log('tiempo push: ' + tSync.toFixed(0) + ' ms' + (tAsync ? ', pushAsync: ' + tAsync.toFixed(0) + ' ms' : ''));
 });
+
+// 3.2.9: en el Fire TV un segmento de canal tardaba 1,3-3,7 s y Vega cerraba la app. pushAsync cede el turno en cada etapa
+// (también al leer y copiar los cuadros): ningún tramo de corrido se lleva una buena parte del segmento (antes, la copia
+// del video y la unión final eran ~la mitad)
+test('3.2.9: pushAsync sin tramos largos de corrido (segmento de 10 s en 1080p)', { skip: !have && 'sin ffmpeg: prueba omitida' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsmux-hd-'));
+  const r = spawnSync('ffmpeg', ['-v', 'error', ...src('testsrc2=size=1920x1080:rate=25:duration=20,noise=alls=12:allf=t'), ...src('sine=frequency=440:sample_rate=48000:duration=20'),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '6M', '-bf', '2', '-g', '50', '-c:a', 'aac', '-ac', '2', '-pix_fmt', 'yuv420p', '-f', 'hls', '-hls_time', '10',
+    '-hls_playlist_type', 'vod', '-hls_segment_type', 'mpegts', '-hls_segment_filename', path.join(dir, 's%d.ts'), path.join(dir, 'p.m3u8')]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const segs = segmentsOf(dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+  let total = 0;
+  let maxBlock = 0;
+  for (let loop = 0; loop < 3; loop++) {
+    const m = new TsMux(0, false, 3);
+    for (const s of segs) {
+      const t0 = performance.now();
+      let last = t0;
+      const got = await m.pushAsync(s, async () => {
+        if (loop) maxBlock = Math.max(maxBlock, performance.now() - last);
+        await new Promise(res => setImmediate(res));
+        last = performance.now();
+      });
+      assert.ok(got.ok);
+      if (loop) {
+        maxBlock = Math.max(maxBlock, performance.now() - last);
+        total += performance.now() - t0;
+      }
+    }
+  }
+  const per = total / (2 * segs.length);
+  console.log('segmento: ' + per.toFixed(1) + ' ms, tramo más largo: ' + maxBlock.toFixed(1) + ' ms');
+  assert.ok(maxBlock < per / 3, 'tramo de ' + maxBlock.toFixed(1) + ' ms en un segmento de ' + per.toFixed(1) + ' ms');
+});

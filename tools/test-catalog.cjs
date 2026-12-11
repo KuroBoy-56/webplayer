@@ -218,3 +218,14 @@ test('3.2.7: con el índice de la semana de películas y series armándose a la 
     catalog.clear();
   }
 });
+
+test('3.2.9: elegir otro perfil con el mismo filtro (principal → principal) no rehace filas, índices ni Explorar', () => {
+  fill(3000, 1500);
+  const h1 = catalog.home(true);
+  const ex = catalog.explore('all', 'recent', '', '', '');
+  catalog.setKids(false);
+  assert.equal(catalog.home(true), h1, 'mismas filas');
+  assert.equal(catalog.exCache.size > 0, true, 'Explorar sigue en memoria');
+  assert.deepEqual(catalog.explore('all', 'recent', '', '', '').total, ex.total);
+  catalog.clear();
+});

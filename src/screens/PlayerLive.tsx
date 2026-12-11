@@ -11,7 +11,7 @@ import { reportError } from '../api/report';
 import { engineDenied, warmTracks } from '../api/media';
 import { viaDns } from '../lib/securedns';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Image, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Image, StyleSheet, Text, View } from 'react-native';
 import { channelEpg, EpgEntry, episodeUrl, LIVE_FORMATS, liveUrl, movieUrl, otherScheme, setStreamFlip, streamFlip } from '../api/xtream';
 import LiveGuidePanel from '../components/LiveGuidePanel';
 import TrackMenu from '../components/TrackMenu';
@@ -1010,7 +1010,7 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
       if (params.kind === 'live' && !zap) setLastLive((params.channels[indexRef.current] || params.channel)?.id || '');
       // Se vuelve a TV en vivo con el canal sonando: la miniatura se queda con este mismo reproductor (solo cambia de
       // superficie, como Roku): el canal no se corta ni se abre otra vez (preview-session.ts, 2.0.14)
-      const backCh = params.kind === 'live' && !zap && fromLive && initialized && ready.current && !errorRef.current && c.hasPlayed() ? params.channels[indexRef.current] || params.channel : null;
+      const backCh = params.kind === 'live' && !zap && !away.current && fromLive && initialized && ready.current && !errorRef.current && c.hasPlayed() ? params.channels[indexRef.current] || params.channel : null;
       if (backCh) {
         if (stuckDog) clearInterval(stuckDog);
         if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -1148,6 +1148,19 @@ function PlayerLiveScreen({ params }: { params: PlayParams }) {
       }
       leave();
       return true;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 3.2.9: la app pasó a segundo plano con el canal abierto: se cierra como con Atrás, soltando el reproductor (no pasa
+  // a la miniatura); al volver se está en la lista de canales
+  const away = useRef(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st !== 'background' || leaving.current) return;
+      away.current = true;
+      leave();
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps

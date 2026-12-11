@@ -21,7 +21,7 @@ import { cbc } from '@noble/ciphers/aes';
 import { liveStartSeg, parseList, resolveUrl, Seg, segIv, tsStart, tsStartPts } from '../lib/hlslist';
 import { TsMux } from '../lib/tsmux';
 import { traceLightMode, traceSlow } from '../lib/runtrace';
-import { recentStalls } from '../lib/stalls';
+import { MUX_SLOW_RUN, muxSlowRun, recentStalls } from '../lib/stalls';
 import { disableNativeAes, nativeAesOn, nativeCbc } from '../lib/aesnative';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -84,6 +84,11 @@ function checkLight(): void {
   if (light || recentStalls(30000) < 2) return;
   light = true;
   traceLightMode();
+}
+
+// 3.2.9: la conversión del canal se puso lenta de forma sostenida (playback-live.ts anota y vuelve a abrir el canal)
+export function lightMode(): void {
+  light = true;
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -155,13 +160,17 @@ export class LiveHls {
   private muxWhy = '';
   // el reproductor rechazó el video entregado (no la red): con MP4, se vuelve a abrir el canal en MPEG-TS
   private mediaFail = false;
+  // 3.2.9: segmentos seguidos con la conversión lenta; slowMux = se pidió abrir el canal sin convertir (Playback)
+  private slowRun = 0;
+  slowMux = false;
   // último problema (para el reporte al panel): código HTTP de la lista o de los segmentos, página de XUI…
   lastProblem = '';
   onError: (msg: string) => void = () => {};
 
   // noAudio: el equipo no tomó el audio del canal (MP2 / AC-3 en MP4): solo el video
   // tsOnly: este canal se congeló en MP4 propio: se prueba con el MPEG-TS al reproductor de Vega
-  constructor(private v: VideoPlayer, url: string, readonly audioIdx = 0, private noAudio = false, private tsOnly = false) {
+  // mp4Only: este canal no se ve en MPEG-TS: sigue en MP4 aunque esté el modo liviano (antes iba y volvía sin fin)
+  constructor(private v: VideoPlayer, url: string, readonly audioIdx = 0, private noAudio = false, private tsOnly = false, private mp4Only = false) {
     this.first = url;
     this.list = url;
   }
@@ -1004,7 +1013,7 @@ export class LiveHls {
   // 1 = entregado, 2 = nada que entregar todavía
   private async deliver(data: Uint8Array): Promise<0 | 1 | 2> {
     checkLight();
-    if (this.mode !== 'ts' && !mp4Off && !this.tsOnly && !(light && this.mode !== 'mp4')) {
+    if (this.mode !== 'ts' && !mp4Off && !this.tsOnly && !(light && !this.mp4Only && this.mode !== 'mp4')) {
       if (!this.mux) this.mux = new TsMux(this.noAudio ? -1 : this.audioIdx, false, this.target >= 8 ? 2 : 3);
       await sleep(0);
       if (!this.alive) return 0;
@@ -1016,8 +1025,18 @@ export class LiveHls {
       } catch (e: any) {
         r = { ok: false as const, why: 'mux: ' + String(e?.message || e).slice(0, 40) };
       }
-      traceSlow('canal mux', tm);
+      const ms = Date.now() - tm;
+      const busy = this.mux?.busy || 0;
+      traceSlow('canal mux', tm, 300, ' cálculo=' + busy + 'ms');
       if (!this.alive) return 0;
+      // lenta varios segmentos seguidos: el canal se abre otra vez sin convertir (modo liviano), antes de que Vega cierre la app
+      this.slowRun = muxSlowRun(this.slowRun, ms, busy);
+      if (this.slowRun >= MUX_SLOW_RUN && this.mode === 'mp4' && !this.mp4Only && !this.slowMux) {
+        this.slowMux = true;
+        this.lastProblem = 'mux lento ' + this.slowRun + ' segmentos seguidos (' + ms + ' ms, cálculo ' + busy + ' ms)';
+        this.onError('el canal tarda en convertirse');
+        return 0;
+      }
       if (r.ok) {
         if (!r.data) return 2;
         if (!this.sb) {

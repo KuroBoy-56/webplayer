@@ -7,6 +7,8 @@ import { recordStall } from './stalls';
 import { read, readJson, remove, writeJson } from './storage';
 
 const ACTIVE_KEY = 'bb_run';
+// 3.2.9: la app se cerró a propósito tras 15 min fuera (no es un cierre: no va al panel; se anota en la sesión siguiente)
+const BYE_KEY = 'bb_bye';
 const PENDING = { playback: 'bb_due_play', navigation: 'bb_due_run' };
 const WRITE_INTERVAL = 2000;
 const REPORT_TTL = 7 * 24 * 60 * 60 * 1000;
@@ -43,6 +45,11 @@ export function startRunTrace(isActive: boolean): void {
   remove(ACTIVE_KEY);
   trace = { startedAt: Date.now(), version: APP_VERSION, steps: [] };
   active = isActive;
+  const bye = readJson<{ at: number; mins: number }>(BYE_KEY);
+  if (bye) {
+    remove(BYE_KEY);
+    trace.steps.push('0.0s salida por ' + bye.mins + ' min fuera (' + new Date(bye.at).toISOString() + ')');
+  }
   // vigía: un tic por segundo; si llega muy tarde, el hilo estuvo trabado y queda anotado cuánto y en qué pantalla
   let last = Date.now();
   const tick = setInterval(() => {
@@ -119,12 +126,23 @@ export function traceMemoryWarning(): void {
 }
 
 // un cálculo síncrono largo (el vigía solo ve el efecto; esto dice cuál fue)
-export function traceSlow(name: string, since: number, limit = 300): void {
+// extra: lo que se agrega al final (p. ej. el cálculo del mux sin las esperas)
+export function traceSlow(name: string, since: number, limit = 300, extra = ''): void {
   const ms = Date.now() - since;
-  if (ms > limit) step('lento ' + name + ' ' + ms + 'ms', true);
+  if (ms > limit) step('lento ' + name + ' ' + ms + 'ms' + extra, true);
 }
 
-// el lector de canales pasó al modo liviano (MPEG-TS sin convertir) por trabas repetidas
-export function traceLightMode(): void {
-  step('modo liviano: trabas', true);
+// 3.2.9: vuelta tras 15 min o más fuera (arranque limpio) y la salida del proceso en segundo plano
+export function traceAway(label: string): void {
+  setRunTraceActive(true);
+  step(label, true);
+}
+export function noteAwayExit(mins: number): void {
+  remove(ACTIVE_KEY);
+  writeJson(BYE_KEY, { at: Date.now(), mins });
+}
+
+// el lector de canales pasó al modo liviano (MPEG-TS sin convertir) por trabas repetidas o por el mux lento
+export function traceLightMode(why = 'trabas'): void {
+  step('modo liviano: ' + why, true);
 }

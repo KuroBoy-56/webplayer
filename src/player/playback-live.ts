@@ -11,7 +11,8 @@
 // - Sin permiso del motor (Sin permisos / No compatible): el texto del panel una vez por video y el
 //   video sigue directo; nada automático pasa por el motor (estado guardado por línea en media.ts).
 import { MediaSource, VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
-import { disableMp4, LiveHls } from './livehls';
+import { disableMp4, lightMode, LiveHls } from './livehls';
+import { traceLightMode } from '../lib/runtrace';
 import { Engine, engineDenied, fileTracks, knownNow, knownTracks, mediaEngine, shareTracks, subCheck, subText, hlsLink } from '../api/media';
 import { t } from '../lib/i18n';
 import { codecKey, codecName, imageSub, langKey, langName, numbered, sameLang, trackLang } from '../lib/lang';
@@ -404,7 +405,7 @@ export class Playback {
     // MPEG-TS: el canal que en MP4 propio no se vio o se congeló (alternando); nunca el que en MPEG-TS no mostró imagen
     const k = liveKey(url);
     const ts = !tsBadLive.has(k) && (mp4BadLive.has(k) || (this.liveFrozen > 0 && this.liveFrozen % 2 === 0));
-    const h = new LiveHls(this.v, url, this.liveAudio, this.liveNoAudio, ts);
+    const h = new LiveHls(this.v, url, this.liveAudio, this.liveNoAudio, ts, tsBadLive.has(k));
     h.keep = this.liveKeep;
     this.liveHls = h;
     h.onError = why => g === this.gen && this.liveHls === h && this.hooks.liveFailed?.(why);
@@ -476,6 +477,15 @@ export class Playback {
       h.destroy();
       this.liveHls = null;
       if (mp4BadLive.has(k) && tsBadLive.has(k)) return '';
+      this.openLive(this.url);
+      return 'here';
+    }
+    // 3.2.9: la conversión a MP4 tardó demasiado varios segmentos seguidos (Vega cerraba la app a los minutos): el resto
+    // de la sesión los canales van en MPEG-TS sin convertir y este se abre otra vez así, en este mismo reproductor
+    if (h.slowMux) {
+      lightMode();
+      traceLightMode('mux lento, canal abierto otra vez sin convertir');
+      h.destroy();
       this.openLive(this.url);
       return 'here';
     }

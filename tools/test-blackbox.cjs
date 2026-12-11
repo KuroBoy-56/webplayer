@@ -261,3 +261,34 @@ test('el cierre durante reproducción conserva ambos rastros en un reporte que v
   assert.equal(run.pendingRunReport('playback'), null);
   assert.equal(disk.has('latmpx:bb_due_play'), false);
 });
+
+test('3.2.9: 15 min o más fuera = arranque limpio; menos, como antes', () => {
+  const { awayAction, AWAY_MS } = require('../src/lib/away.ts');
+  assert.equal(AWAY_MS, 15 * 60000);
+  assert.equal(awayAction(0), 'keep');
+  assert.equal(awayAction(5 * 60000), 'keep', '5-15 min: el reproductor vuelve a la ficha como en 3.2.4');
+  assert.equal(awayAction(15 * 60000 - 1), 'keep');
+  assert.equal(awayAction(15 * 60000), 'cold');
+  assert.equal(awayAction(74 * 60000), 'cold');
+});
+
+test('3.2.9: la salida por 15 min fuera no llega al panel como «sesión abierta» y queda anotada en la sesión siguiente', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
+  disk = new Map();
+  let { run } = await fresh();
+  run.startRunTrace(true);
+  run.traceRoute('main', 1);
+  run.setRunTraceActive(false);
+  run.noteAwayExit(15);
+  ({ run } = await fresh());
+  run.startRunTrace(true);
+  assert.equal(run.pendingRunReport('navigation'), null);
+  assert.equal(run.pendingRunReport('playback'), null);
+  run.traceRoute('login', 1);
+  assert.match(disk.get('latmpx:bb_run'), /salida por 15 min fuera/);
+  assert.equal(disk.has('latmpx:bb_bye'), false);
+  // vuelta tras 20 min sin que corriera la salida: arranque limpio anotado
+  run.traceAway('arranque limpio tras 20 min fuera');
+  assert.match(disk.get('latmpx:bb_run'), /arranque limpio tras 20 min fuera/);
+  run.setRunTraceActive(false);
+});

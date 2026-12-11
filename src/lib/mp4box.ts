@@ -132,7 +132,8 @@ export function fragment(seq: number, id: number, base: number, samples: Sample[
 
 // Igual, pero devuelve el buffer final ya con moof + cabecera mdat y el lugar (at) donde el llamador copia los datos
 // (dataSize bytes): así el segmento no se copia varias veces (concat intermedios) en equipos con poca memoria
-export function fragmentSized(seq: number, id: number, base: number, samples: Sample[], dataSize: number): { out: Uint8Array; at: number } {
+// pre / post: bytes libres antes del moof y después del mdat (tsmux.ts pone ahí el init y el audio: un solo buffer)
+export function fragmentSized(seq: number, id: number, base: number, samples: Sample[], dataSize: number, pre = 0, post = 0): { out: Uint8Array; at: number } {
   const hi = Math.floor(base / 4294967296);
   const lo = base - hi * 4294967296;
   const build = (offset: number) => {
@@ -145,10 +146,10 @@ export function fragmentSized(seq: number, id: number, base: number, samples: Sa
     return box('moof', box('mfhd', [0, 0, 0, 0, ...u32(seq)]), box('traf', box('tfhd', [0, 0, 0, 0, ...u32(id)]), box('tfdt', [1, 0, 0, 0, ...u32(hi), ...u32(lo)]), box('trun', rows)));
   };
   const moof = build(build(0).length + 8);
-  const at = moof.length + 8;
-  const out = new Uint8Array(at + dataSize);
-  out.set(moof, 0);
-  out.set(u32(8 + dataSize), moof.length);
-  out.set(tag('mdat'), moof.length + 4);
+  const at = pre + moof.length + 8;
+  const out = new Uint8Array(at + dataSize + post);
+  out.set(moof, pre);
+  out.set(u32(8 + dataSize), pre + moof.length);
+  out.set(tag('mdat'), pre + moof.length + 4);
   return { out, at };
 }

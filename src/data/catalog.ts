@@ -285,6 +285,9 @@ class Catalog {
   }
 
   setKids(on: boolean) {
+    // 3.2.9: el catálogo de la línea es el mismo para todos los perfiles: otro perfil con el mismo filtro no tira los
+    // índices, las filas ni Explorar (antes se rehacía todo al cambiar de perfil y la app se cerraba al volver a Inicio)
+    if (on === this.kidsOn) return;
     this.kidsOn = on;
     // mientras se arma la vista infantil no se ve nada del catálogo completo
     if (on) for (const kind of Object.keys(this.raw) as Kind[]) this.k[kind] = this.emptyView(this.raw[kind]!);
