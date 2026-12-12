@@ -23,10 +23,10 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.latmpx.player.tv"
+        applicationId = "com.latmpx.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 83
+        versionCode = 1083
         versionName = "2.1.5"
         buildConfigField("String", "PANEL_MASTER_KEY", "\"$panelMasterKey\"")
     }
