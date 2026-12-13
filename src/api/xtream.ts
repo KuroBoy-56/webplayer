@@ -1,6 +1,7 @@
 // API de Xtream Codes del proveedor.
 import { b64Decode } from '../lib/crypto';
 import { http, json } from '../lib/http';
+import { parseJsonArray } from '../lib/jsonarray';
 import { t } from '../lib/i18n';
 import { digits, enc, int, nowSec, parseIso, str } from '../lib/util';
 import { cloud, Server, Session } from './panel';
@@ -170,7 +171,8 @@ export async function loginAll(input: Server[], user: string, pass: string): Pro
 
 export type Kind = 'vod' | 'series' | 'live';
 
-export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal): Promise<{ cats: any[]; items: any[] }> {
+// stage: avance para la caja negra (3.3.1): 'bajando' y 'leyendo 38MB'
+export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal, stage?: (what: string) => void): Promise<{ cats: any[]; items: any[] }> {
   const actions: Record<Kind, [string, string]> = {
     vod: ['get_vod_categories', 'get_vod_streams'],
     series: ['get_series_categories', 'get_series'],
@@ -188,8 +190,13 @@ export async function loadKind(s: Session, kind: Kind, signal?: AbortSignal): Pr
     })(),
     (async () => {
       for (let attempt = 1; attempt <= 2 && !signal?.aborted; attempt++) {
-        const r = json(await http(api(s, listAction), { timeout: 90000, signal }));
-        if (Array.isArray(r)) return r;
+        stage?.('bajando' + (attempt > 1 ? ' (2.º intento)' : ''));
+        const r = await http(api(s, listAction), { timeout: 90000, signal });
+        stage?.('leyendo ' + Math.round(r.body.length / 1048576) + 'MB');
+        // 3.3.1: por trozos (sin trabar el hilo) y el texto se suelta apenas se leyó, antes de seguir
+        const list = await parseJsonArray(r.body, signal);
+        r.body = '';
+        if (Array.isArray(list)) return list;
       }
       return [];
     })(),

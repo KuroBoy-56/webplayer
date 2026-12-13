@@ -10,7 +10,7 @@ import { bindKidsRate, onVerdicts } from './data/kidsrate';
 import { bindGenreRate, onGenres } from './data/genrerate';
 import { Kind, loadKind, setStreamFlip } from './api/xtream';
 import { catalog, onCatalogReady, onSlow } from './data/catalog';
-import { traceSlow } from './lib/runtrace';
+import { traceProgress, traceSlow } from './lib/runtrace';
 import { json } from './lib/http';
 import { deviceId, deviceRegistered } from './lib/deviceid';
 import { read, readJson, remove, write, writeJson } from './lib/storage';
@@ -328,13 +328,24 @@ export async function loadCatalog(force = false) {
   return done;
 }
 
+const KIND_NAME: Record<Kind, string> = { vod: 'películas', series: 'series', live: 'canales' };
+
 async function fetchCatalog(s: Session, kinds: Kind[], signal: AbortSignal) {
   set({ loading: kinds[0] || '' });
+  // 3.3.1: caja negra: «carga películas 31200 (14s) · series leyendo 38MB heap=…» (el reporte 3.2.9 murió en perfiles
+  // sin decir en qué)
+  const done: string[] = [];
   // 3.1.3: películas y series empezaban a la vez; desde 3.2.4 las tres van de a una (dos JSON enormes juntos no caben en 1 GB)
   const one = async (kind: Kind) => {
-    const { cats, items } = await loadKind(s, kind, signal).catch(() => ({ cats: [], items: [] }));
+    const t0 = Date.now();
+    const note = (what: string) => traceProgress('carga ' + [...done, KIND_NAME[kind] + ' ' + what].join(' · '));
+    const { cats, items } = await loadKind(s, kind, signal, note).catch(() => ({ cats: [], items: [] }));
     if (signal.aborted || state.session !== s) return;
+    const t1 = Date.now();
     catalog.set(kind, cats, items);
+    traceSlow('catalog.set ' + kind, t1);
+    done.push(KIND_NAME[kind] + ' ' + items.length + ' (' + Math.round((Date.now() - t0) / 1000) + 's)');
+    traceProgress('carga ' + done.join(' · '));
     const loaded = { ...state.loaded, [kind]: true };
     const left = (['vod', 'series', 'live'] as Kind[]).find(k => !loaded[k]) || '';
     // los canales no cambian Inicio, Películas ni Series: no se rehacen sus filas (TV en vivo sigue loaded.live)
@@ -364,16 +375,20 @@ export async function reloadCatalog(): Promise<void> {
   showNotice(t('Actualizando el catálogo…'));
   try {
     loadWeekTop().catch(() => {});
-    const ok = await Promise.all(
-      (['vod', 'series', 'live'] as Kind[]).map(async kind => {
-        const { cats, items } = await loadKind(s, kind).catch(() => ({ cats: [] as any[], items: [] as any[] }));
-        // sin lista, o sin categorías cuando ya había: se queda lo anterior
-        if (state.session !== s || !items.length || (!cats.length && catalog.has(kind))) return false;
-        catalog.set(kind, cats, items);
-        set({ loaded: { ...state.loaded, [kind]: true }, catalogRev: state.catalogRev + 1 });
-        return true;
-      }),
-    );
+    // 3.3.1: de a una, como la carga normal (las tres a la vez, más el catálogo anterior todavía en memoria, no caben en 1 GB)
+    const ok: boolean[] = [];
+    for (const kind of ['vod', 'series', 'live'] as Kind[]) {
+      if (state.session !== s) return;
+      const { cats, items } = await loadKind(s, kind).catch(() => ({ cats: [] as any[], items: [] as any[] }));
+      // sin lista, o sin categorías cuando ya había: se queda lo anterior
+      if (state.session !== s || !items.length || (!cats.length && catalog.has(kind))) {
+        ok.push(false);
+        continue;
+      }
+      catalog.set(kind, cats, items);
+      set({ loaded: { ...state.loaded, [kind]: true }, catalogRev: state.catalogRev + 1 });
+      ok.push(true);
+    }
     if (state.session !== s) return;
     if (ok.every(Boolean)) set({ error: '' });
     showNotice(t(ok.every(Boolean) ? 'Catálogo actualizado' : 'No se pudo actualizar todo el catálogo; se conserva lo anterior'));

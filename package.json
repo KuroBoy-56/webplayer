@@ -1,6 +1,6 @@
 {
   "name": "latmpxvega",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "private": true,
   "scripts": {
     "start": "react-native start",
@@ -19,6 +19,7 @@
     "test:genres": "node --test tools/test-genres.cjs",
     "test:door": "node --test tools/test-door.cjs",
     "test:aes": "node --test tools/test-aes.cjs",
+    "test:jsonarray": "node --test tools/test-jsonarray.cjs",
     "bundle:check": "react-native bundle --entry-file index.js --platform kepler --dev false --bundle-output build/check/main.js --assets-dest build/check/assets",
     "build:release": "react-native build-vega --build-type Release",
     "build:debug": "react-native build-vega --build-type Debug",

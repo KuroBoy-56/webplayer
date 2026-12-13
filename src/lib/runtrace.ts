@@ -121,6 +121,16 @@ export function setRunTraceActive(next: boolean): void {
   }
 }
 
+// 3.3.1: avance de algo largo (la carga del catálogo) en una sola línea que se reescribe mientras sea la última; se
+// escribe en el equipo al momento, así el próximo cierre dice en qué lista y en qué paso murió
+let progressLine = '';
+export function traceProgress(label: string): void {
+  if (!trace || !active) return;
+  if (progressLine && trace.steps[trace.steps.length - 1] === progressLine) trace.steps.pop();
+  step(label, true);
+  progressLine = trace.steps[trace.steps.length - 1];
+}
+
 export function traceMemoryWarning(): void {
   step('aviso del sistema: memoria baja', true);
 }

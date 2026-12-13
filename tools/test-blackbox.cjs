@@ -188,6 +188,30 @@ test('el rastro de navegación agrupa escrituras, acota los pasos y persiste el 
   assert.match(run.pendingRunReport('navigation').detail, /memoria baja/);
 });
 
+test('3.3.1: el avance de la carga del catálogo es una línea que se reescribe y queda en el equipo al momento', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
+  disk = new Map();
+  let { run } = await fresh();
+  run.startRunTrace(true);
+  run.traceRoute('profiles', 1);
+  run.traceProgress('carga películas bajando');
+  run.traceProgress('carga películas leyendo 38MB');
+  // cierre de golpe a mitad de la lectura: sin esperar los 2 s de escritura agrupada
+  let steps = JSON.parse(disk.get('latmpx:bb_run')).steps;
+  assert.equal(steps.length, 2);
+  assert.match(steps[0], /pantalla=profiles/);
+  assert.match(steps[1], /carga películas leyendo 38MB/);
+  // otro paso en medio: la siguiente línea de avance ya no borra ese paso
+  run.traceMemoryWarning();
+  run.traceProgress('carga películas 31200 (14s)');
+  steps = JSON.parse(disk.get('latmpx:bb_run')).steps;
+  assert.equal(steps.length, 4);
+  assert.match(steps[2], /memoria baja/);
+  ({ run } = await fresh());
+  run.startRunTrace(true);
+  assert.match(run.pendingRunReport('navigation').detail, /carga películas 31200/);
+});
+
 test('nuevo montaje y segundo plano no crean un falso cierre; al volver se registra otra vez', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 3000 });
   disk = new Map();

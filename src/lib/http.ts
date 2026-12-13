@@ -32,6 +32,13 @@ async function send(url: string, opts: HttpOpts): Promise<HttpResult> {
     if (opts.type) headers['Content-Type'] = opts.type;
     const r = await fetch(url, { method: opts.method || 'GET', body: opts.body, headers, signal: ctrl.signal });
     const body = await r.text();
+    // 3.3.1: fetch (whatwg-fetch) baja la respuesta como Blob nativo y lo suelta recién cuando Hermes recoge el objeto,
+    // que pesa poco en JavaScript: las listas del catálogo (decenas de MB cada una) se quedaban fuera del montón
+    try {
+      (r as any)._bodyBlob?.close?.();
+    } catch {
+      // sin Blob (web, Node): nada que soltar
+    }
     return { code: r.status, body, ok: r.status >= 200 && r.status < 300 };
   } catch {
     return { code: 0, body: '', ok: false };
