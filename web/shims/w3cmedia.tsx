@@ -92,6 +92,8 @@ class AvPlayer implements VideoPlayer {
   readonly noMse = true;
   // los canales (HLS y MPEG-TS) también los abre AVPlay (playback.ts: tvLivePlayer)
   readonly nativeLive = true;
+  // canal en vivo (playback.ts lo marca antes de abrir): AVPlay empieza con 4 s de margen, no con sus 10 s
+  liveHint = false;
   readonly audioTracks = trackList();
   readonly textTracks = trackList();
   private url = '';
@@ -217,6 +219,13 @@ class AvPlayer implements VideoPlayer {
         // contenido UHD en HLS / DASH (sin efecto en los demás)
         this.av.setStreamingProperty('SET_MODE_4K', 'TRUE');
       } catch {}
+      if (this.liveHint) {
+        // solo antes de prepare (estado IDLE); si el modelo no lo acepta, sigue con sus 10 s
+        try {
+          this.av.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4);
+          this.av.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 5);
+        } catch {}
+      }
       this.av.setListener({
         onbufferingstart: () => g0 === this.gen && this.fire('waiting'),
         onbufferingcomplete: () => g0 === this.gen && !this.paused && this.fire('playing'),

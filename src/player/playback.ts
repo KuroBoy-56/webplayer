@@ -494,6 +494,8 @@ export class Playback {
       this.resumeAt = 0;
       this.seekAfter = at;
     } else this.resumeAt = at;
+    // AVPlay (Samsung): en los canales empieza con menos margen (sin esto espera 10 s de video antes de sonar)
+    (this.v as any).liveHint = this.live;
     this.v.src = this.url;
     this.v.play();
   }

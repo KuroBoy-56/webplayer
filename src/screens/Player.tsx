@@ -579,6 +579,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         setStatus(t('Cargando…'));
         streamCheck(urlFor(i), getState().session!, params.kind === 'movie' ? e.id : '', true).then(r => {
           if (!alive || indexRef.current !== i) return;
+          // empezó a sonar mientras se preguntaba al servidor (arranque lento): no es un error, no se avisa nada
+          if (c.hasPlayed()) return;
           vs.srv = r.code;
           if (r.status !== undefined) vs.acct = ' cuenta=' + r.status + ' conexiones=' + r.active + '/' + r.max;
           vs.inUse = r.code >= 400 && !!r.max && (r.active || 0) >= r.max;
