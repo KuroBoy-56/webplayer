@@ -49,7 +49,7 @@ export async function mediaEngine(): Promise<{ ok: true; engine: Engine } | { ok
     if (lineKey() === line) state = { line, engine: null, error };
     return { ok: false, error };
   }
-  base = panelApiBase(); // la puerta puede haber cambiado con las llamadas de arriba
+  base = panelApiBase(); // el esquema puede haber cambiado con las llamadas de arriba
   if (panelScheme() === 'http') base = base.replace(/^https:/i, 'http:');
   const engine = { base, token };
   if (lineKey() === line) state = { line, engine, error: '' };

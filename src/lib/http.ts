@@ -5,7 +5,7 @@ export type HttpResult = { code: number; body: string; ok: boolean };
 
 export const UA = 'LatMpxVidaa/1.0 (Hisense Smart TV; VIDAA)';
 
-// noDns: el panel no usa el botón DNS (tiene su puerta de Cloudflare)
+// noDns: el panel no usa el botón DNS (va por su dominio con el DNS de la red: con cualquier DNS da la misma IP)
 type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
 // VIDAA: la app es una página alojada en el panel (carpeta vidaa/, junto a api/) y el navegador del televisor aplica
@@ -33,8 +33,8 @@ export function samePage(url: string): string {
   return host === String((globalThis as any).location.hostname).toLowerCase() ? o + m[2] : url;
 }
 
-// la app dentro de la carpeta vidaa/ del panel (en el hosting o detrás del Worker del panel, como
-// http://mpxplayer.work/vidaa/): la carpeta api/ de al lado, en la misma dirección que la página. Así el panel se pide
+// la app dentro de la carpeta vidaa/ del panel (en el hosting o detrás del Worker del panel, en la dirección
+// del Worker): la carpeta api/ de al lado, en la misma dirección que la página. Así el panel se pide
 // sin CORS (login.php no lo da) aunque la dirección guardada en la app sea la del hosting. '' = fuera de vidaa/.
 export function pagePanelApi(): string {
   const loc = (globalThis as any).location;

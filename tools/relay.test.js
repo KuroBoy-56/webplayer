@@ -89,8 +89,8 @@ test('si el relevo no acepta el servidor, queda como sin conexión', async () =>
 test('dentro de vidaa/ el panel es la carpeta api/ de al lado (también detrás del Worker del panel)', () => {
   const was = globalThis.location;
   try {
-    globalThis.location = { protocol: 'http:', hostname: 'mpxplayer.work', pathname: '/vidaa/', href: 'http://mpxplayer.work/vidaa/' };
-    assert.equal(pagePanelApi(), 'http://mpxplayer.work/api/');
+    globalThis.location = { protocol: 'http:', hostname: 'worker.example', pathname: '/vidaa/', href: 'http://worker.example/vidaa/' };
+    assert.equal(pagePanelApi(), 'http://worker.example/api/');
     globalThis.location = { protocol: 'http:', hostname: 'hosting.test', pathname: '/master/panel/vidaa/index.html', href: 'http://hosting.test/master/panel/vidaa/index.html' };
     assert.equal(pagePanelApi(), 'http://hosting.test/master/panel/api/');
     // fuera de vidaa/ (otra app, una prueba en la computadora): la dirección guardada en la app

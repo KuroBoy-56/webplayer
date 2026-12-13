@@ -1,4 +1,5 @@
-// Puerta del panel (panel() en src/api/panel.ts): orden, tiempo corto, recordarla en el equipo y pedidos a la vez. `npm test`
+// Panel (panel() en src/api/panel.ts): solo su dominio, https/http, tiempo corto, esquema recordado en el equipo,
+// pedidos a la vez y el POST por http que llega sin cuerpo («Missing parameters»). `npm test`
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 const esbuild = require('esbuild');
@@ -37,71 +38,109 @@ async function load() {
   return m.exports;
 }
 
-const PUB = 'mpxplayer.work';
 const ok = { code: 200, body: '{"ok":true}', ok: true };
 const dead = { code: 0, body: '', ok: false };
 const html = { code: 200, body: '<html>firewall</html>', ok: true };
-// el panel contesta solo por las puertas que dejan pasar
+const missing = { code: 400, body: '{"error":"Missing parameters"}', ok: false };
+let host = '';
+// el panel contesta según el esquema; se anota a qué servidor fue cada pedido
 function net(pass) {
   const calls = [];
   globalThis.__http = async (url, o) => {
-    calls.push({ door: url.includes(PUB) ? 'pub' : 'dom', scheme: url.slice(0, url.indexOf(':')), timeout: o.timeout, noDns: o.noDns });
+    calls.push({ host: new URL(url).host, scheme: url.slice(0, url.indexOf(':')), timeout: o.timeout, noDns: o.noDns, method: o.method });
     return pass(url);
   };
   return calls;
+}
+async function fresh(stored) {
+  const q = await load();
+  globalThis.__store.clear();
+  if (stored) globalThis.__store.set('latmpx:panel_door', JSON.stringify(stored));
+  await q.loadStorage();
+  return q;
 }
 
 let p;
 before(async () => {
   p = await load();
+  host = new URL(p.panelApiBase()).host;
+  assert.ok(host);
 });
 
-test('sin puerta recordada: dominio primero con 8 s; si da HTML, la puerta de Cloudflare y se guarda en el equipo', async () => {
-  const calls = net(u => (u.includes(PUB) ? ok : html));
+test('solo el dominio del panel: https con 8 s; si da HTML, http y se guarda el esquema en el equipo', async () => {
+  const calls = net(u => (u.startsWith('http:') ? ok : html));
   assert.ok((await p.panel('x.php')).ok);
-  assert.deepStrictEqual(calls.map(c => [c.door, c.scheme, c.timeout]), [['dom', 'https', 8000], ['pub', 'https', 15000]]);
+  assert.deepStrictEqual(calls.map(c => [c.host, c.scheme, c.timeout]), [[host, 'https', 8000], [host, 'http', 15000]]);
   assert.ok(calls.every(c => c.noDns));
   const saved = JSON.parse(p.read('panel_door'));
-  assert.strictEqual(saved.d, 'pub');
-  assert.strictEqual(saved.m, 'https');
-  assert.ok(p.panelApiBase().includes(PUB));
-  // siguiente pedido: directo por la recordada
+  assert.deepStrictEqual([saved.d, saved.m], ['', 'http']);
+  assert.strictEqual(new URL(p.panelApiBase()).host, host);
+  assert.strictEqual(p.panelScheme(), 'http');
+  // siguiente pedido: directo por el esquema recordado
   const again = net(() => ok);
   await p.panel('y.php');
-  assert.deepStrictEqual(again.map(c => c.door), ['pub']);
+  assert.deepStrictEqual(again.map(c => c.scheme), ['http']);
 });
 
-test('pedidos a la vez: uno busca la puerta y los demás usan la que encontró', async () => {
-  // puerta recordada hace 7 h; el módulo guarda la puerta en memoria: se recarga para leer la del equipo
-  const q = await load();
-  globalThis.__store.set('latmpx:panel_door', JSON.stringify({ d: 'pub', m: 'https', at: Date.now() - 7 * 3600000 }));
-  await q.loadStorage();
-  const calls = net(u => new Promise(r => setTimeout(() => r(u.includes(PUB) ? ok : dead), 5)));
+test('pedidos a la vez: uno busca el esquema y los demás usan el que encontró', async () => {
+  // esquema recordado hace 7 h: se prueba https primero (una sola vez) y después todos van por http
+  const q = await fresh({ d: '', m: 'http', at: Date.now() - 7 * 3600000 });
+  const calls = net(u => new Promise(r => setTimeout(() => r(u.startsWith('http:') ? ok : dead), 5)));
   const rs = await Promise.all([q.panel('a.php'), q.panel('b.php'), q.panel('c.php')]);
   assert.ok(rs.every(r => r.ok));
-  // a las 6 h se prueba el dominio primero (una sola vez) y después todos van por la puerta pública
-  assert.deepStrictEqual(calls.map(c => c.door), ['dom', 'pub', 'pub', 'pub']);
+  assert.deepStrictEqual(calls.map(c => c.scheme), ['https', 'http', 'http', 'http']);
+  assert.ok(calls.every(c => c.host === host));
   assert.ok(Date.now() - JSON.parse(q.read('panel_door')).at < 1000);
 });
 
-test('con un DNS elegido el panel va primero por la puerta de Cloudflare', async () => {
-  const q = await load();
-  globalThis.__store.clear();
-  await q.loadStorage();
+test('una puerta guardada que no es el dominio (la pública de antes) se ignora', async () => {
+  const q = await fresh({ d: 'pub', m: 'https', at: Date.now() });
+  assert.strictEqual(q.panelScheme(), '');
+  const calls = net(() => ok);
+  await q.panel('x.php');
+  assert.deepStrictEqual(calls.map(c => [c.host, c.scheme, c.timeout]), [[host, 'https', 8000]]);
+  assert.strictEqual(JSON.parse(q.read('panel_door')).d, '');
+});
+
+test('con un DNS elegido el panel sigue yendo solo por su dominio', async () => {
+  const q = await fresh();
   q.setDnsChoice('google');
   const calls = net(() => ok);
   await q.panel('x.php');
-  assert.deepStrictEqual(calls.map(c => [c.door, c.timeout]), [['pub', 8000]]);
+  assert.deepStrictEqual(calls.map(c => [c.host, c.scheme, c.timeout]), [[host, 'https', 8000]]);
 });
 
-test('VIDAA dentro de la carpeta vidaa/ del panel: nunca la puerta pública (la página ya viene del panel)', async () => {
+test('POST por http que llega sin cuerpo («Missing parameters»): no es el panel, sigue con https y no se recuerda http', async () => {
+  const q = await fresh({ d: '', m: 'http', at: Date.now() });
+  const calls = net(u => (u.startsWith('http:') ? missing : ok));
+  const r = await q.panel('login.php', 'POST', '{"a":1}', 'application/json');
+  assert.ok(r.ok);
+  assert.deepStrictEqual(calls.map(c => c.scheme), ['http', 'https']);
+  assert.strictEqual(JSON.parse(q.read('panel_door')).m, 'https');
+});
+
+test('«Missing parameters» por http con https caído: no se da como respuesta del panel ni se guarda', async () => {
+  const q = await fresh();
+  net(u => (u.startsWith('http:') ? missing : dead));
+  const r = await q.panel('login.php', 'POST', '{"a":1}', 'application/json');
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(q.read('panel_door', ''), '');
+});
+
+test('VIDAA dentro de la carpeta vidaa/ del panel: solo la api/ de al lado (página http), una vez aunque falle', async () => {
   globalThis.__page = 'http://panel.example/api/';
-  const q = await load();
-  globalThis.__store.clear();
-  await q.loadStorage();
-  q.setDnsChoice('google');
-  const calls = net(u => (u.startsWith('http://panel.example/') ? ok : dead));
-  assert.ok((await q.panel('x.php')).ok);
-  assert.deepStrictEqual(calls.map(c => [c.door, c.timeout]), [['dom', 8000]]);
-  delete globalThis.__page;
+  try {
+    const q = await fresh();
+    q.setDnsChoice('google');
+    const calls = net(u => (u.startsWith('http://panel.example/api/') ? ok : dead));
+    assert.ok((await q.panel('x.php')).ok);
+    assert.deepStrictEqual(calls.map(c => [c.host, c.scheme, c.timeout]), [['panel.example', 'http', 8000]]);
+    assert.strictEqual(JSON.parse(q.read('panel_door')).m, 'http');
+    const q2 = await fresh();
+    const down = net(() => dead);
+    assert.strictEqual((await q2.panel('x.php')).code, 0);
+    assert.strictEqual(down.length, 1);
+  } finally {
+    delete globalThis.__page;
+  }
 });
