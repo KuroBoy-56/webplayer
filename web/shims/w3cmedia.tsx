@@ -102,6 +102,10 @@ class AvPlayer implements VideoPlayer {
   private gen = 0;
   private prepared = false;
   private wantPlay = false;
+  // el video ya avanza (primer oncurrentplaytime tras play): antes de eso «playing» no se avisa (AVPlay puede quedarse
+  // juntando datos con la pantalla en negro) y los cambios de pista esperan (setSelectTrack en pleno arranque lo trababa)
+  private started = false;
+  private pending: { type: string; index: number }[] = [];
   private host: HTMLElement | null = null;
   private subEl: HTMLDivElement | null = null;
   private subTimer: any = null;
@@ -158,7 +162,7 @@ class AvPlayer implements VideoPlayer {
       this.av.play();
       this.paused = false;
       this.fire('play');
-      this.fire('playing');
+      if (this.started) this.fire('playing');
     } catch {
       // el estado no permite reproducir todavía
     }
@@ -198,6 +202,8 @@ class AvPlayer implements VideoPlayer {
     this.url = url;
     this.error = null;
     this.prepared = false;
+    this.started = false;
+    this.pending = [];
     this.time = 0;
     this.dur = NaN;
     this.paused = true;
@@ -228,10 +234,16 @@ class AvPlayer implements VideoPlayer {
       }
       this.av.setListener({
         onbufferingstart: () => g0 === this.gen && this.fire('waiting'),
-        onbufferingcomplete: () => g0 === this.gen && !this.paused && this.fire('playing'),
+        onbufferingcomplete: () => {
+          if (g0 !== this.gen || this.paused) return;
+          // canal en vivo: por si el modelo no avisa el tiempo en vivo, el búfer lleno ya cuenta como empezado
+          if (!this.started && this.liveHint) this.begin();
+          else if (this.started) this.fire('playing');
+        },
         oncurrentplaytime: (ms: number) => {
           if (g0 !== this.gen) return;
           this.time = ms / 1000;
+          if (!this.started && !this.paused) this.begin();
           this.fire('timeupdate');
         },
         onstreamcompleted: () => {
@@ -291,11 +303,7 @@ class AvPlayer implements VideoPlayer {
           },
           set enabled(v: boolean) {
             if (v && !enabled) {
-              try {
-                self.av.setSelectTrack('AUDIO', t.index);
-              } catch {
-                return;
-              }
+              if (!self.select('AUDIO', t.index)) return;
               for (const o of self.audioTracks) if (o !== this) o.setOff();
             }
             enabled = v;
@@ -345,8 +353,7 @@ class AvPlayer implements VideoPlayer {
     try {
       const tr = (this.av.getTotalTrackInfo() || []).filter((t: any) => t.type === want)[n];
       if (!tr) return false;
-      this.av.setSelectTrack(want, tr.index);
-      if (want === 'TEXT') this.av.setSilentSubtitle(false);
+      if (!this.select(want, tr.index)) return false;
     } catch {
       return false;
     }
@@ -355,8 +362,30 @@ class AvPlayer implements VideoPlayer {
     return true;
   };
 
+  private begin() {
+    this.started = true;
+    for (const p of this.pending.splice(0)) this.select(p.type, p.index);
+    this.fire('playing');
+  }
+
+  // cambio de pista: antes de que el video avance queda pendiente (se aplica al empezar)
+  private select(type: string, index: number): boolean {
+    if (!this.started) {
+      this.pending = this.pending.filter(p => p.type !== type).concat({ type, index });
+      return true;
+    }
+    try {
+      this.av.setSelectTrack(type, index);
+      if (type === 'TEXT') this.av.setSilentSubtitle(false);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   // apaga los subtítulos que dibuja AVPlay
   readonly tvSubtitleOff = (): boolean => {
+    this.pending = this.pending.filter(p => p.type !== 'TEXT');
     try {
       this.av.setSilentSubtitle(true);
     } catch {

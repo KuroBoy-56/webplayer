@@ -55,7 +55,9 @@ test('AVPlay: anuncia que abre los archivos solo y sin MSE', () => {
 
 test('AVPlay: el segundo audio del archivo es la pista 2 de AVPlay (también llamada suelta)', () => {
   const { VideoPlayer } = load();
-  const sel = new VideoPlayer().tvSelectTrack;
+  const v = new VideoPlayer();
+  v.begin(); // el video ya avanza
+  const sel = v.tvSelectTrack;
   calls.length = 0;
   assert.equal(sel('audio', 1), true);
   assert.deepEqual(calls, [['select', 'AUDIO', 2]]);
@@ -65,8 +67,22 @@ test('AVPlay: el segundo audio del archivo es la pista 2 de AVPlay (también lla
 test('AVPlay: subtítulo n y apagado', () => {
   const { VideoPlayer } = load();
   const v = new VideoPlayer();
+  v.begin();
   calls.length = 0;
   assert.equal(v.tvSelectTrack('text', 1), true);
   assert.equal(v.tvSubtitleOff(), true);
   assert.deepEqual(calls, [['select', 'TEXT', 1], ['silent', false], ['silent', true]]);
+});
+
+test('AVPlay: el idioma elegido antes de que el video avance espera al arranque (no traba AVPlay)', () => {
+  const { VideoPlayer } = load();
+  const v = new VideoPlayer();
+  let playing = 0;
+  v.addEventListener('playing', () => playing++);
+  calls.length = 0;
+  assert.equal(v.tvSelectTrack('audio', 1), true);
+  assert.deepEqual(calls, []);
+  v.begin();
+  assert.deepEqual(calls, [['select', 'AUDIO', 2]]);
+  assert.equal(playing, 1);
 });
