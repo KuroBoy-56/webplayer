@@ -172,14 +172,17 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
     // vista previa en vivo: su reproductor pasa a la pantalla completa y vuelve (sin cortar); se suelta al salir de la app
     val preview = remember { LivePreview(ctx) }
     var resumeTick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
+    // oculta (Android 9: queda compuesta en las otras secciones, TvShell) no suena, no toma el reproductor ni pide el foco
+    val onTop = com.latmpx.player.ui.LocalLayerOnTop.current
+    LifecycleResumeEffect(onTop) {
         // de vuelta de la pantalla completa: el canal que sonaba ahí (aunque se haya cambiado) sigue en la miniatura
-        preview.adopt(s)?.let { id -> selectedId = id; focusedId = id }
+        if (onTop) preview.adopt(s)?.let { id -> selectedId = id; focusedId = id }
         resumeTick++
         onPauseOrDispose { preview.release() }
     }
     DisposableEffect(Unit) { onDispose { preview.release() } }
-    LaunchedEffect(selected?.id, resumeTick) {
+    LaunchedEffect(selected?.id, resumeTick, onTop) {
+        if (!onTop) return@LaunchedEffect
         val ch = selected ?: return@LaunchedEffect
         preview.play(s, ch)
     }
@@ -214,7 +217,8 @@ fun TvLive(state: AppState, all: List<Item>, cats: List<Pair<String, String>>) {
     }
     var catInit by remember { mutableStateOf(true) }
     LaunchedEffect(cat) { if (catInit) catInit = false else chList.scrollToItem(0) }
-    LaunchedEffect(state.refresh) {
+    LaunchedEffect(state.refresh, onTop) {
+        if (!onTop) return@LaunchedEffect
         val i = shown.indexOfFirst { it.id == lastId }
         if (i < 0) return@LaunchedEffect
         chList.scrollToItem((i - 3).coerceAtLeast(0))
