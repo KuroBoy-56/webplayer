@@ -90,7 +90,7 @@ private fun Carousel(images: List<String>, intervalS: Int) {
 private fun LoopVideo(url: String) {
     AndroidView(
         factory = { ctx ->
-            // mismo cliente que la app: DNS elegido y puerta del panel
+            // mismo cliente que la app: DNS elegido
             val http = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.UA)
             val p = ExoPlayer.Builder(ctx)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http)))
