@@ -121,7 +121,7 @@ fun AppRoot() {
     // guardián: vuelve a pedir tenant_config (al abrir y al volver a la app pasado recheck_after)
     fun guard() {
         val b = Tenant.brand ?: return
-        if (b.expired()) { wipe(Tenant.expiredMessage(b)); return }
+        if (b.expired()) { state.leaveLive(scope) { wipe(Tenant.expiredMessage(b)) }; return }
         if (checking.value) return
         checking.value = true
         scope.launch {
@@ -136,10 +136,10 @@ fun AppRoot() {
             if (Tenant.code != b.code) return@launch // cambió de distribuidor mientras tanto
             when (r) {
                 is Tenant.Check.Ok -> {
-                    if (r.brand.expired()) wipe(Tenant.expiredMessage(r.brand))
+                    if (r.brand.expired()) state.leaveLive(scope) { wipe(Tenant.expiredMessage(r.brand)) }
                     else { Tenant.refresh(r.brand); if (gate.value == Gate.RETRY) gate.value = Gate.OPEN }
                 }
-                is Tenant.Check.Denied -> wipe(r.message)
+                is Tenant.Check.Denied -> state.leaveLive(scope) { wipe(r.message) }
                 // sin conexión o error del servidor: se sigue con la copia guardada hasta 72 h
                 is Tenant.Check.Offline -> if (!Tenant.offlineOk()) { retryMsg.value = r.message; gate.value = Gate.RETRY }
                 is Tenant.Check.Problem -> if (!Tenant.offlineOk()) { retryMsg.value = r.message; gate.value = Gate.RETRY }
@@ -267,7 +267,7 @@ fun AppRoot() {
         val st = (r as? Profiles.Result.Ok)?.state ?: state.profilesData
         Profiles.choose(null)
         Cloud.clear()
-        if (st != null && st.enabled && st.max > 1 && st.profiles.isNotEmpty()) {
+        if (st != null && st.enabled && st.max > 1 && st.profiles.isNotEmpty()) state.leaveLive(scope) {
             state.stack.clear(); state.tab = Tab.HOME
             state.profilesData = st
             state.profilesFromAccount = false
@@ -284,7 +284,7 @@ fun AppRoot() {
             val c = com.latmpx.player.data.Panel.checkMac(Store.deviceIdOrEmpty(), poll = true)
             // sin conexión o error del panel no se cierra la sesión; solo cuando el panel deja de dar una línea que antes dio
             // a este equipo (Panel.lineGone) o el equipo está en la lista negra
-            if (((c.error == null && c.value == null && com.latmpx.player.data.Panel.lineGone) || com.latmpx.player.data.Panel.blocked != null) && state.session === s) {
+            if (((c.error == null && c.value == null && com.latmpx.player.data.Panel.lineGone) || com.latmpx.player.data.Panel.blocked != null) && state.session === s) state.leaveLive(scope) {
                 Store.logout(); Alerts.reset(); alert.value = null; Xtream.clearCache(); Cloud.clear(); PanelEpg.clear(); state.stack.clear(); state.tab = Tab.HOME
                 Profiles.choose(null); state.profilesOpen = null; state.profileReady = false; state.session = null
             }
