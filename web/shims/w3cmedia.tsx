@@ -162,7 +162,9 @@ class AvPlayer implements VideoPlayer {
       this.av.play();
       this.paused = false;
       this.fire('play');
+      // canal en vivo: suena apenas arranca (no todos los modelos avisan el tiempo en vivo); archivos: al avanzar
       if (this.started) this.fire('playing');
+      else if (this.liveHint) this.begin();
     } catch {
       // el estado no permite reproducir todavía
     }
