@@ -91,6 +91,8 @@ struct Progress: Hashable {
     var updated: Double
     var url: String = ""
     var categoryId: String = ""
+    /** idioma de audio con que se viene viendo en cualquier equipo («play.a» de progress.php: es, en…) */
+    var audio: String = ""
 
     var fraction: Double { duration > 0 ? min(1, max(0, Double(position) / Double(duration))) : 0 }
 }

@@ -574,7 +574,9 @@ final class NativePlayer: NSObject, AVPlayerViewControllerDelegate {
         if r.offline { Downloads.shared.savePosition(q.key, pos, dur); return }
         guard r.directUrls.isEmpty else { return }
         Cloud.shared.saveProgress(Progress(key: q.key, title: r.saveTitle.ifEmpty(q.title), label: q.title, poster: r.savePoster.ifEmpty(q.poster),
-                                           position: pos, duration: dur, updated: Date().timeIntervalSince1970, url: url, categoryId: r.category), force: true)
+                                           position: pos, duration: dur, updated: Date().timeIntervalSince1970, url: url, categoryId: r.category,
+                                           // el idioma que trajo otro equipo queda en la copia del equipo (al panel no se manda)
+                                           audio: Cloud.shared.progress(q.key)?.audio ?? ""), force: true)
     }
 
     private static func topController() -> UIViewController? {

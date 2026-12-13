@@ -16,21 +16,33 @@ enum TrackNames {
     private static let codes = ["spa": "es", "es": "es", "eng": "en", "en": "en", "por": "pt", "pt": "pt", "fre": "fr", "fra": "fr", "fr": "fr",
                                 "ger": "de", "deu": "de", "ita": "it", "jpn": "ja", "kor": "ko"]
 
-    /** "" si no se sabe el idioma (el que llama pone "Audio 2") */
-    static func clean(_ raw: String) -> String {
+    /** código del idioma (es, en…) del nombre de pista que da VLC; "" si no se sabe */
+    static func code(_ raw: String) -> String {
         let n = raw.lowercased()
         // lo que va entre corchetes es el idioma que reconoció VLC
         var lang = ""
         if let o = n.lastIndex(of: "["), let c = n.lastIndex(of: "]"), o < c { lang = String(n[n.index(after: o)..<c]).trimmingCharacters(in: .whitespaces) }
-        let code = codes[lang] ?? (codeOf(lang).isEmpty ? codeOf(n) : codeOf(lang))
-        if code.isEmpty {
+        return codes[lang] ?? (codeOf(lang).isEmpty ? codeOf(n) : codeOf(lang))
+    }
+
+    /** idioma que guardó otro equipo en el panel («spa», «es-419», «ES») como código de dos letras */
+    static func norm(_ lang: String) -> String {
+        let b = lang.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
+        return codes[b] ?? b
+    }
+
+    /** "" si no se sabe el idioma (el que llama pone "Audio 2") */
+    static func clean(_ raw: String) -> String {
+        let n = raw.lowercased()
+        let lc = code(raw)
+        if lc.isEmpty {
             // sin idioma: el nombre solo si es una palabra corta, si no nada
             let t = raw.trimmingCharacters(in: .whitespaces)
             return t.count <= 16 && t.rangeOfCharacter(from: CharacterSet(charactersIn: "0123456789.,:;()[]/\\#_+=|-")) == nil ? t : ""
         }
-        if code == "es" && (n.contains("lat") || n.range(of: "\\bmx\\b", options: .regularExpression) != nil) { return tr("Español latino") }
+        if lc == "es" && (n.contains("lat") || n.range(of: "\\bmx\\b", options: .regularExpression) != nil) { return tr("Español latino") }
         let loc = L10n.locale
-        return loc.localizedString(forLanguageCode: code)?.capitalized(with: loc) ?? code.uppercased()
+        return loc.localizedString(forLanguageCode: lc)?.capitalized(with: loc) ?? lc.uppercased()
     }
 
     private static func codeOf(_ s: String) -> String {

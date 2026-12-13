@@ -188,7 +188,7 @@ final class Cloud: ObservableObject {
         return Progress(key: key, title: title, label: title, poster: o.s("poster"),
                         position: Int64(o.d("position") * 1000), duration: Int64(o.d("duration") * 1000),
                         updated: Cloud.iso.date(from: o.s("updatedAt"))?.timeIntervalSince1970 ?? 0,
-                        url: o.s("url"), categoryId: o.s("categoryId"))
+                        url: o.s("url"), categoryId: o.s("categoryId"), audio: o.o("play")?.s("a") ?? "")
     }
 
     private func parseFav(_ o: JObj) -> Item? {
@@ -211,8 +211,9 @@ final class Cloud: ObservableObject {
         return Array(progress.values.filter { $0.position > 0 }.sorted { $0.updated > $1.updated }.prefix(30))
     }
 
-    /** Guarda la posición; al panel como máximo cada 30 s por título salvo con force. Al 95 % se borra. */
-    func saveProgress(_ p: Progress, force: Bool = false) {
+    /** Guarda la posición; al panel como máximo cada 30 s por título salvo con force. Al 95 % se borra.
+     *  audioPicked: el idioma (p.audio) se eligió a mano en este equipo y va al panel como «play.a» */
+    func saveProgress(_ p: Progress, force: Bool = false, audioPicked: Bool = false) {
         if demo { return } // la demo no guarda progreso
         let parts = p.key.split(separator: ":").map(String.init)
         let isSeries = parts.first == "series"
@@ -230,11 +231,14 @@ final class Cloud: ObservableObject {
         bump()
         if !go { return }
         if done { deleteRemote(p.title); return }
-        post(["action": "save", "title": p.title, "position": Double(p.position) / 1000, "duration": Double(p.duration) / 1000,
-              "url": p.url, "poster": p.poster, "type": isSeries ? "episode" : "movie",
-              "id": isSeries ? (parts.count > 2 ? parts[2] : "") : (parts.count > 1 ? parts[1] : ""),
-              "seriesId": isSeries && parts.count > 1 ? parts[1] : "", "categoryId": p.categoryId,
-              "platform": Tenant.app, "device": Device.id])
+        var body: JObj = ["action": "save", "title": p.title, "position": Double(p.position) / 1000, "duration": Double(p.duration) / 1000,
+                          "url": p.url, "poster": p.poster, "type": isSeries ? "episode" : "movie",
+                          "id": isSeries ? (parts.count > 2 ? parts[2] : "") : (parts.count > 1 ? parts[1] : ""),
+                          "seriesId": isSeries && parts.count > 1 ? parts[1] : "", "categoryId": p.categoryId,
+                          "platform": Tenant.app, "device": Device.id]
+        // solo lo elegido a mano: mandar el idioma que ya traía borraría en el panel el número de pista que dejó Roku
+        if audioPicked && !p.audio.isEmpty { body["play"] = ["a": p.audio] }
+        post(body)
     }
 
     private func sameMedia(_ a: String, _ b: String) -> Bool {

@@ -4,6 +4,13 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.2.9 (lo que faltaba de Android celular 1.9.1)
+
+- **1.2.9 — Inicio de sesión de a un servidor (`docs/LOGIN-SERVIDORES.md` del panel, como Android):** primero la DNS con la que ese usuario entró la última vez en el equipo (`Store.lastDns`), después en el orden del panel, una sola vez por servidor (mismo host y puerto), http primero y https solo si en http no contestó XUI; pasados 20 s lo que falta se prueba a la vez y, si no contestó ninguno, se avisa al panel (Errores de las apps) con cada DNS (`Xtream.login`).
+- **Idioma de audio en la nube:** Continuar viendo abre con el idioma con que se venía viendo el título en cualquier equipo (`play.a` de `progress.php`; en series vale para sus otros capítulos) y el idioma elegido a mano en el reproductor de la app (VLC) se manda al panel con el avance, así la TV, Roku y Android siguen en ese idioma (`PlayerModel.titleAudio`, `TrackNames.code`). El reproductor de iOS elige sus pistas con el menú del sistema.
+- **Fondo de estadio en Deportes** (solo con perfiles, no en el infantil): el estadio sin personas, vertical en el iPhone y horizontal con el iPad girado, bajo el color de la app (`SportsStadium`, `sports_bg_v` / `sports_bg_h` en `Assets.xcassets`, las mismas imágenes que Android). «Ir a Deportes» de «En vivo ahora» lleva el estadio en miniatura, translúcido.
+- **Avisos de la TV a tiempo:** con la app abierta la nube de avisos (`api/alerts.php`) se baja cada 15 minutos en cualquier pantalla (antes solo al volver a la app o con Inicio a la vista) y la actualización en segundo plano se pide cada 15 minutos (iOS decide cuándo).
+
 ## Novedades de la 1.2.8
 
 - **1.2.8 — DNS de verdad y puerta de Cloudflare rápida:** la puerta del panel que contestó se guarda en el equipo (el próximo arranque va directo; con la de Cloudflare se vuelve a probar el dominio cada 6 h), el primer intento espera ~8 s y los demás pedidos ya van por la otra puerta; las imágenes y el video del motor del panel siguen esa puerta; con un DNS elegido el panel va primero por Cloudflare; los servidores DoH van por IP (1.1.1.1, 8.8.8.8, 9.9.9.9, 94.140.14.14, 208.67.222.222; NextDNS por nombre) con el nombre de respaldo; con «Automático» un servidor http que no contesta se prueba con Cloudflare y luego Google; el texto del selector dice lo que el DNS cambia en iOS (`Net.Door`, `SecureDns`).

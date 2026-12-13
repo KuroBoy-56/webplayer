@@ -22,6 +22,8 @@ struct RootView: View {
     @State private var checking = false
     @State private var alert: Alerts.Alert?
     @State private var lastPanelCheck = Date()
+    /** última bajada de la nube de avisos con la app abierta (cada 15 min, como Android: lo marcado en la TV avisa a tiempo) */
+    @State private var lastAlertsSync = Date()
     /** se cerró sesión a mano: el inicio de sesión no pregunta al panel ni entra solo hasta volver a abrir la app */
     @State private var manualLogout = false
 
@@ -104,7 +106,13 @@ struct RootView: View {
             // así llegan a tiempo la orden de borrar la caché y una línea dada de baja
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
-                if UIApplication.shared.applicationState == .active { recheck(after: 10 * 60, iptv: false) }
+                if UIApplication.shared.applicationState == .active {
+                    recheck(after: 10 * 60, iptv: false)
+                    if state.profileReady && !Profiles.kids && Date().timeIntervalSince(lastAlertsSync) >= 15 * 60 {
+                        lastAlertsSync = Date()
+                        Task { await MatchAlerts.shared.refresh() }
+                    }
+                }
             }
         }
         .onAppear { PlayerPresenter.bind(state, tenant) }

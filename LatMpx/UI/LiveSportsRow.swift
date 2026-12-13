@@ -282,7 +282,8 @@ private struct GoSportsCard: View {
             }
             .padding(12)
             .frame(width: 200, height: 172)
-            .background(Color.black.opacity(0.3))
+            // el estadio de Deportes en miniatura, translúcido, con el texto encima (como Android)
+            .background(ZStack { Color.black.opacity(0.3); Image("sports_bg_h").resizable().scaledToFill().opacity(0.5) })
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.15), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 16))

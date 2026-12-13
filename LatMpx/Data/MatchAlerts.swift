@@ -278,7 +278,8 @@ final class MatchAlerts: ObservableObject {
 
     static func scheduleRefresh() {
         let r = BGAppRefreshTaskRequest(identifier: refreshId)
-        r.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
+        // como Android (cada 15 min): iOS decide cuándo, pero no antes de esto
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(r)
     }
 }

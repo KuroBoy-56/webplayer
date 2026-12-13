@@ -27,43 +27,119 @@ enum Xtream {
     /** el servidor no respondió (sin conexión no se cierra la sesión) */
     static var noServer: String { tr("No se pudo conectar con el servidor") }
 
-    /** Prueba el usuario en cada DNS (en orden) y se queda con el primero que lo acepta. */
+    /**
+     * Prueba el usuario en los DNS con la regla de docs/LOGIN-SERVIDORES.md del panel (como Android):
+     *  1. primero la DNS con la que ese usuario entró la última vez en el equipo, después en el orden del panel;
+     *  2. una sola vez por servidor (mismo host y puerto);
+     *  3. http primero; https solo si en http no contestó XUI;
+     *  4. pasados 20 s, lo que falta va a la vez;
+     *  5. si no contestó ninguno, se avisa al panel (Errores de las apps) con cada DNS y lo que pasó.
+     */
     static func login(_ dns: [(String, String)], user: String, pass: String) async -> LoginResult {
-        var last = noServer
-        var rejected = false
-        for (name, raw) in dns {
-            // el panel (https) cambia http:// por https:// en las direcciones de los servidores IPTV; muchos
-            // solo responden en http (p. ej. el puerto 8080). Si no contesta, se prueba el otro protocolo.
-            var probe = Session(dnsName: name, base: normalize(raw), user: user, pass: pass, expires: "")
-            var r = await Net.get(api(probe))
-            var found = r.json()
-            logLogin(probe.base, r, found)
-            if found == nil {
-                var alt = probe
-                alt.base = otherScheme(probe.base)
-                let r2 = await Net.get(api(alt))
-                let f2 = r2.json()
-                logLogin(alt.base, r2, f2)
-                if f2 != nil || (r.code == 0 && r2.code > 0) { probe = alt; r = r2; found = f2 }
+        let st = LoginState(noServer)
+        let servers = loginOrder(dns, user)
+        let t0 = Date()
+        var rest: [(String, String)] = []
+        for (i, sv) in servers.enumerated() {
+            if Date().timeIntervalSince(t0) > 20 { rest = Array(servers[i...]); break }
+            if let s = await tryServer(sv.0, sv.1, user, pass, st) { Store.setLastDns(user, s.base); return .ok(s) }
+        }
+        if !rest.isEmpty {
+            print("[LatMpx] login: pasaron 20 s, \(rest.count) servidores a la vez")
+            let found: Session? = await withTaskGroup(of: Session?.self) { g in
+                for sv in rest { g.addTask { await Xtream.tryServer(sv.0, sv.1, user, pass, st) } }
+                while let r = await g.next() { if let s = r { g.cancelAll(); return s } }
+                return nil
             }
+            if let s = found { Store.setLastDns(user, s.base); return .ok(s) }
+        }
+        let (rank, message, rejected, log) = st.result()
+        if rank == 0 && !servers.isEmpty {
+            ErrorReport.report("network", "iOS: ningún servidor IPTV contestó al iniciar sesión", detail: log.joined(separator: "\n"), screen: "login")
+        }
+        return .fail(message, rejected: rejected)
+    }
+
+    /** lo que contestaron los servidores: el mensaje más útil (3 = cómo está la cuenta, 2 = usuario o contraseña, 1 = otra cosa) */
+    private final class LoginState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var rank = 0
+        private var message: String
+        private var rejected = false
+        private var log: [String] = []
+        init(_ message: String) { self.message = message }
+        func err(_ r: Int, _ msg: String, rejected rej: Bool = false) {
+            lock.lock(); defer { lock.unlock() }
+            if rej { rejected = true }
+            if r > rank { rank = r; message = msg }
+        }
+        func add(_ line: String) { lock.lock(); log.append(line); lock.unlock() }
+        func result() -> (Int, String, Bool, [String]) { lock.lock(); defer { lock.unlock() }; return (rank, message, rejected, log) }
+    }
+
+    /** sin repetir el mismo servidor (host y puerto de su versión http) y la última DNS buena del usuario primero */
+    private static func loginOrder(_ dns: [(String, String)], _ user: String) -> [(String, String)] {
+        var seen = Set<String>()
+        var out: [(String, String)] = []
+        for (name, raw) in dns {
+            let base = normalize(raw)
+            if seen.insert(serverKey(base)).inserted { out.append((name, base)) }
+        }
+        let last = Store.lastDns(user)
+        if !last.isEmpty {
+            let k = serverKey(normalize(last))
+            if let i = out.firstIndex(where: { serverKey($0.1) == k }), i > 0 { out.insert(out.remove(at: i), at: 0) }
+        }
+        return out
+    }
+
+    private static func serverKey(_ base: String) -> String {
+        let hp = (tries(base)[0].components(separatedBy: "://").last ?? base).components(separatedBy: "/")[0].lowercased()
+        return hp.hasSuffix(":80") ? String(hp.dropLast(3)) : hp
+    }
+
+    /** los intentos de un servidor: http primero y https después (un https con su propio puerto, tal cual) */
+    private static func tries(_ base: String) -> [String] {
+        if base.lowercased().hasPrefix("https://") {
+            let hp = String(base.dropFirst(8)).components(separatedBy: "/")[0]
+            if hp.contains(":") && !hp.hasSuffix(":443") { return [base] }
+            return [otherScheme(base), base]
+        }
+        return [base, otherScheme(base)]
+    }
+
+    /** un servidor (http y, si no contestó XUI, https): la sesión si acepta la cuenta; si no, nil */
+    private static func tryServer(_ name: String, _ base: String, _ user: String, _ pass: String, _ st: LoginState) async -> Session? {
+        for b in tries(base) {
+            if Task.isCancelled { return nil }
+            let probe = Session(dnsName: name, base: b, user: user, pass: pass, expires: "")
+            let r = await Net.get(api(probe), timeout: 20)
+            let found = r.json()
+            logLogin(probe.base, r, found)
+            let xui = xuiError(r.text)
+            st.add((b.components(separatedBy: "://").last ?? b) + " -> " + (r.code > 0 ? "http \(r.code)" + (found == nil && xui == nil ? " (no es XUI)" : "") : "sin respuesta"))
+            // el servidor respondió pero no con la cuenta: XUI dice el motivo
+            if let x = xui { st.err(x == "INVALID_CREDENTIALS" ? 2 : 3, xuiMessage(x), rejected: true); print("[LatMpx] login rechazado por XUI: \(x)"); return nil }
             guard let j = found else {
-                // el servidor respondió pero no con la cuenta: XUI dice el motivo; si no, el código HTTP
-                if let xui = xuiError(r.text) { last = xuiMessage(xui); rejected = true; print("[LatMpx] login rechazado por XUI: \(xui)"); continue }
-                if r.code > 0 && last == noServer { last = tr("El servidor no aceptó la conexión (código %d)", r.code) }
+                // no contestó (o no es XUI): se prueba el otro protocolo del mismo servidor
+                if r.code > 0 { st.err(1, tr("El servidor no aceptó la conexión (código %d)", r.code)) }
                 continue
             }
-            guard let ui = j.o("user_info"), ui.i("auth") == 1 else { last = tr("Usuario o contraseña incorrectos"); if j.o("user_info") != nil { rejected = true }; continue }
-            let st = ui.s("status")
-            if !st.isEmpty && st.lowercased() != "active" { last = st.lowercased() == "expired" ? tr("Tu cuenta está vencida") : tr("Tu cuenta está %@", st); rejected = true; continue }
-            if let e = Double(ui.s("exp_date")), e > 0, e < Date().timeIntervalSince1970 { last = tr("Tu cuenta está vencida"); continue }
+            guard let ui = j.o("user_info"), ui.i("auth") == 1 else { st.err(2, tr("Usuario o contraseña incorrectos"), rejected: j.o("user_info") != nil); return nil }
+            let status = ui.s("status")
+            if !status.isEmpty && status.lowercased() != "active" {
+                st.err(3, status.lowercased() == "expired" ? tr("Tu cuenta está vencida") : tr("Tu cuenta está %@", status), rejected: true)
+                return nil
+            }
+            if let e = Double(ui.s("exp_date")), e > 0, e < Date().timeIntervalSince1970 { st.err(3, tr("Tu cuenta está vencida")); return nil }
             var s = probe
             s.expires = date(ui.s("exp_date")) ?? tr("Ilimitado")
             s.createdAt = date(ui.s("created_at")) ?? ui.s("created_at").ifEmpty(tr("Desconocido"))
             s.activeCons = ui.s("active_cons").ifEmpty("0")
             s.maxCons = ui.s("max_connections").ifEmpty("0")
-            return .ok(s)
+            return s
         }
-        return .fail(last, rejected: rejected)
+        return nil
     }
 
     /** registro del inicio de sesión (consola de Xcode, «[LatMpx] login»): servidor y código, nunca usuario ni contraseña */

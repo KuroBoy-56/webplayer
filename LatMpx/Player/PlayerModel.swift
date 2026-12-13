@@ -53,6 +53,11 @@ final class PlayerModel: ObservableObject {
     private var lastSave = Date()
     private var everPlayed = false
     private var appliedLang = false
+    /** idioma de audio elegido a mano en este equipo por título: va al panel con el avance («play.a»), así la TV, Roku y
+     *  Android siguen en ese idioma */
+    private var pickedAudio: [String: String] = [:]
+    /** código de idioma (es, en…) de cada pista de audio, sacado del nombre que da VLC */
+    private var audioCodes: [Int32: String] = [:]
     /** último recurso: el HLS del motor del panel (api/media_ios.php) en VLC; empieza en offsetMs */
     private var engineTried = false
     private var onEngine = false
@@ -372,14 +377,30 @@ final class PlayerModel: ObservableObject {
             let c = TrackNames.clean(t.name)
             return Track(id: t.id, name: c.isEmpty ? tr("Subtítulos %d", i) : c)
         })
+        var codes: [Int32: String] = [:]
+        for t in pairs(player.audioTrackIndexes, player.audioTrackNames) where t.id >= 0 { codes[t.id] = TrackNames.code(t.name) }
+        audioCodes = codes
         currentAudio = player.currentAudioTrackIndex
         currentSub = player.currentVideoSubTitleIndex
     }
 
-    func setAudio(_ id: Int32, _ name: String) {
+    /** manual: lo eligió el usuario (se recuerda para lo siguiente y se manda al panel con el avance) */
+    func setAudio(_ id: Int32, _ name: String, manual: Bool = true) {
         player.currentAudioTrackIndex = id
         currentAudio = id
+        guard manual else { return }
         Store.audioLang = name
+        if kind != .live, request.queue.indices.contains(index), let c = audioCodes[id], !c.isEmpty { pickedAudio[entry.key] = c }
+    }
+
+    /** el idioma con que se viene viendo este título en cualquier equipo (panel; en series vale para sus otros capítulos) */
+    private func titleAudio() -> String {
+        guard kind != .live, request.queue.indices.contains(index) else { return "" }
+        let key = entry.key
+        if let p = pickedAudio[key] { return p }
+        let parts = key.split(separator: ":")
+        let pr = Cloud.shared.progress(key) ?? (parts.count == 3 && parts[0] == "series" ? Int(parts[1]).flatMap { Cloud.shared.seriesProgress($0) } : nil)
+        return TrackNames.norm(pr?.audio ?? "")
     }
 
     func setSub(_ id: Int32, _ name: String) {
@@ -388,11 +409,14 @@ final class PlayerModel: ObservableObject {
         Store.subLang = id < 0 ? "" : name
     }
 
-    /** el idioma elegido a mano la última vez (por nombre de pista) */
+    /** el idioma con que se venía viendo el título (panel) o, si no, el elegido a mano la última vez (por nombre de pista) */
     private func applyPreferredLanguages() {
-        if let a = Store.audioLang?.lowercased(), !a.isEmpty,
+        let want = titleAudio()
+        if !want.isEmpty, let t = audio.first(where: { audioCodes[$0.id] == want }) {
+            if t.id != currentAudio { setAudio(t.id, t.name, manual: false) }
+        } else if let a = Store.audioLang?.lowercased(), !a.isEmpty,
            let t = audio.first(where: { $0.name.lowercased() == a }) ?? audio.first(where: { $0.name.lowercased().contains(String(a.prefix(5))) }) {
-            if t.id != currentAudio { setAudio(t.id, t.name) }
+            if t.id != currentAudio { setAudio(t.id, t.name, manual: false) }
         }
         if let sl = Store.subLang?.lowercased(), !sl.isEmpty, let t = subs.first(where: { $0.id >= 0 && $0.name.lowercased() == sl }) {
             if t.id != currentSub { setSub(t.id, t.name) }
@@ -427,6 +451,6 @@ final class PlayerModel: ObservableObject {
         Cloud.shared.saveProgress(Progress(key: q.key, title: request.saveTitle.ifEmpty(q.title), label: q.title,
                                            poster: request.savePoster.ifEmpty(q.poster), position: pos, duration: dur,
                                            updated: Date().timeIntervalSince1970, url: onEngine ? (urls.first ?? "") : (urls.indices.contains(urlIdx) ? urls[urlIdx] : ""),
-                                           categoryId: request.category), force: force)
+                                           categoryId: request.category, audio: titleAudio()), force: force, audioPicked: pickedAudio[q.key] != nil)
     }
 }

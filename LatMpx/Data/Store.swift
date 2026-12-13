@@ -99,6 +99,10 @@ enum Store {
         set { p.set(newValue, forKey: profKey("plat_cards")) }
     }
 
+    /** última DNS con la que entró cada usuario en el equipo: el próximo inicio de sesión la prueba primero (LOGIN-SERVIDORES) */
+    static func lastDns(_ user: String) -> String { p.string(forKey: tenantKey("last_dns|" + user.lowercased())) ?? "" }
+    static func setLastDns(_ user: String, _ base: String) { p.set(base, forKey: tenantKey("last_dns|" + user.lowercased())) }
+
     /** último canal visto (por línea) */
     static func lastChannel() -> Int { p.integer(forKey: "last_ch|" + scope()) }
     static func setLastChannel(_ id: Int) { p.set(id, forKey: "last_ch|" + scope()) }

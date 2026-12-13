@@ -66,7 +66,7 @@ struct SportsView: View {
             else if loaded { EmptyMessage(text: tr("La agenda deportiva no está disponible.\nVuelve a intentarlo en unos minutos.")) }
             else { LoadingView(text: tr("Cargando partidos…")) }
         }
-        .background(Theme.bg.ignoresSafeArea())
+        .background(SportsStadium().ignoresSafeArea())
         .navigationTitle(tr("Deportes"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -434,6 +434,27 @@ struct SportMenuSheet: View {
         .background(Color(hex: 0x1C1C1C).ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/**
+ * Fondo de Deportes con perfiles (como Android, las TV y la computadora): el estadio sin personas, vertical en el iPhone
+ * y horizontal con el iPad girado, debajo del color de la app para que todo se lea. Sin perfiles, el fondo de siempre.
+ */
+struct SportsStadium: View {
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Theme.bg
+                if Profiles.now != nil && !Profiles.kids {
+                    Image(g.size.width > g.size.height ? "sports_bg_h" : "sports_bg_v").resizable().scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height).clipped()
+                    LinearGradient(stops: [.init(color: Theme.bg.opacity(0.55), location: 0), .init(color: Theme.bg.opacity(0.78), location: 0.35),
+                                           .init(color: Theme.bg.opacity(0.92), location: 0.7), .init(color: Theme.bg, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+        }
     }
 }
 
