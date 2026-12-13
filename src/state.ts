@@ -400,12 +400,18 @@ let cloudRead = 0;
 let progressRevision = 0;
 const progressWrites = new WeakMap<Session, Promise<unknown>>();
 
-export async function loadCloud() {
+// 3.3.0: la última lectura que llegó (sesión y perfil): al entrar a Inicio justo después de elegir el perfil no se pide
+// otra vez (eran Continuar viendo y Mi lista armados de nuevo mientras cargaban las primeras carátulas)
+let cloudOk: { session: Session | null; pid: string; at: number } = { session: null, pid: '', at: 0 };
+
+// maxAge: si ya se leyó hace menos de esto (misma sesión y perfil), nada
+export async function loadCloud(maxAge = 0) {
   const session = state.session;
   if (!session || state.demo) return;
   // la línea elige perfil y todavía no lo eligió: nada (serían los del principal)
   if (profilesNeeded() && !state.profile) return;
   const pid = state.profile?.id || '';
+  if (maxAge && cloudOk.session === session && cloudOk.pid === pid && Date.now() - cloudOk.at < maxAge) return;
   const request = ++cloudRead;
   const revision = progressRevision;
   await progressWrites.get(session);
@@ -444,6 +450,7 @@ export async function loadCloud() {
     ? j.favorites.map((f: any) => ({ id: str(f.id), type: str(f.type) as Fav['type'], title: str(f.title), poster: str(f.poster), categoryId: str(f.categoryId) }))
     : [];
   set({ progress: revision === progressRevision ? list : state.progress, favorites: favs });
+  cloudOk = { session, pid, at: Date.now() };
 }
 
 function cloudPost(body: Record<string, any>) {

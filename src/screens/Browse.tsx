@@ -31,6 +31,11 @@ export const bannerUri = () => lastBanner;
 // dónde empiezan las filas: con los botones de la portada (asoman) o recorriéndolas (la enfocada arriba)
 const ROWS_HERO = 818;
 const ROWS_IN = 560;
+// 3.3.0: los primeros segundos de Inicio con el catálogo recién cargado (justo ahí la app se cerraba en equipos de 1 GB):
+// se montan 2 filas (solo la primera se ve) y las demás de a una cada SETTLE_STEP; los destacados que van pasando y
+// «En vivo ahora» empiezan después, de a uno, sin juntarse con las primeras carátulas
+const SETTLE_MS = 4000;
+const SETTLE_STEP = 700;
 
 // live: con el foco en un partido de «En vivo ahora» la portada muestra su cancha con los escudos (o la imagen del evento)
 // feat = el título destacado de un género: va de fondo (o su carátula a la derecha) sin cambiar el texto
@@ -115,6 +120,10 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   const brandRev = useBrandRev();
   const platforms = features().platforms;
   const ready = loadedKinds.vod && loadedKinds.series && loadedKinds.live;
+  const readyAt = useRef(0);
+  if (ready && !readyAt.current) readyAt.current = Date.now();
+  // lo que falta de los primeros segundos (0 = ya pasaron)
+  const settleLeft = () => (readyAt.current ? Math.max(0, SETTLE_MS - (Date.now() - readyAt.current)) : SETTLE_MS);
   // con otra pantalla encima (ficha, reproductor) Continuar viendo y Mi lista quedan como estaban: el reproductor guarda
   // el avance cada 30 s y cada guardado volvía a dibujar todas las filas de abajo; al volver se ponen al día
   const kept = useRef({ progress: getState().progress, favorites: getState().favorites });
@@ -145,7 +154,8 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
       setLive(r?.cards || []);
       timer = setTimeout(tick, (r?.ttl || 60) * 1000);
     };
-    tick();
+    const wait = settleLeft();
+    timer = setTimeout(tick, wait ? Math.min(wait, 1500) : 0);
     return () => {
       on = false;
       if (timer) clearTimeout(timer);
@@ -217,7 +227,8 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
     setHeroIdx(0);
     let live = true;
     const found: Item[] = [];
-    heroArtList(
+    const wait = settleLeft();
+    const id = setTimeout(() => heroArtList(
       base.heroes || [],
       (it, a) => {
         if (found.length >= 6 || !(it.backdrop || a?.backdrop)) return;
@@ -225,9 +236,10 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
         setHeroes(found.slice());
       },
       () => live && found.length < 6,
-    );
+    ), wait ? Math.min(wait, 2500) : 0);
     return () => {
       live = false;
+      clearTimeout(id);
     };
   }, [base.heroes, active]);
   const hero = heroes.length ? heroes[heroIdx % heroes.length] : firstHero;
@@ -256,7 +268,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   // fila a la que está llevada la lista: de lado dentro de la misma fila no se vuelve a pedir el desplazamiento (2.6.11)
   const scrolledRow = useRef(-1);
   // filas montadas (src/lib/rowwindow.ts): las de junto al foco al momento, las demás de a una en los momentos quietos
-  const [win, setWin] = useState<Win>({ lo: 0, hi: 3 });
+  const [win, setWin] = useState<Win>({ lo: 0, hi: 1 });
   const lastFocusAt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const artTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -411,7 +423,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
       }
       setWin(w => (w === win ? next : w));
     };
-    id = setTimeout(run, 120);
+    id = setTimeout(run, settleLeft() ? SETTLE_STEP : 120);
     return () => clearTimeout(id);
   }, [win, rowIdx, rows.length, active]);
 

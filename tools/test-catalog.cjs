@@ -229,3 +229,18 @@ test('3.2.9: elegir otro perfil con el mismo filtro (principal → principal) no
   assert.deepEqual(catalog.explore('all', 'recent', '', '', '').total, ex.total);
   catalog.clear();
 });
+
+test('3.3.0: Inicio con un catálogo grande: tiempo de «filas home» y carátulas que se piden al entrar (2 filas montadas)', () => {
+  fill(40000, 15000);
+  const t0 = Date.now();
+  const home = catalog.home(true);
+  const ms = Date.now() - t0;
+  // FlatList de cada fila: initialNumToRender 6; antes se montaban 4 filas al entrar, ahora 2 (y de a una después)
+  const first = rows => rows.reduce((n, r) => n + Math.min(6, r.items.length), 0);
+  const now = first(home.rows.slice(0, 2));
+  const before = first(home.rows.slice(0, 4));
+  console.log('  filas home (40000 películas, 15000 series): ' + ms + ' ms, ' + home.rows.length + ' filas; carátulas al entrar ' + now + ' (antes ' + before + ')');
+  assert.ok(home.rows.length >= 4);
+  assert.ok(now < before);
+  assert.ok(ms < 5000, 'filas home ' + ms + ' ms');
+});

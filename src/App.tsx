@@ -249,16 +249,21 @@ function App() {
     if (top === 'profiles' && ses) loadCatalog();
     if (top === 'main' && ses) {
       loadCatalog();
-      loadCloud();
+      // 3.3.0: recién leído al elegir el perfil: no otra vez al entrar a Inicio
+      loadCloud(60000);
       if (!alertDone.current) {
         alertDone.current = true;
-        // el distribuidor puede tener los avisos apagados
-        if (features().alerts) fetchAlert(ses).then(a => {
-          if (!a) return;
-          // la campanita se esconde en el mismo momento (no un render después, cuando ya tomó el foco)
-          setAlertOpen(true);
-          setAlert(a);
-        }).catch(() => {});
+        // el distribuidor puede tener los avisos apagados. 3.3.0: el aviso (con sus imágenes) unos segundos después de
+        // que Inicio se dibuja, no junto con sus primeras carátulas
+        if (features().alerts) setTimeout(() => {
+          if (getState().session !== ses) return;
+          fetchAlert(ses).then(a => {
+            if (!a || getState().session !== ses) return;
+            // la campanita se esconde en el mismo momento (no un render después, cuando ya tomó el foco)
+            setAlertOpen(true);
+            setAlert(a);
+          }).catch(() => {});
+        }, 4000);
       }
     } else if (top === 'login' || top === 'distributor') {
       alertDone.current = false;

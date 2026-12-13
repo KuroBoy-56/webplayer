@@ -17,12 +17,12 @@ import { AppState } from 'react-native';
 import { UA } from '../lib/http';
 import { takeList, takeSeg } from './prefetch';
 import { xuiError } from '../lib/xui';
-import { cbc } from '@noble/ciphers/aes';
 import { liveStartSeg, parseList, resolveUrl, Seg, segIv, tsStart, tsStartPts } from '../lib/hlslist';
 import { TsMux } from '../lib/tsmux';
 import { traceLightMode, traceSlow } from '../lib/runtrace';
 import { MUX_SLOW_RUN, muxSlowRun, recentStalls } from '../lib/stalls';
 import { disableNativeAes, nativeAesOn, nativeCbc } from '../lib/aesnative';
+import { cbcDecrypt } from '../lib/aescbc';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 // el contador de cuadros de video del equipo (getVideoPlaybackQuality) sumó alguna vez en esta sesión: se puede confiar
@@ -54,8 +54,8 @@ function takeHandoff(url: string): Handoff | null {
 
 // segmentos que se bajan por adelantado mientras se entrega el actual
 const PREFETCH = 2;
-// el descifrado AES-128 va por partes de este tamaño (múltiplo de 16)
-const DEC_CHUNK = 65536;
+// 3.3.0: con el nativo dando otra cosa, solo este principio se descifra en JavaScript para saber si la llave sirve
+const PROBE = 8192;
 
 // llave AES-128: 16 bytes tal cual o, en algunos servidores, escrita en hexadecimal (32 caracteres, con o sin 0x)
 function keyBytes(d: Uint8Array): Uint8Array | null {
@@ -163,6 +163,11 @@ export class LiveHls {
   // 3.2.9: segmentos seguidos con la conversión lenta; slowMux = se pidió abrir el canal sin convertir (Playback)
   private slowRun = 0;
   slowMux = false;
+  // 3.3.0: ms de cálculo del AES en JavaScript (total y del segmento actual) y de bajar llaves, para la caja negra y la
+  // regla de los segmentos lentos
+  private aesBusy = 0;
+  private segAes = 0;
+  private keyMs = 0;
   // último problema (para el reporte al panel): código HTTP de la lista o de los segmentos, página de XUI…
   lastProblem = '';
   onError: (msg: string) => void = () => {};
@@ -416,7 +421,9 @@ export class LiveHls {
   private async keyFor(uri: string, fresh: boolean): Promise<Uint8Array | null> {
     let key = fresh ? undefined : this.keys.get(uri);
     if (key) return key;
+    const t0 = Date.now();
     const r = await this.get(uri, 15000, 'bin');
+    this.keyMs += Date.now() - t0;
     key = r.data ? keyBytes(r.data) || undefined : undefined;
     if (!key) {
       const txt = r.data ? String.fromCharCode(...Array.from(r.data.slice(0, 600))) : '';
@@ -452,31 +459,26 @@ export class LiveHls {
     const fast = await nativeCbc(key, segIv(seg), data);
     if (!this.alive) return null;
     if (fast && tsStart(fast) >= 0) return fast;
+    // 3.3.0: el nativo ya funciona y con esta llave no salió (casi siempre la llave cambió): solo el principio en
+    // JavaScript. Si tampoco da MPEG-TS, la llave no sirve (decrypt() la pide otra vez) y no se descifra el segmento
+    // entero en JavaScript (segundos) para nada
+    if (fast !== null && data.length > PROBE) {
+      const head = await this.slowDecrypt(seg, key, data.subarray(0, PROBE), false);
+      if (!this.alive || !head || tsStart(head) < 0) return fast || null;
+    }
     const slow = await this.slowDecrypt(seg, key, data);
-    if (fast && slow && tsStart(slow) >= 0) disableNativeAes();
+    if (fast !== null && slow && tsStart(slow) >= 0) disableNativeAes();
     return slow;
   }
 
-  // AES-128 en JavaScript (@noble), por partes de 64 KB cediendo el turno entre una y otra: un segmento de varios MB
-  // descifrado de una vez trababa la app (y su vigilante) más de un segundo
-  private async slowDecrypt(seg: Seg, key: Uint8Array, data: Uint8Array): Promise<Uint8Array | null> {
+  // AES-128 en JavaScript (lib/aescbc.ts), cediendo el turno cada ~10 ms de cálculo: un segmento de varios MB descifrado
+  // de una vez trababa la app (y su vigilante) más de un segundo
+  private async slowDecrypt(seg: Seg, key: Uint8Array, data: Uint8Array, padding = true): Promise<Uint8Array | null> {
     try {
-      if (data.length % 16) throw new Error('largo ' + data.length);
-      const out = new Uint8Array(data.length);
-      let iv = segIv(seg);
-      let o = 0;
-      for (let i = 0; i < data.length; i += DEC_CHUNK) {
-        const end = Math.min(data.length, i + DEC_CHUNK);
-        const lastPart = end === data.length;
-        const dec = cbc(key, iv, { disablePadding: !lastPart }).decrypt(data.subarray(i, end));
-        out.set(dec, o);
-        o += dec.length;
-        if (lastPart) break;
-        iv = data.slice(end - 16, end);
-        await sleep(0);
-        if (!this.alive) return null;
-      }
-      return out.subarray(0, o);
+      const r = await cbcDecrypt(key, segIv(seg), data, { padding, pause: () => sleep(0), alive: () => this.alive });
+      if (!r) return null;
+      this.aesBusy += r.busy;
+      return r.out;
     } catch (e: any) {
       this.lastProblem = 'descifrado: ' + String(e?.message || e).slice(0, 60);
       return null;
@@ -897,13 +899,18 @@ export class LiveHls {
       // mientras este se descifra y se entrega, los siguientes ya se bajan
       this.prefetch(seg.seq);
       let data: Uint8Array = r.data;
+      this.segAes = 0;
       if (seg.key && !r.plain) {
         // segmento cifrado (AES-128): se descifra con la llave de la lista
         this.encrypted = true;
         const t1 = Date.now();
+        const b1 = this.aesBusy;
+        const k1 = this.keyMs;
         const plain = await this.decrypt(seg, data);
         this.decMs += Date.now() - t1;
-        traceSlow('canal aes', t1);
+        // cuánto fue cálculo en JavaScript y cuánto bajar la llave (antes solo el total)
+        this.segAes = this.aesBusy - b1;
+        traceSlow('canal aes', t1, 300, ' cálculo=' + this.segAes + 'ms llave=' + (this.keyMs - k1) + 'ms ' + (nativeAesOn() ? 'nativo' : 'js') + ' ' + Math.round(data.length / 1024) + 'KB');
         if (!this.alive) return;
         if (!plain) {
           if (!(await this.failed(seg, ++fails, ++segFails))) {
@@ -1030,7 +1037,8 @@ export class LiveHls {
       traceSlow('canal mux', tm, 300, ' cálculo=' + busy + 'ms');
       if (!this.alive) return 0;
       // lenta varios segmentos seguidos: el canal se abre otra vez sin convertir (modo liviano), antes de que Vega cierre la app
-      this.slowRun = muxSlowRun(this.slowRun, ms, busy);
+      // 3.3.0: con el AES en JavaScript, su cálculo cuenta en el mismo segmento (sin convertir queda solo el descifrado)
+      this.slowRun = muxSlowRun(this.slowRun, ms + this.segAes, busy + this.segAes);
       if (this.slowRun >= MUX_SLOW_RUN && this.mode === 'mp4' && !this.mp4Only && !this.slowMux) {
         this.slowMux = true;
         this.lastProblem = 'mux lento ' + this.slowRun + ' segmentos seguidos (' + ms + ' ms, cálculo ' + busy + ' ms)';
@@ -1086,6 +1094,13 @@ export class LiveHls {
       } catch {
         // modo por defecto
       }
+    }
+    // 3.3.0: en MPEG-TS solo queda el descifrado: lento 3 segmentos seguidos, los canales siguientes eligen <= 720p
+    // (segmentos más chicos); este sigue sonando, sin volver a abrirlo
+    this.slowRun = muxSlowRun(this.slowRun, 0, this.segAes);
+    if (this.slowRun >= MUX_SLOW_RUN && !light) {
+      light = true;
+      traceLightMode('descifrado lento');
     }
     await this.place(data);
     return (await this.append(data)) ? 1 : 0;

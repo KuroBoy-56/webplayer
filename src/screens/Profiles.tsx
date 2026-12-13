@@ -52,6 +52,9 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
   // PIN ya comprobado en esta pantalla (para editar un perfil bloqueado); nunca se guarda en el equipo
   const pins = useRef<Record<string, string>>({});
   const busy = useRef(false);
+  // 3.3.0: con la capa del perfil encima (tapa la pantalla) el fondo se suelta: eran 2-3 imágenes Full HD (y la siguiente
+  // pedida por adelantado cada 10 s) ocupando memoria mientras se bajan las listas y se arma Inicio
+  const [entering, setEntering] = useState(false);
 
   useEffect(() => {
     weekHighlights().then(l => { setHls(l); setHi(0); }).catch(() => {});
@@ -64,10 +67,10 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
 
   // cada 10 s el siguiente destacado; después del último, otra vez el primero (solo con la pantalla a la vista)
   useEffect(() => {
-    if (!active || hls.length < 2) return;
+    if (!active || entering || hls.length < 2) return;
     const id = setInterval(() => setHi(i => (i + 1) % hls.length), SLIDE_MS);
     return () => clearInterval(id);
-  }, [active, hls.length]);
+  }, [active, entering, hls.length]);
   const hl = shownHi >= 0 ? hls[shownHi] || null : null;
 
   // los perfiles se apagaron en el panel o la línea quedó con una conexión: Inicio como siempre
@@ -99,6 +102,7 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
   const enter = useCallback((p: Profile) => {
     busy.current = true;
     showProfileEnter(p.name, p.avatar);
+    setEntering(true);
     const t0 = Date.now();
     setTimeout(() => {
       chooseProfile(p);
@@ -115,13 +119,16 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
           setTimeout(go, 250);
           return;
         }
-        // Explorar ordenado ya (queda en memoria): la lupa abre al momento
+        // Explorar ordenado ya (queda en memoria): la lupa abre al momento. 3.3.0: unos segundos después de Inicio, no en
+        // el mismo momento en que se arman sus filas
         if (!p.kids) {
-          try {
-            catalog.explore('all', 'recent', '', '', '');
-          } catch {
-            // sin catálogo: se arma al abrirla
-          }
+          setTimeout(() => {
+            try {
+              if (getState().profile?.id === p.id) catalog.explore('all', 'recent', '', '', '');
+            } catch {
+              // sin catálogo: se arma al abrirla
+            }
+          }, 6000);
         }
         busy.current = false;
         // Inicio se arma por debajo y el avatar va animado a la barra mientras el fondo se desvanece
@@ -199,7 +206,7 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
   return (
     <View style={s.root}>
       <View style={s.bgBox} pointerEvents="none">
-        {hls.length ? <BackdropSlides items={hls} index={hi} onShown={setShownHi} /> : null}
+        {hls.length && !entering ? <BackdropSlides items={hls} index={hi} onShown={setShownHi} /> : null}
       </View>
       <Shade side="left" style={s.shadeLeft} />
       <Shade side="bottom" style={s.shadeBottom} />

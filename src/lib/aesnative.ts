@@ -5,6 +5,10 @@
 import { WebCrypto } from '@amazon-devices/react-native-w3cmedia';
 
 let off = false;
+// 3.3.0: ya descifró bien alguna vez en esta sesión. Un error después es del segmento o de la llave (relleno inválido: el
+// servidor cambió la llave al renovar la lista), no del módulo: antes cualquier error apagaba el nativo para siempre y el
+// resto del canal (horas) se descifraba en JavaScript, cada vez más lento (reporte 3.2.9: 0,5 s → 5,2 s por segmento)
+let worked = false;
 const imported = new WeakMap<Uint8Array, Promise<any>>();
 
 // el módulo nativo toma el ArrayBuffer entero: una vista se copia a uno propio
@@ -19,7 +23,8 @@ export function nativeAesOn(): boolean {
   return !off;
 }
 
-export async function nativeCbc(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Promise<Uint8Array | null> {
+// false = el nativo funciona pero este segmento no salió con esta llave
+export async function nativeCbc(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Promise<Uint8Array | null | false> {
   // un largo que no es de AES lo informa el de JavaScript (sin apagar el nativo por un segmento malo)
   if (off || !data.length || data.length % 16) return null;
   try {
@@ -36,8 +41,10 @@ export async function nativeCbc(key: Uint8Array, iv: Uint8Array, data: Uint8Arra
       const n = out[out.length - 1];
       if (n >= 1 && n <= 16 && out.subarray(out.length - n).every(b => b === n)) out = out.subarray(0, out.length - n);
     }
+    worked = true;
     return out;
   } catch {
+    if (worked) return false;
     off = true;
     return null;
   }

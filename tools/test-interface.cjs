@@ -596,6 +596,96 @@ test('canal cifrado: se descifra con el AES nativo de Vega y, si no da MPEG-TS, 
   } finally { delete global.__webcrypto; }
 });
 
+test('3.3.0: canal cifrado de horas: la llave cambia (relleno inválido en el nativo) → se pide otra, sin apagar el nativo ni descifrar todo en JavaScript', async () => {
+  const nodeCrypto = require('node:crypto');
+  // lector y AES nativo nuevos (la prueba anterior apagó el nativo)
+  for (const f of ['../src/player/livehls.ts', '../src/lib/aesnative.ts']) delete require.cache[require.resolve(f)];
+  const { LiveHls } = require('../src/player/livehls.ts');
+  const { nativeAesOn } = require('../src/lib/aesnative.ts');
+  const aescbc = require('../src/lib/aescbc.ts');
+  const { segIv } = require('../src/lib/hlslist.ts');
+  const realJs = aescbc.cbcDecrypt;
+  const jsLens = [];
+  aescbc.cbcDecrypt = (k, iv, d, o) => { jsLens.push(d.length); return realJs(k, iv, d, o); };
+  let broken = false;
+  // como el WebCrypto real: con otra llave el relleno no calza y decrypt falla
+  global.__webcrypto = { subtle: {
+    importKey: async (_f, raw) => ({ raw: Buffer.from(raw) }),
+    decrypt: async (alg, key, data) => {
+      if (broken) throw new Error('OperationError');
+      const d = nodeCrypto.createDecipheriv('aes-128-cbc', key.raw, Buffer.from(alg.iv));
+      return new Uint8Array(Buffer.concat([d.update(Buffer.from(data)), d.final()])).slice().buffer;
+    },
+  } };
+  try {
+    const plain = new Uint8Array(188 * 400);
+    for (let i = 0; i < plain.length; i++) plain[i] = i % 188 === 0 ? 0x47 : (i * 13) & 255;
+    const oldKey = new Uint8Array(16).map((_, i) => i * 3);
+    const newKey = new Uint8Array(16).map((_, i) => 200 - i);
+    const seg = { seq: 5, url: 'http://fixture.invalid/5.ts', dur: 6, key: { uri: 'http://fixture.invalid/k', iv: '' } };
+    const enc = k => { const c = nodeCrypto.createCipheriv('aes-128-cbc', Buffer.from(k), Buffer.from(segIv(seg))); return new Uint8Array(Buffer.concat([c.update(Buffer.from(plain)), c.final()])); };
+    const reader = new LiveHls({ removeEventListener() {} }, 'http://fixture.invalid/c.m3u8');
+    reader.keys.set(seg.key.uri, oldKey);
+    assert.deepEqual(await reader.decrypt(seg, enc(oldKey)), plain);
+    // el servidor cifra con otra llave en la misma dirección: se pide otra vez y sale con el nativo
+    let asked = 0;
+    reader.get = async url => { asked++; return { code: 200, url, data: newKey }; };
+    assert.deepEqual(await reader.decrypt(seg, enc(newKey)), plain);
+    assert.equal(asked, 1);
+    assert.equal(reader.keyRenews, 1);
+    assert.equal(nativeAesOn(), true, 'el nativo sigue');
+    assert.ok(jsLens.every(n => n <= 8192), 'en JavaScript solo el principio: ' + jsLens.join(','));
+    // el nativo se rompe de verdad (con la llave buena tampoco): el principio en JavaScript sí da MPEG-TS → todo en
+    // JavaScript y el nativo se apaga
+    broken = true;
+    jsLens.length = 0;
+    assert.deepEqual(await reader.decrypt(seg, enc(newKey)), plain);
+    assert.equal(nativeAesOn(), false);
+    assert.deepEqual(jsLens, [8192, enc(newKey).length]);
+    reader.destroy();
+  } finally {
+    aescbc.cbcDecrypt = realJs;
+    delete global.__webcrypto;
+  }
+});
+
+test('3.3.0: pocas imágenes a la vez (Inicio pedía todas sus carátulas juntas): en orden, sueltas al cargar, al desmontarse o a los 2,5 s', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  delete require.cache[require.resolve('../src/lib/imagegate.ts')];
+  const { takeImageSlot, imageSlots, MAX_IMAGES } = require('../src/lib/imagegate.ts');
+  const started = [];
+  const rel = Array.from({ length: 20 }, (_, i) => takeImageSlot(() => started.push(i)));
+  assert.deepEqual(started, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(imageSlots(), { busy: MAX_IMAGES, waiting: 14 });
+  rel[0]();
+  rel[0]();
+  assert.deepEqual(started, [0, 1, 2, 3, 4, 5, 6]);
+  // la que se desmonta esperando sale de la fila sin ocupar lugar
+  rel[7]();
+  rel[1]();
+  assert.deepEqual(started.slice(-1), [8]);
+  // una que nunca avisa suelta su lugar sola
+  t.mock.timers.tick(2500);
+  assert.equal(imageSlots().busy, MAX_IMAGES);
+  assert.ok(started.length >= 14);
+  rel.forEach(r => r());
+  assert.deepEqual(imageSlots(), { busy: 0, waiting: 0 });
+});
+
+test('3.3.0: Inicio recién cargado monta 2 filas y lo demás de a poco; el fondo de perfiles se suelta al entrar; Explorar y el aviso después', () => {
+  const browse = fs.readFileSync(require.resolve('../src/screens/Browse.tsx'), 'utf8');
+  assert.match(browse, /useState<Win>\(\{ lo: 0, hi: 1 \}\)/);
+  assert.match(browse, /setTimeout\(run, settleLeft\(\) \? SETTLE_STEP : 120\)/);
+  assert.match(browse, /const id = setTimeout\(\(\) => heroArtList\(/);
+  const chain = fs.readFileSync(require.resolve('../src/components/ChainImage.tsx'), 'utf8');
+  assert.match(chain, /takeImageSlot\(\(\) => setReady\(true\)\)/);
+  const prof = fs.readFileSync(require.resolve('../src/screens/Profiles.tsx'), 'utf8');
+  assert.match(prof, /hls\.length && !entering \? <BackdropSlides/);
+  assert.match(prof, /catalog\.explore\('all', 'recent', '', '', ''\);\s*\} catch \{[^}]*\}\s*\}, 6000\)/);
+  const app = fs.readFileSync(require.resolve('../src/App.tsx'), 'utf8');
+  assert.match(app, /loadCloud\(60000\)/);
+});
+
 test('películas: el principio del archivo se pide en dos partes (cabecera y video) y cualquier lectura dentro sale de ahí', async () => {
   const { prefetchRange, takeRange, takeRangeFrom } = require('../src/player/prefetch.ts');
   const realFetch = global.fetch;
