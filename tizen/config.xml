@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://mpxplayer.app/tizen" version="1.7.8" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://mpxplayer.app/tizen" version="1.7.9" viewmodes="maximized">
     <tizen:application id="MPXplayer0.MPXPlayer" package="MPXplayer0" required_version="4.0"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
@@ -9,6 +9,10 @@
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
     <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+    <!-- Sin esta política el televisor aplica una por defecto (style-src 'self') que bloquea los estilos que
+         react-native-web genera al vuelo y los style="": la app salía sin diseño (logo y textos chicos arriba a la
+         izquierda sobre negro). Ver README, «Pantalla sin diseño en Tizen». -->
+    <tizen:content-security-policy>default-src 'self' * data: blob:; script-src 'self' 'unsafe-inline' * file:; style-src 'self' 'unsafe-inline' * data:; img-src * data: blob:; media-src * data: blob:; font-src 'self' * data:; connect-src * data: blob:; object-src *; worker-src 'self' blob:</tizen:content-security-policy>
     <access origin="*" subdomains="true"/>
     <tizen:allow-navigation>*</tizen:allow-navigation>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
