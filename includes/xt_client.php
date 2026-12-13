@@ -237,7 +237,10 @@ function wp_xt_login_cands(array $first, array $later, $lastUrl, $tc)
         $host = strtolower((string)($p['host'] ?? ''));
         if ($host === '') continue;
         $port = (int)($p['port'] ?? 80);
-        $alt = $sec[$host] ?? ['https://' . $host . ($port !== 80 && $port !== 443 ? ':' . $port : '') . rtrim((string)($p['path'] ?? ''), '/')];
+        // https adivinado solo con un nombre: una IP casi nunca tiene certificado válido y el intento solo hacía esperar
+        // (hasta 12 s) y dejaba «sin permiso CORS o sin conexión» en cada inicio de sesión
+        $isIp = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false;
+        $alt = $sec[$host] ?? ($isIp ? [] : ['https://' . $host . ($port !== 80 && $port !== 443 ? ':' . $port : '') . rtrim((string)($p['path'] ?? ''), '/')]);
         $list = $https ? $alt : array_merge([$u], $alt);
         // con la web en https, un servidor sin SSL (o con un certificado que el navegador rechaza) se prueba después por
         // el puente del Worker de Cloudflare (includes/xt_relay.php): así también entra desde la IP del cliente

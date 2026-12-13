@@ -16,7 +16,7 @@ define('WP_UA', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (K
 define('WP_NOIMG', 'assets/nf/noposter.svg');
 define('WP_LOGO', 'assets/img/Logo.png');
 // versión de la web player (abajo a la izquierda en la pantalla de perfiles): subirla con cada cambio de la web
-define('WP_VERSION', '3.2.6');
+define('WP_VERSION', '3.2.7');
 // dominio propio por un Worker de Cloudflare (opcional, antes de todo lo que usa el dominio o la IP)
 require_once __DIR__ . '/edge.php';
 require_once __DIR__ . '/i18n.php';
@@ -1131,6 +1131,9 @@ function wp_filter($type, $platform = '', $genre = '', $cat = '', $q = '', $sort
     $gkw = ($genre && isset($genres[$genre])) ? $genres[$genre]['kw'] : null;
     $qn = $q !== '' ? wp_norm($q) : '';
     $gidx = $gkw ? wp_genre_index_get() : [];
+    // los géneros de TMDB del panel (includes/genre_rate.php) cuando nada del servidor dice el género
+    $grOn = $gkw && $genre !== 'deportes';
+    $grNeed = [];
     $result = [];
 
     foreach ($types as $t) {
@@ -1175,6 +1178,12 @@ function wp_filter($type, $platform = '', $genre = '', $cat = '', $q = '', $sort
                 if (!$ok && isset($gidx[$t . ':' . $it['id']]) && wp_kw_match($gidx[$t . ':' . $it['id']], $gkw)) $ok = true;
                 if (!$ok && $genreTitles && isset($genreTitles[wp_norm_title($it['name'])])) $ok = true;
                 if (!$ok && $genre === 'anime' && wp_kw_match($it['name'], ['anime'])) $ok = true;
+                if (!$ok && $grOn) {
+                    $gq = wp_kids_rate_q($it, $t);
+                    $has = wp_genre_rate_has($gq, $genre);
+                    if ($has === null && !isset($grNeed[$gq])) $grNeed[$gq] = wp_rate_need($it, $t);
+                    $ok = $has === true;
+                }
                 if (!$ok) continue;
             }
             if ($qn !== '' && strpos(wp_norm($it['name']), $qn) === false) continue;
@@ -1182,6 +1191,10 @@ function wp_filter($type, $platform = '', $genre = '', $cat = '', $q = '', $sort
             $result[] = $it;
         }
     }
+
+    // lo que TMDB todavía no dijo se pide después de contestar; quien guarda el resultado lo vuelve a pedir (catalog_fast.php)
+    $GLOBALS['wp_genre_need'] = $grNeed;
+    if ($grNeed) wp_genre_rate_schedule(array_slice($grNeed, 0, 1200, true));
 
     // el mismo orden que usort, mucho más rápido (includes/catalog_fast.php)
     if ($sort === 'az' || $sort === 'za') {
@@ -1604,5 +1617,6 @@ require_once __DIR__ . '/media_core.php';
 require_once __DIR__ . '/audio_probe.php';
 require_once __DIR__ . '/profiles.php';
 require_once __DIR__ . '/kids.php';
+require_once __DIR__ . '/genre_rate.php';
 require_once __DIR__ . '/login_probe.php';
 require_once __DIR__ . '/xt_client.php';

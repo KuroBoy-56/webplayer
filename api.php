@@ -165,13 +165,17 @@ switch ($action) {
             $f = wp_filter_cached($type, $platform, $genre, $cat, $sort, 600);
             $list = $f['l'];
             $total = (int)$f['n'];
+            $gwait = !empty($f['w']);
         } else {
             $list = wp_filter($type, $platform, $genre, $cat, $q, $sort);
             $total = count($list);
+            $gwait = !empty($GLOBALS['wp_genre_need']);
         }
         $items = [];
         foreach (array_slice($list, ($page - 1) * $per, $per) as $it) $items[] = wp_card($it);
-        out(['items' => $items, 'total' => $total, 'more' => $page * $per < $total]);
+        // gwait: el panel todavía busca géneros en TMDB (browse.php vuelve a pedir la lista; nada se guarda en el navegador)
+        if ($gwait) header('Cache-Control: no-store');
+        out(['items' => $items, 'total' => $total, 'more' => $page * $per < $total] + ($gwait ? ['gwait' => 1] : []));
 
     case 'search':
         if (mb_strlen($q, 'UTF-8') < 2) out(['movies' => [], 'series' => [], 'live' => []]);

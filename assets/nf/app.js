@@ -95,7 +95,7 @@
                 })
                 .then(function (j) {
                     // una fila vacía también (el servidor no tiene esos títulos: no se vuelve a preguntar en 30 min)
-                    if (maxAge && j && !j.error && !j.xtneed && j.items && (j.items.length || url.indexOf('action=row') >= 0)) cacheSet(url, j);
+                    if (maxAge && j && !j.error && !j.xtneed && !j.gwait && j.items && (j.items.length || url.indexOf('action=row') >= 0)) cacheSet(url, j);
                     return j;
                 });
         }
@@ -336,7 +336,6 @@
             NF.api(params(), page === 1 ? 600000 : 0).then(function (res) {
                 if (g !== gen) return; // se cambió el filtro mientras cargaba: esta respuesta ya no sirve
                 total = res.total || 0;
-                if (opts.onTotal) opts.onTotal(total);
                 var html = (res.items || []).map(function (c) { return NF.card(c); }).join('');
                 if (page === 1) box.innerHTML = html; else box.insertAdjacentHTML('beforeend', html);
                 NF.posters(box);
@@ -347,6 +346,7 @@
                 if (page === 2 && !total) {
                     box.innerHTML = '<div class="nf-empty" style="grid-column:1/-1"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.39-1.42 1.42-5.39-5.39A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>' + esc(tr('No encontramos títulos con estos filtros.')) + '</div>';
                 }
+                if (opts.onTotal) opts.onTotal(total, res);
                 check();
             }).catch(function () { if (g !== gen) return; busy = false; if (status) status.textContent = tr('No se pudo cargar. Desliza para reintentar.'); });
         }
@@ -362,6 +362,13 @@
                 gen++; busy = false; page = 1; done = false;
                 box.innerHTML = new Array(19).join('<div class="nf-skel" style="width:auto"></div>');
                 more();
+            },
+            // la primera página otra vez, sin borrar lo que se ve (solo si no se cargaron más)
+            refresh: function () {
+                if (page > 2 || busy) return false;
+                gen++; page = 1; done = false;
+                more();
+                return true;
             }
         };
     };

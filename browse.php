@@ -118,13 +118,25 @@ document.addEventListener('DOMContentLoaded', function () {
         q: <?php echo json_encode($q); ?>
     };
     var count = document.getElementById('fCount');
+    var gwTimer = 0, gwTries = 0;
     var grid = NF.grid({
         el: document.getElementById('fGrid'),
         status: document.getElementById('fStatus'),
         params: function () {
             return { action: 'browse', type: state.type, platform: state.platform, genre: state.genre, cat: state.cat, sort: state.sort, q: state.q };
         },
-        onTotal: function (n) { count.textContent = n ? <?php echo tj('{n} títulos'); ?>.replace('{n}', n.toLocaleString(window.NF_LOCALE)) : ''; }
+        onTotal: function (n, res) {
+            count.textContent = n ? <?php echo tj('{n} títulos'); ?>.replace('{n}', n.toLocaleString(window.NF_LOCALE)) : '';
+            // el panel todavía busca en TMDB los géneros de títulos cuya categoría no los dice: se vuelve a pedir
+            clearTimeout(gwTimer);
+            var st = document.getElementById('fStatus');
+            if (res && res.gwait && gwTries < 9) {
+                if (st) st.textContent = <?php echo tj('Buscando más títulos en TMDB…'); ?>;
+                gwTimer = setTimeout(function () { gwTries++; if (!grid.refresh() && st) st.textContent = ''; }, 10000);
+            } else if (st && st.textContent === <?php echo tj('Buscando más títulos en TMDB…'); ?>) {
+                st.textContent = '';
+            }
+        }
     });
     function sync() {
         var p = new URLSearchParams();
@@ -132,6 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // la misma dirección (token) con los filtros; _r=1: solo estos (sin los que traía el enlace)
         p.set('_r', '1');
         history.replaceState(null, '', location.pathname + '?' + p.toString());
+        gwTries = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
         grid.reset();
     }

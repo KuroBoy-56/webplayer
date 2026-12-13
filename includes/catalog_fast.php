@@ -122,11 +122,17 @@ function wp_filter_cached($type, $platform = '', $genre = '', $cat = '', $sort =
 {
     $types = $type === 'all' ? ['movie', 'series'] : [$type === 'series' ? 'series' : 'movie'];
     $max = max(1, (int)$max);
-    $name = 'flt|' . $type . '|' . $platform . '|' . $genre . '|' . $cat . '|' . $sort . '|' . $max;
-    return wp_cat_derive($name, $types, function () use ($type, $platform, $genre, $cat, $sort, $max) {
+    // con género: también los géneros de TMDB que ya llegaron (includes/genre_rate.php)
+    $name = 'flt|' . $type . '|' . $platform . '|' . $genre . '|' . $cat . '|' . $sort . '|' . $max . ($genre !== '' ? '|' . wp_genre_rate_rev() : '');
+    $d = wp_cat_derive($name, $types, function () use ($type, $platform, $genre, $cat, $sort, $max) {
         $list = wp_filter($type, $platform, $genre, $cat, '', $sort);
-        return ['n' => count($list), 'l' => array_slice($list, 0, $max)];
+        // 'g' = títulos que TMDB todavía no contestó: guardado, se siguen pidiendo hasta que lleguen
+        return ['n' => count($list), 'l' => array_slice($list, 0, $max), 'g' => array_slice($GLOBALS['wp_genre_need'] ?? [], 0, 1200, true)];
     });
+    $need = !empty($d['g']) ? wp_genre_rate_unknown($d['g']) : [];
+    if ($need) wp_genre_rate_schedule($need);
+    $d['w'] = count($need);
+    return $d;
 }
 
 /** Los ids del catálogo ([id => 1]): para saber si un título de Mi lista o Continuar viendo sigue en el servidor. */

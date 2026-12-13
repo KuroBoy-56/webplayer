@@ -314,18 +314,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST["username"], $_POST["p
         }
     }
 
-    if ($match !== null) {
-        // entró por el hosting porque el navegador no pudo leer el servidor IPTV: que el panel lo sepa (una vez al día)
-        $xtWhy = trim((string)($_POST['xt_why'] ?? ''));
-        $xtHost = (string)parse_url($servers[$match]['url'], PHP_URL_HOST);
-        if ($xtWhy !== '' && $xtHost !== '' && !wp_cache_get('xtoff|' . $xtHost, 86400)) {
-            wp_cache_set('xtoff|' . $xtHost, 1);
-            wp_panel_report('warning', 'Web player: el navegador no pudo probar el usuario directo en ' . $xtHost . '; entró por el hosting'
-                . ($dist_code !== '' ? ' (distribuidor ' . $dist_code . ')' : ''),
-                'Lo que vio el navegador: ' . mb_substr($xtWhy, 0, 600) . "\nSin permiso CORS del servidor IPTV, o la web en https y el servidor solo en http. Ver docs/LOGIN-SERVIDORES.md del panel.", 'Login');
-        }
-        wp_login_finish($username, $password, $servers[$match], $matchUi, $dist_code, $lastKey);
-    }
+    // entró por el hosting porque el navegador no pudo leer el servidor IPTV (sin permiso CORS, la web en https y el
+    // servidor solo en http): es lo esperado y ya no se reporta. Lo que vio el navegador va solo al reporte de abajo,
+    // cuando ni el navegador ni el hosting pudieron entrar.
+    if ($match !== null) wp_login_finish($username, $password, $servers[$match], $matchUi, $dist_code, $lastKey);
+    $xtWhy = mb_substr(trim((string)($_POST['xt_why'] ?? '')), 0, 600);
 
     if ($states) {
         $st = strtolower($states[0]);
@@ -377,7 +370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST["username"], $_POST["p
               . ($dist_code !== '' ? ' (distribuidor ' . $dist_code . ')' : '')
             : 'Login de la web player: ningún servidor IPTV contestó',
             implode(' | ', $seen) . "\nServidores: " . implode(', ', $ips)
-            . ($refused ? "\n" . $diag['text'] : ''), 'Login');
+            . ($refused ? "\n" . $diag['text'] : '') . ($xtWhy !== '' ? "\nLo que vio el navegador: " . $xtWhy : ''), 'Login');
         // conexión rechazada en todas: no es la conexión del cliente sino el servidor IPTV, que no deja entrar a la web
         echo json_encode(['success' => false, 'message' => !$refused
             ? t('No pudimos conectar con los servidores. Revisa tu conexión e inténtalo de nuevo.')

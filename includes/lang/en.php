@@ -216,6 +216,7 @@ return [
     'No disponible en la DEMO' => 'Not available on the DEMO',
     'No disponible en la DEMO.' => 'Not available on the DEMO.',
     'No encontramos títulos con estos filtros.' => 'No titles match these filters.',
+    'Buscando más títulos en TMDB…' => 'Looking for more titles on TMDB…',
     'No encontramos un canal para este evento' => 'We couldn’t find a channel for this event',
     'No encontramos VLC en tu celular' => 'We couldn’t find VLC on your phone',
     'No fue posible adaptar este contenido' => 'This content couldn’t be adapted',

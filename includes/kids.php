@@ -189,26 +189,38 @@ function wp_kids_rate_pass($level, $v)
     return $level === 'strong' || $v === 'ok';
 }
 
-/**
- * Los títulos sin veredicto se le piden al panel después de contestar la página (con PHP-FPM o LiteSpeed nunca la hace
- * esperar), como mucho cada WP_KIDS_RATE_EVERY segundos por distribuidor y 1200 por vez (sin cerrar la respuesta antes:
- * 150). $need = [q => ['t' => 'm'|'s', 'id' => tmdb] o ['t', 'n' => nombre, 'y' => año]]; se juntan los de películas y
- * series de la misma página.
- */
+/** Lo que hace falta para preguntar un título al panel: su id de TMDB o, sin él, el nombre y el año. */
+function wp_rate_need(array $it, $type)
+{
+    $tm = (string)($it['tm'] ?? '');
+    return ['t' => $type === 'series' ? 's' : 'm'] + ($tm !== '' && $tm !== '0' ? ['id' => $tm] : ['n' => (string)($it['name'] ?? ''), 'y' => (string)($it['year'] ?? '')]);
+}
+
 function wp_kids_rate_schedule(array $need)
 {
+    wp_panel_rate_schedule('kids_rate.php', 'kids', '/^(ok|no|\?|wait)$/', $need);
+}
+
+/**
+ * Los títulos sin respuesta se le piden al panel ($api: kids_rate.php o genres.php, el mismo contrato) después de
+ * contestar la página (con PHP-FPM o LiteSpeed nunca la hace esperar), como mucho cada WP_KIDS_RATE_EVERY segundos por
+ * distribuidor y 1200 por vez (sin cerrar la respuesta antes: 150). $need = [q => wp_rate_need()]; se juntan los de
+ * películas y series de la misma página. Lo que contesta queda en «$ns|rate» y «$ns|raterev» cambia si hay algo nuevo.
+ */
+function wp_panel_rate_schedule($api, $ns, $valid, array $need)
+{
     static $pending = [];
-    static $registered = false;
+    static $registered = [];
     if (!$need || !wp_panel_ready()) return;
-    $pending += $need;
-    if ($registered) return;
+    $pending[$ns] = ($pending[$ns] ?? []) + $need;
+    if (!empty($registered[$ns])) return;
     $tc = wp_panel_tenant();
     $token = wp_panel_token();
     if ($token === '') return;
-    $registered = true;
-    register_shutdown_function(function () use (&$pending, $tc, $token) {
+    $registered[$ns] = true;
+    register_shutdown_function(function () use (&$pending, $api, $ns, $valid, $tc, $token) {
         wp_panel_set_tenant($tc);
-        $runKey = wp_panel_ck('kids|raterun', $tc);
+        $runKey = wp_panel_ck($ns . '|raterun', $tc);
         if (wp_cache_get($runKey, WP_KIDS_RATE_EVERY) !== null) return; // otro pedido ya está en eso
         wp_cache_set($runKey, time());
         $bg = function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request');
@@ -220,20 +232,20 @@ function wp_kids_rate_schedule(array $need)
         ignore_user_abort(true);
         @set_time_limit(90);
         $got = [];
-        $chunks = $bg ? array_slice(array_chunk($pending, 400, true), 0, 3) : [array_slice($pending, 0, 150, true)];
+        $chunks = $bg ? array_slice(array_chunk($pending[$ns], 400, true), 0, 3) : [array_slice($pending[$ns], 0, 150, true)];
         foreach ($chunks as $chunk) {
             $items = [];
             foreach ($chunk as $q => $x) $items[] = ['q' => (string)$q] + $x;
-            $res = wp_panel_request('kids_rate.php', ['token' => $token, 'items' => $items], ['Authorization: Bearer ' . $token], $bg ? 25 : 8, $code);
+            $res = wp_panel_request($api, ['token' => $token, 'items' => $items], ['Authorization: Bearer ' . $token], $bg ? 25 : 8, $code);
             $j = $res !== null ? json_decode($res, true) : null;
             if (!is_array($j) || empty($j['success']) || !is_array($j['r'] ?? null)) break;
             if (!empty($j['token']) && is_string($j['token'])) $token = $j['token'];
             foreach ($j['r'] as $q => $v) {
-                if (in_array($v, ['ok', 'no', '?', 'wait'], true)) $got[(string)$q] = [$v, time()];
+                if (is_string($v) && preg_match($valid, $v)) $got[(string)$q] = [$v, time()];
             }
         }
         if (!$got) return;
-        $ck = wp_panel_ck('kids|rate', $tc);
+        $ck = wp_panel_ck($ns . '|rate', $tc);
         $m = wp_cache_get($ck, 86400 * 60);
         $m = is_array($m) ? $m : [];
         $changed = false;
@@ -243,7 +255,7 @@ function wp_kids_rate_schedule(array $need)
         }
         if (count($m) > 60000) $m = array_slice($m, -50000, null, true);
         wp_cache_set($ck, $m);
-        if ($changed) wp_cache_set(wp_panel_ck('kids|raterev', $tc), (string)microtime(true));
+        if ($changed) wp_cache_set(wp_panel_ck($ns . '|raterev', $tc), (string)microtime(true));
         // quedan pendientes (el panel sigue con TMDB): se puede volver a preguntar enseguida
         if (in_array('wait', array_column($got, 0), true)) wp_cache_set($runKey, null);
     });
@@ -272,17 +284,13 @@ function wp_kids_catalog($type, array $list)
     $gidx = wp_genre_index_get();
     $out = [];
     $need = [];
-    $t = $type === 'series' ? 's' : 'm';
     foreach ($list as $it) {
         if (!is_array($it)) continue;
         $level = wp_kids_item_level($it, $type, $cls, $gidx);
         if ($level === '') continue;
         $q = wp_kids_rate_q($it, $type);
         $v = wp_kids_rate_get($q);
-        if ($v === '' && !isset($need[$q])) {
-            $tm = (string)($it['tm'] ?? '');
-            $need[$q] = ['t' => $t] + ($tm !== '' && $tm !== '0' ? ['id' => $tm] : ['n' => (string)($it['name'] ?? ''), 'y' => (string)($it['year'] ?? '')]);
-        }
+        if ($v === '' && !isset($need[$q])) $need[$q] = wp_rate_need($it, $type);
         if (wp_kids_rate_pass($level, $v)) $out[] = $it;
     }
     if ($list) wp_cache_set($ck, ['items' => $out, 'need' => $need]);
