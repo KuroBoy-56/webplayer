@@ -22,7 +22,7 @@ object Store {
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         p = ctx.getSharedPreferences("latmpx", Context.MODE_PRIVATE)
-        p.edit().remove("session").remove("parental_pin").apply() // usuario/contraseña y PIN local de versiones anteriores
+        p.edit().remove("session").remove("parental_pin").remove("door_pub").remove("door_at").apply() // usuario/contraseña, PIN local y puerta pública de versiones anteriores
         SecureDns.select(dns)
         Kids.init(ctx)
         Genres.init(ctx)
@@ -33,16 +33,6 @@ object Store {
     var dns: String
         get() = p.getString("dns", "auto") ?: "auto"
         set(v) { p.edit().putString("dns", v).apply(); SecureDns.select(v) }
-
-    /* ---------- puerta del panel que contestó la última vez (ver PanelDoor) ---------- */
-    var doorPub: Boolean
-        get() = p.getBoolean("door_pub", false)
-        set(v) = p.edit().putBoolean("door_pub", v).apply()
-
-    /** hora (ms) en que se probó el dominio del panel y no contestó */
-    var doorAt: Long
-        get() = p.getLong("door_at", 0L)
-        set(v) = p.edit().putLong("door_at", v).apply()
 
     /* ---------- llave TMDB del panel (una por distribuidor; Omitir = la de siempre) ---------- */
     private fun tenantKey(base: String): String = Tenant.code.let { if (it.isEmpty()) base else "$base|$it" }
