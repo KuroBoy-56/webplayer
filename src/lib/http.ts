@@ -5,7 +5,7 @@ export type HttpResult = { code: number; body: string; ok: boolean };
 
 export const UA = 'LatMpxWebOS/1.0 (LG Smart TV; webOS)';
 
-// noDns: el panel no usa el botón DNS (tiene su puerta de Cloudflare)
+// noDns: el panel no usa el botón DNS (va por su dominio con el DNS de la red: con cualquier DNS da la misma IP)
 type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
 // sin conexión con el DNS de la red: se prueba la IP que da el DNS elegido (botón DNS). Con «Automático» solo si

@@ -4,7 +4,6 @@ import { decodePanelUrl, dnsDecode, mopeDecrypt, mopeEncrypt } from '../lib/cryp
 import { hasMasterKey, panelDecrypt, panelEncrypt } from '../lib/aes';
 import { formBody, http, HttpResult, json } from '../lib/http';
 import { read, readJson, remove, write, writeJson } from '../lib/storage';
-import { dnsChoice } from '../lib/securedns';
 import { cacheSeen, takeCacheOrder } from '../lib/cacheclear';
 import { APP_ID, Brand, parseConfig, reportTenantProblem, scoped, TENANT_ERRORS, TENANT_FATAL, tenantCode, tenantFields } from '../lib/tenant';
 import { lang, t } from '../lib/i18n';
@@ -31,10 +30,8 @@ export type Line = Server & { user: string; pass: string; demo?: boolean; demoEx
 const PANEL_HEX =
   '4979456d507a6876665741734e4341715053773850796f374e794d34657a3475507a67694e32553250534a6b4f444d38507a41675944733050436f6e656a4d2f496e6f6949796f734e7a30554e43496d5a53553650773d3d';
 
-// puerta pública de Cloudflare del mismo panel (la que usa VIDAA): sirve cuando el dominio del hosting no llega
-const PUB_BASE = 'https://mpxplayer.work/api/';
-// puerta que respondió, guardada en el equipo: d '' = dominio del hosting, 'pub' = puerta pública; m = esquema;
-// at = cuándo se encontró (a las 6 h se vuelve a probar el dominio primero)
+// esquema con el que respondió el dominio del panel, guardado en el equipo: m = esquema; at = cuándo se encontró
+// (a las 6 h se vuelve a probar https primero). d siempre '': una puerta guardada de antes que no sea el dominio se ignora
 type Door = { d: string; m: string; at: number };
 const DOOR_KEY = 'panel_door';
 const DOOR_TTL = 6 * 3600000;
@@ -42,7 +39,7 @@ let door: Door | null | undefined;
 function knownDoor(): Door | null {
   if (door === undefined) {
     const j = readJson<Door>(DOOR_KEY);
-    door = j && (j.d === '' || j.d === 'pub') && (j.m === 'https' || j.m === 'http') && j.at > 0 ? j : null;
+    door = j && j.d === '' && (j.m === 'https' || j.m === 'http') && j.at > 0 ? j : null;
   }
   return door;
 }
@@ -57,9 +54,9 @@ function panelOriginBase(): string {
   apiBase = u;
   return u;
 }
-// base de la puerta que funcionó (media, imágenes y avisos la leen después de una llamada a panel())
+// base del panel (media, imágenes y avisos la leen después de una llamada a panel(); el esquema, con panelScheme())
 export function panelApiBase(): string {
-  return knownDoor()?.d === 'pub' ? PUB_BASE : panelOriginBase();
+  return panelOriginBase();
 }
 
 // esquema con el que respondió el panel ('' si aún no se sabe)
@@ -71,11 +68,14 @@ function fromPanel(r: HttpResult): boolean {
   if (r.code <= 0 || r.body.trimStart().startsWith('<')) return false;
   return r.ok || json(r) !== null;
 }
-// Llama al panel por la puerta del hosting y por la pública (https y, si falla, http; el certificado del hosting
-// puede fallar). Primero la puerta recordada con 8 s; si no contesta el panel, las otras enseguida. Con un DNS
-// elegido (botón DNS) va primero la puerta de Cloudflare: el dominio del hosting da la misma IP con cualquier DNS.
-// Mientras un pedido busca la puerta, los demás esperan y usan la que encontró. Siempre lleva ?lang= (idioma de la
-// app): el panel traduce sus mensajes (progress, epg, sports, tmdb, alerta, media…); los códigos de error no cambian.
+// POST por http que la redirección http→https del hosting reenvió sin cuerpo: no es la respuesta del panel
+function lostBody(r: HttpResult, method: string, scheme: string): boolean {
+  return scheme === 'http' && method !== 'GET' && r.code === 400 && json(r)?.error === 'Missing parameters';
+}
+// Llama al panel solo por su dominio: https y, si falla, http (el certificado del hosting puede fallar). Primero el
+// esquema recordado con 8 s; si no contesta el panel, el otro enseguida. Mientras un pedido busca el esquema, los
+// demás esperan y usan el que encontró. Siempre lleva ?lang= (idioma de la app): el panel traduce sus mensajes
+// (progress, epg, sports, tmdb, alerta, media…); los códigos de error no cambian.
 let confirmed = false;
 let finding: Promise<HttpResult> | null = null;
 export async function panel(file: string, method = 'GET', body = '', type = '', query = ''): Promise<HttpResult> {
@@ -95,29 +95,25 @@ export async function panel(file: string, method = 'GET', body = '', type = '', 
 async function tryDoors(file: string, method: string, body: string, type: string, query: string): Promise<HttpResult> {
   const known = knownDoor();
   const fresh = known && Date.now() - known.at < DOOR_TTL ? known : null;
-  const viaPub = !!dnsChoice().endpoint;
-  const steps: string[][] = viaPub
-    ? [['pub', 'https'], ['', 'https'], ['pub', 'http'], ['', 'http']]
-    : [['', 'https'], ['pub', 'https'], ['', 'http'], ['pub', 'http']];
-  if (fresh) steps.splice(viaPub ? 1 : 0, 0, [fresh.d, fresh.m]);
+  const schemes = fresh ? [fresh.m, 'https', 'http'] : ['https', 'http'];
   const tried = new Set<string>();
   let first: HttpResult | null = null;
-  for (const [d, m] of steps) {
-    if (tried.has(d + m)) continue;
-    tried.add(d + m);
-    const url = (d === 'pub' ? PUB_BASE : panelOriginBase()) + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
+  for (const m of schemes) {
+    if (tried.has(m)) continue;
+    tried.add(m);
+    const url = panelOriginBase() + file + query + (query.includes('?') ? '&' : '?') + 'lang=' + lang();
     const u = m === 'http' ? url.replace(/^https:/i, 'http:') : url;
     const r = await http(u, { method, body: body || undefined, type: type || undefined, timeout: tried.size === 1 ? 8000 : 15000, noDns: true });
-    if (fromPanel(r)) {
-      if (!fresh || fresh.d !== d || fresh.m !== m) {
-        door = { d, m, at: Date.now() };
+    if (fromPanel(r) && !lostBody(r, method, m)) {
+      if (!fresh || fresh.m !== m) {
+        door = { d: '', m, at: Date.now() };
         writeJson(DOOR_KEY, door);
       }
       confirmed = true;
       return r;
     }
     if (tried.size === 1) confirmed = false;
-    if (!first && r.code > 0) first = r;
+    if (!first && r.code > 0 && !lostBody(r, method, m)) first = r;
   }
   return first || { code: 0, body: '', ok: false };
 }
