@@ -39,6 +39,6 @@ enum StreamEngine {
         guard let t = await Cloud.shared.lineToken() else { return nil }
         let u = Data(video.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return Net.panelBase + "media_ios.php?do=hls&token=\(urlEnc(t))&u=\(u)&a=0&t=\(max(0, from))&lang=\(L10n.current)"
+        return PanelUrl.apiBase + "media_ios.php?do=hls&token=\(urlEnc(t))&u=\(u)&a=0&t=\(max(0, from))&lang=\(L10n.current)"
     }
 }

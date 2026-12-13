@@ -8,9 +8,8 @@ import FoundationNetworking
  * sistema sin un permiso especial de Apple, así que la app resuelve ella misma los nombres de los
  * servidores IPTV con DNS sobre HTTPS (RFC 8484, el servidor DoH por IP para que sirva aunque la red bloquee
  * su nombre) y se conecta a la IP con el nombre original en el encabezado Host. Solo para direcciones http que
- * no contestan con el DNS del equipo (las https —panel, TMDB— siguen con el DNS del equipo; el panel bloqueado
- * pasa por la puerta de Cloudflare, ver Net.Door). Con «Automático» se prueba Cloudflare y luego Google y se
- * recuerda el que contestó. VLC no manda Host: al video solo le sirve la IP en servidores que no van por nombre.
+ * no contestan con el DNS del equipo (las https —panel, TMDB— siguen con el DNS del equipo). Con «Automático»
+ * se prueba Cloudflare y luego Google y se recuerda el que contestó. VLC no manda Host: al video solo le sirve la IP en servidores que no van por nombre.
  */
 enum SecureDns {
     struct Option: Hashable, Identifiable {
@@ -107,7 +106,7 @@ enum SecureDns {
     }
 
     #if DEBUG
-    /** autocomprobación (Debug, al abrir): DoH por IP, orden de «Automático» y orden de las puertas del panel */
+    /** autocomprobación (Debug, al abrir): DoH por IP, y orden de «Automático» */
     static func selfCheck() {
         for o in options where o.key != "auto" && o.key != "nextdns" {
             assert(o.endpoints.count == 2 && isIp(URL(string: o.endpoints[0])?.host ?? ""), o.key)
@@ -116,10 +115,6 @@ enum SecureDns {
         assert(order("auto", fallback: false, last: "") == [])
         assert(order("auto", fallback: true, last: "") == ["cloudflare", "google"])
         assert(order("auto", fallback: true, last: "google") == ["google", "cloudflare"])
-        assert(!Net.Door.pick(storedPub: false, at: 0, now: 100, provider: false))
-        assert(Net.Door.pick(storedPub: false, at: 0, now: 100, provider: true))
-        assert(Net.Door.pick(storedPub: true, at: 1000, now: 1000 + 5 * 3600, provider: false))
-        assert(!Net.Door.pick(storedPub: true, at: 1000, now: 1000 + 7 * 3600, provider: false))
         assert(firstA(Data([0, 0, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0x61, 0, 0, 1, 0, 1,
                             0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, 4])) == "1.2.3.4")
     }

@@ -35,9 +35,12 @@ enum Net {
     }()
 
     static func exec(_ request: URLRequest) async -> Resp {
-        let req = request
-        if !PanelUrl.apiBase.isEmpty, let s = req.url?.absoluteString, s.hasPrefix(PanelUrl.apiBase) {
-            return await execPanel(req, String(s.dropFirst(PanelUrl.apiBase.count)))
+        var req = request
+        // panel: solo por su dominio propio (ya no hay puerta pública; la `panel_door_pub` guardada por versiones
+        // viejas se ignora); el panel traduce sus mensajes al idioma de la app (los códigos de error no cambian)
+        if !PanelUrl.apiBase.isEmpty, req.url?.absoluteString.hasPrefix(PanelUrl.apiBase) == true {
+            req.setValue(L10n.current, forHTTPHeaderField: "Accept-Language")
+            return await send(req)
         }
         let r = await send(req)
         // sin respuesta: se prueba la IP que da el DNS elegido (con «Automático», Cloudflare y luego Google) con el
@@ -48,63 +51,6 @@ enum Net {
         alt.setValue(host, forHTTPHeaderField: "Host")
         let r2 = await send(alt)
         return r2.code != 0 ? r2 : r
-    }
-
-    /**
-     * Puerta del panel: el dominio propio o la de Cloudflare (mpxplayer.work). La que contestó se guarda en el equipo,
-     * así el próximo arranque va directo; con la de Cloudflare guardada se vuelve a probar el dominio cada 6 h. Con un
-     * DNS elegido (no «Automático») el panel va primero por Cloudflare: el DNS no arregla un hosting bloqueado.
-     */
-    enum Door {
-        static let recheck: Double = 6 * 3600
-        private static let d = UserDefaults.standard
-
-        /** true = la puerta de Cloudflare primero */
-        static func pick(storedPub: Bool, at: Double, now: Double, provider: Bool) -> Bool {
-            provider || (storedPub && now - at < recheck)
-        }
-
-        static var pub: Bool {
-            pick(storedPub: d.bool(forKey: "panel_door_pub"), at: d.double(forKey: "panel_door_at"),
-                 now: Date().timeIntervalSince1970, provider: Store.dns != "auto")
-        }
-
-        /** se guarda solo al cambiar (la hora cuenta desde el cambio, para volver a probar el dominio a las 6 h) */
-        static func set(_ pub: Bool) {
-            if d.bool(forKey: "panel_door_pub") == pub && (!pub || Date().timeIntervalSince1970 - d.double(forKey: "panel_door_at") < recheck) { return }
-            d.set(pub, forKey: "panel_door_pub")
-            d.set(Date().timeIntervalSince1970, forKey: "panel_door_at")
-        }
-    }
-
-    /** base de la puerta de ahora, para lo del panel que no pasa por exec (imágenes, video del motor) */
-    static var panelBase: String { PanelUrl.apiBase.isEmpty || !Door.pub ? PanelUrl.apiBase : PanelUrl.pubBase }
-
-    /** Panel: la puerta elegida con ~8 s y, si no es el panel quien contesta, la otra enseguida. */
-    private static func execPanel(_ request: URLRequest, _ rest: String) async -> Resp {
-        let first = Door.pub
-        var firstAnswer: Resp?
-        for pub in [first, !first] {
-            var req = request
-            req.url = URL(string: (pub ? PanelUrl.pubBase : PanelUrl.apiBase) + rest)
-            // el panel traduce sus mensajes al idioma de la app (los códigos de error no cambian)
-            req.setValue(L10n.current, forHTTPHeaderField: "Accept-Language")
-            req.timeoutInterval = min(req.timeoutInterval, pub == first ? 8 : 20)
-            let r = await send(req)
-            // también si falló: los pedidos que empiecen ahora van directo a la otra puerta, sin esperar
-            Door.set(fromPanel(r) ? pub : !pub)
-            if fromPanel(r) { return r }
-            if firstAnswer == nil && r.code > 0 { firstAnswer = r }
-        }
-        return firstAnswer ?? Resp(code: 0, data: Data())
-    }
-
-    /** respuesta del propio panel, no una página del hosting o de un firewall */
-    private static func fromPanel(_ r: Resp) -> Bool {
-        if r.code <= 0 { return false }
-        if r.text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") { return false }
-        if r.ok { return true }
-        return r.json() != nil || r.array() != nil
     }
 
     private static func send(_ req: URLRequest) async -> Resp {

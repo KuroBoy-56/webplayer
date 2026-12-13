@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.3.0 (el panel solo por su dominio)
+
+- **1.3.0 — Sin puerta pública:** la app ya no usa la puerta pública de Cloudflare (`mpxplayer.work`, que es solo para que los revendedores entren al panel): todo lo del panel (API, imágenes de su caché y video de su motor) va únicamente por el dominio propio del panel guardado cifrado en `PanelUrl.swift`. Una puerta recordada por la 1.2.8–1.2.9 se ignora. El texto del selector de DNS ya no dice que el panel pasa por Cloudflare (`Net.exec`, `PanelImg`, `StreamEngine`). Lo de las 1.2.6 y 1.2.8 sobre la puerta de Cloudflare ya no vale.
+
 ## Novedades de la 1.2.9 (lo que faltaba de Android celular 1.9.1)
 
 - **1.2.9 — Inicio de sesión de a un servidor (`docs/LOGIN-SERVIDORES.md` del panel, como Android):** primero la DNS con la que ese usuario entró la última vez en el equipo (`Store.lastDns`), después en el orden del panel, una sola vez por servidor (mismo host y puerto), http primero y https solo si en http no contestó XUI; pasados 20 s lo que falta se prueba a la vez y, si no contestó ninguno, se avisa al panel (Errores de las apps) con cada DNS (`Xtream.login`).
