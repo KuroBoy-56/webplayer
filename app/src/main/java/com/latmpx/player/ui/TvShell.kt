@@ -81,6 +81,10 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
     var contentFocused by remember { mutableStateOf(false) }
     var askExit by remember { mutableStateOf(false) }
     val top = state.stack.lastOrNull()
+    // TV en vivo ya abierta una vez: en Android 9 o anterior queda compuesta (ver abajo)
+    val liveSeen = remember { booleanArrayOf(false) }
+    if (state.tab == Tab.LIVE) liveSeen[0] = true
+    val keepLive = android.os.Build.VERSION.SDK_INT < 29 && liveSeen[0]
     androidx.compose.runtime.SideEffect {
         com.latmpx.player.data.ErrorReport.screen = state.tab.name + when (top) {
             null -> ""
@@ -122,9 +126,30 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
         // sección (con su menú): sigue viva debajo de las fichas abiertas
         TvLayer(visible = top == null) {
             // Inicio, Series y Películas: el menú va encima del destacado (transparente y sólido al bajar), como .nf-header de la web
-            if (state.tab in overlayTabs) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus }) { base() }
+            val overlay = state.tab in overlayTabs
+            // Deportes con el estadio: la imagen va al fondo de todo, detrás del menú (antes empezaba debajo del menú
+            // y se veía «montada» en él); el menú queda transparente encima, como en Inicio
+            val stadium = state.tab == Tab.SPORTS && com.latmpx.player.ui.screens.sportsStadiumOn()
+            // una sola estructura para todas las secciones: TV en vivo guardada (abajo) no se quita al cambiar de sección
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().then(if (stadium) Modifier.background(NfBg).sportsStadium() else Modifier)) {
+                    if (!overlay) TvTopBar(state, tabFocus, Modifier.onFocusChanged { menuFocused = it.hasFocus }, solid = !stadium)
+                    Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { contentFocused = it.hasFocus }) {
+                        // Android 9 o anterior: TV en vivo queda compuesta (sin colocar) en las otras secciones. Al salir de
+                        // ella se quitaba de Compose la miniatura de video (AndroidView con PlayerView) y la app se cerraba
+                        // al dibujar (NullPointerException … mViewFlags en ViewGroup.dispatchGetDisplayList, Fire TV,
+                        // «SPORTS · hilo main»); oculta suelta su reproductor y no pide el foco (LocalLayerOnTop)
+                        if (keepLive) {
+                            val here = state.tab == Tab.LIVE
+                            val onTop = LocalLayerOnTop.current
+                            Box(Modifier.fillMaxSize().then(if (here) Modifier else Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height) {} })) {
+                                androidx.compose.runtime.CompositionLocalProvider(LocalLayerOnTop provides (here && onTop)) { com.latmpx.player.ui.screens.LiveScreen(state) }
+                            }
+                        }
+                        if (!keepLive || state.tab != Tab.LIVE) base()
+                    }
+                }
+                if (overlay) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = !state.tvHeaderHidden,
                         enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it },
@@ -132,14 +157,6 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
                     ) {
                         TvTopBar(state, tabFocus, Modifier.onFocusChanged { menuFocused = it.hasFocus }, solid = false)
                     }
-                }
-            } else {
-                // Deportes con el estadio: la imagen va al fondo de todo, detrás del menú (antes empezaba debajo del menú
-                // y se veía «montada» en él); el menú queda transparente encima, como en Inicio
-                val stadium = state.tab == Tab.SPORTS && com.latmpx.player.ui.screens.sportsStadiumOn()
-                Column(Modifier.fillMaxSize().then(if (stadium) Modifier.background(NfBg).sportsStadium() else Modifier)) {
-                    TvTopBar(state, tabFocus, Modifier.onFocusChanged { menuFocused = it.hasFocus }, solid = !stadium)
-                    Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { contentFocused = it.hasFocus }) { base() }
                 }
             }
         }
