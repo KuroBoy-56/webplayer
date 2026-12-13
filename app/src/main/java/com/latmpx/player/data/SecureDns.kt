@@ -82,7 +82,7 @@ object SecureDns : Dns {
 }
 
 /**
- * Automático: un pedido a la línea (no al panel, que tiene su puerta) que no contestó se repite una vez con Cloudflare y
+ * Automático: un pedido (a la línea o al panel) que no contestó se repite una vez con Cloudflare y
  * después con Google por DoH; el que contesta queda elegido en DNS, como en Roku. Una vez por servidor en cada arranque.
  */
 object AutoDns : Interceptor {
@@ -98,7 +98,7 @@ object AutoDns : Interceptor {
             return chain.proceed(req)
         } catch (e: IOException) {
             if (SecureDns.current.key != "auto" || !noAnswer(e) || chain.call().isCanceled() ||
-                PanelDoor.isPanel(req.url.toString()) || !tried.add(req.url.host)) throw e
+                !tried.add(req.url.host)) throw e
             for (key in listOf("cloudflare", "google")) {
                 val dns = SecureDns.dohFor(key)
                 val res = try {

@@ -14,7 +14,14 @@ import com.latmpx.player.data.Session
 import com.latmpx.player.data.Kids
 import com.latmpx.player.data.Profiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Android 9 o anterior: una vista con video (PlayerView, WebView) no se quita de Compose mientras se dibuja su video */
+val OLD_VIDEO_VIEWS = android.os.Build.VERSION.SDK_INT < 29
+
+/** deja pasar dos cuadros: la vista ya soltó su video y se dibujó vacía antes de quitarla */
+suspend fun videoSettle() { repeat(2) { androidx.compose.runtime.withFrameNanos { } } }
 
 enum class Tab(private val res: Int) {
     HOME(R.string.tab_home), MOVIES(R.string.movies), SERIES(R.string.series), LIVE(R.string.live_tv), SPORTS(R.string.sports), MYLIST(R.string.my_list), SEARCH(R.string.search), ACCOUNT(R.string.account);
@@ -93,6 +100,24 @@ class AppState {
     var entering by mutableStateOf<com.latmpx.player.data.Profiles.Profile?>(null)
     /** todo listo: el avatar de la carga va a su lugar en Inicio (ProfileEnterOverlay) antes de quitarse */
     var enterLeaving by mutableStateOf(false)
+
+    /** Android 9 o anterior: TV en vivo suelta su miniatura antes de que se quite el menú principal (ver leaveLive) */
+    var liveHold by mutableStateOf(false)
+        private set
+
+    /**
+     * Cambio que quita el menú principal (perfiles, cerrar sesión, distribuidor). Android 9 o anterior con TV en vivo en
+     * pantalla: quitar de Compose la miniatura con el video sonando cierra la app al dibujar (NullPointerException mViewFlags
+     * en ViewGroup.dispatchGetDisplayList); primero se suelta su reproductor y pasan dos cuadros con la vista vacía.
+     * En las demás secciones TV en vivo ya está oculta y suelta (TvShell); Android 10 o más nuevo: enseguida, como siempre.
+     */
+    fun leaveLive(scope: kotlinx.coroutines.CoroutineScope, change: () -> Unit) {
+        if (!OLD_VIDEO_VIEWS || tab != Tab.LIVE || liveHold) { change(); return }
+        liveHold = true
+        scope.launch {
+            try { videoSettle() } finally { change(); liveHold = false }
+        }
+    }
 
     fun openProfiles(manage: Boolean) {
         profilesFromAccount = true

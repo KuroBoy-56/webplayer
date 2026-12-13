@@ -113,6 +113,8 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
     var posters by remember { mutableStateOf<List<String>>(emptyList()) }
     // pantalla falsa del panel (equipo nuevo): hasta escribir el código o hasta que lo registren
     var fake by remember { mutableStateOf<com.latmpx.player.data.FakeScreen?>(null) }
+    // Android 9 o anterior: el video o la página de la pantalla falsa se sueltan antes de quitarla (ver OLD_VIDEO_VIEWS)
+    var fakeHold by remember { mutableStateOf(false) }
     /** primera consulta al panel (línea del equipo y pantalla falsa) todavía en curso */
     var checking by remember { mutableStateOf(true) }
 
@@ -217,16 +219,24 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
     }
     // con la pantalla falsa se pregunta cada 30 s: si el distribuidor registra el equipo, la app se abre sola
     LaunchedEffect(fake) {
+        suspend fun dropFake() {
+            if (com.latmpx.player.ui.OLD_VIDEO_VIEWS && fake?.type.let { it == "video" || it == "web" }) {
+                fakeHold = true
+                com.latmpx.player.ui.videoSettle()
+            }
+            fake = null
+            fakeHold = false
+        }
         while (fake != null) {
             kotlinx.coroutines.delay(30_000)
             val c = Panel.checkMac(deviceId)
             val line = c.value
-            if (line != null) { fake = null; connect(line); break }
-            if (c.error == null && Panel.fakeScreen == null) fake = null
+            if (line != null) { dropFake(); connect(line); break }
+            if (c.error == null && Panel.fakeScreen == null) dropFake()
         }
     }
     fake?.let { f ->
-        com.latmpx.player.ui.screens.FakeScreenView(f, deviceId) { Store.fakeUnlocked = true; fake = null }
+        com.latmpx.player.ui.screens.FakeScreenView(f, deviceId, fakeHold) { Store.fakeUnlocked = true; fake = null }
         return
     }
     // primera consulta al panel en curso: fondo negro con la rueda (nunca el inicio de sesión antes de saber
