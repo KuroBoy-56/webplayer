@@ -86,3 +86,40 @@ test('AVPlay: el idioma elegido antes de que el video avance espera al arranque 
   assert.deepEqual(calls, [['select', 'AUDIO', 2]]);
   assert.equal(playing, 1);
 });
+
+test('AVPlay: un archivo que avisa 0 ms no cuenta como empezado; sin avanzar, salta un poco a los 4 s', async () => {
+  const { VideoPlayer } = load();
+  globalThis.window = globalThis.window || { innerWidth: 1920 };
+  const seeks = [];
+  let listener = null;
+  const v = new VideoPlayer();
+  v.av = {
+    ...globalThis.webapis.avplay,
+    open() {}, stop() {}, close() {}, setStreamingProperty() {}, setDisplayRect() {}, setDisplayMethod() {}, play() {},
+    setListener: l => (listener = l),
+    prepareAsync: ok => ok(),
+    getDuration: () => 3000000,
+    getCurrentStreamInfo: () => [],
+    seekTo: ms => seeks.push(ms),
+  };
+  let playing = 0;
+  v.addEventListener('playing', () => playing++);
+  const realTimeout = globalThis.setTimeout;
+  const timers = [];
+  globalThis.setTimeout = (fn, ms) => (timers.push({ fn, ms }), 0);
+  try {
+    v.src = 'http://x/series/u/p/1.mp4';
+    v.play();
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
+  listener.oncurrentplaytime(0);
+  listener.oncurrentplaytime(0);
+  assert.equal(playing, 0);
+  timers.find(t => t.ms === 4000).fn();
+  assert.deepEqual(seeks, [1000]);
+  listener.oncurrentplaytime(1200);
+  assert.equal(playing, 1);
+  timers.find(t => t.ms === 10000).fn();
+  assert.deepEqual(seeks, [1000]);
+});

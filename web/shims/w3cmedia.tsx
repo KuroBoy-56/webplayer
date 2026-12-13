@@ -162,6 +162,7 @@ class AvPlayer implements VideoPlayer {
       this.av.play();
       this.paused = false;
       this.fire('play');
+      if (!this.started && !this.liveHint) this.nudge(this.gen);
       // canal en vivo: suena apenas arranca (no todos los modelos avisan el tiempo en vivo); archivos: al avanzar
       if (this.started) this.fire('playing');
       else if (this.liveHint) this.begin();
@@ -245,7 +246,9 @@ class AvPlayer implements VideoPlayer {
         oncurrentplaytime: (ms: number) => {
           if (g0 !== this.gen) return;
           this.time = ms / 1000;
-          if (!this.started && !this.paused) this.begin();
+          // AVPlay puede avisar 0 ms una y otra vez sin mostrar nada (episodios con el índice al final, desde el
+          // principio): cuenta como empezado recién cuando el tiempo pasa de 0
+          if (!this.started && !this.paused && ms > 0) this.begin();
           this.fire('timeupdate');
         },
         onstreamcompleted: () => {
@@ -363,6 +366,21 @@ class AvPlayer implements VideoPlayer {
     if (want === 'AUDIO') this.audioTracks.forEach((o: any, i: number) => (i === n ? (o.enabled = true) : o.setOff()));
     return true;
   };
+
+  // archivo que no arranca: AVPlay queda en 0 con la pantalla en negro hasta un salto (con Continuar viendo, que salta,
+  // sí empezaba). A los 4 s y a los 10 s sin avanzar, un salto corto desde donde está
+  private nudge(g0: number) {
+    for (const [ms, step] of [[4000, 1000], [10000, 2000]]) {
+      setTimeout(() => {
+        if (g0 !== this.gen || this.started || this.paused || avOwner !== this) return;
+        try {
+          this.av.seekTo(Math.floor(this.time * 1000) + step, () => {}, () => {});
+        } catch {
+          // todavía sin poder saltar
+        }
+      }, ms);
+    }
+  }
 
   private begin() {
     this.started = true;
