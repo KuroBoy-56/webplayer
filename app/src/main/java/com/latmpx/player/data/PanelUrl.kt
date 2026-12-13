@@ -4,7 +4,6 @@ import android.util.Base64
 
 /**
  * Dirección del panel. No va en texto plano: XOR con "KURO" -> base64 -> hex.
- * Panel: https://garevynpanels.latmpx.com/master/panel/ (api en …/master/panel/api/).
  */
 object PanelUrl {
     private const val ENC =
@@ -33,9 +32,6 @@ object PanelUrl {
             else -> u.trimEnd('/') + "/api/"
         }
     }
-
-    /** Puerta pública del mismo panel por Cloudflare (el Worker la manda a /master/panel/api/). */
-    const val PUB_BASE = "https://mpxplayer.work/api/"
 
     fun api(file: String): String = apiBase + file
 }

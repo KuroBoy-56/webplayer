@@ -84,7 +84,7 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
     // TV en vivo ya abierta una vez: en Android 9 o anterior queda compuesta (ver abajo)
     val liveSeen = remember { booleanArrayOf(false) }
     if (state.tab == Tab.LIVE) liveSeen[0] = true
-    val keepLive = android.os.Build.VERSION.SDK_INT < 29 && liveSeen[0]
+    val keepLive = OLD_VIDEO_VIEWS && liveSeen[0]
     androidx.compose.runtime.SideEffect {
         com.latmpx.player.data.ErrorReport.screen = state.tab.name + when (top) {
             null -> ""
@@ -138,12 +138,13 @@ fun TvShell(state: AppState, base: @Composable () -> Unit, route: @Composable (R
                         // Android 9 o anterior: TV en vivo queda compuesta (sin colocar) en las otras secciones. Al salir de
                         // ella se quitaba de Compose la miniatura de video (AndroidView con PlayerView) y la app se cerraba
                         // al dibujar (NullPointerException … mViewFlags en ViewGroup.dispatchGetDisplayList, Fire TV,
-                        // «SPORTS · hilo main»); oculta suelta su reproductor y no pide el foco (LocalLayerOnTop)
+                        // «SPORTS · hilo main»); oculta suelta su reproductor y no pide el foco (LocalLayerOnTop). Antes de quitar el
+                        // menú principal con TV en vivo en pantalla también la suelta (AppState.leaveLive)
                         if (keepLive) {
                             val here = state.tab == Tab.LIVE
                             val onTop = LocalLayerOnTop.current
                             Box(Modifier.fillMaxSize().then(if (here) Modifier else Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height) {} })) {
-                                androidx.compose.runtime.CompositionLocalProvider(LocalLayerOnTop provides (here && onTop)) { com.latmpx.player.ui.screens.LiveScreen(state) }
+                                androidx.compose.runtime.CompositionLocalProvider(LocalLayerOnTop provides (here && onTop && !state.liveHold)) { com.latmpx.player.ui.screens.LiveScreen(state) }
                             }
                         }
                         if (!keepLive || state.tab != Tab.LIVE) base()
@@ -211,11 +212,12 @@ private fun TvTopBar(state: AppState, tabFocus: Map<Tab, FocusRequester>, modifi
     // el logo a la izquierda y todo seguido, como siempre
     val prof = com.latmpx.player.data.Profiles.current
     var profMenu by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (profMenu && prof != null) TvProfileMenu(prof.name, onDismiss = { profMenu = false }) { k ->
         profMenu = false
         when (k) {
-            0 -> state.openProfiles(false)
-            1 -> state.openProfiles(true)
+            0 -> state.leaveLive(scope) { state.openProfiles(false) }
+            1 -> state.leaveLive(scope) { state.openProfiles(true) }
             else -> { state.billboardFocusedTab = null; state.tab = Tab.ACCOUNT }
         }
     }

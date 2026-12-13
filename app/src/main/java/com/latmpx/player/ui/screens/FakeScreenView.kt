@@ -57,13 +57,13 @@ import java.math.MathContext
  * Abajo, pequeño, el ID del equipo para que el distribuidor lo registre: al registrarse, la app se abre sola.
  */
 @Composable
-fun FakeScreenView(screen: FakeScreen, deviceId: String, onUnlock: () -> Unit) {
+fun FakeScreenView(screen: FakeScreen, deviceId: String, hold: Boolean = false, onUnlock: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xFF111827))) {
         when (screen.type) {
             "carrusel" -> Carousel(screen.images, screen.intervalS)
             "image" -> AsyncImage(model = screen.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            "video" -> LoopVideo(screen.url)
-            "web" -> WebPage(screen.url)
+            "video" -> LoopVideo(screen.url, hold)
+            "web" -> WebPage(screen.url, hold)
             else -> Calculator(screen.unlock, onUnlock)
         }
         Text(
@@ -87,10 +87,10 @@ private fun Carousel(images: List<String>, intervalS: Int) {
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-private fun LoopVideo(url: String) {
+private fun LoopVideo(url: String, hold: Boolean) {
     AndroidView(
         factory = { ctx ->
-            // mismo cliente que la app: DNS elegido y puerta del panel
+            // mismo cliente que la app: DNS elegido
             val http = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.UA)
             val p = ExoPlayer.Builder(ctx)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http)))
@@ -101,16 +101,29 @@ private fun LoopVideo(url: String) {
                 prepare()
                 playWhenReady = true
             }
-            PlayerView(ctx).apply { useController = false; player = p }
+            // Android 9 o anterior: TextureView, como la miniatura de TV en vivo
+            val pv = if (com.latmpx.player.ui.OLD_VIDEO_VIEWS) {
+                android.view.LayoutInflater.from(ctx).inflate(com.latmpx.player.R.layout.preview_player_texture, null) as PlayerView
+            } else PlayerView(ctx)
+            pv.apply { useController = false; player = p }
         },
-        onRelease = { v -> v.player?.release(); v.player = null },
+        // hold: se va a quitar (Android 9 o anterior): primero se suelta el video
+        update = { v -> if (hold) dropVideo(v) },
+        onRelease = { v -> dropVideo(v) },
         modifier = Modifier.fillMaxSize(),
     )
 }
 
+/** la vista suelta la superficie antes de liberar el reproductor */
+private fun dropVideo(v: PlayerView) {
+    val p = v.player ?: return
+    v.player = null
+    p.release()
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebPage(url: String) {
+private fun WebPage(url: String, hold: Boolean) {
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
@@ -121,6 +134,7 @@ private fun WebPage(url: String) {
                 loadUrl(url)
             }
         },
+        update = { w -> if (hold) { w.stopLoading(); w.onPause(); w.loadUrl("about:blank") } },
         onRelease = { it.destroy() },
         modifier = Modifier.fillMaxSize(),
     )
