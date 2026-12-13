@@ -7,7 +7,7 @@ export type HttpResult = { code: number; body: string; ok: boolean };
 // (Hostinger / LiteSpeed) responde 403 a todo pedido que la lleve (panel sin servidores, sin carátulas ni nada).
 export const UA = 'LatMpxFireTV/1.0 (Fire TV; Vega OS)';
 
-// noDns: el panel no usa el botón DNS (tiene su puerta de Cloudflare)
+// noDns: el panel no usa el botón DNS (va solo por su dominio, https y luego http)
 type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
 // sin conexión con el DNS de la red: se prueba la IP que da el DNS elegido (botón DNS). Con «Automático» solo si

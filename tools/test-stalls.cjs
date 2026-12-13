@@ -35,3 +35,20 @@ test('3.2.9: mux lento seguido (reportes 1,3-3,7 s por segmento): cuenta solo lo
   for (const ms of [1300, 500, 1300, 1300]) n = muxSlowRun(n, ms, 100);
   assert.equal(n, 2);
 });
+
+test('3.3.2: más de 1 s de cálculo cuenta doble y uno medio lento (0,5-0,8 s) no corta la racha', () => {
+  let n = 0;
+  // reporte 3.2.9 (México): 787 / 580 / 622 / 1372 ms; con uno más lento ya pasa al modo liviano (antes hacían falta 3 seguidos)
+  for (const [ms, busy] of [[825, 787], [590, 580], [632, 622], [1696, 1372]]) n = muxSlowRun(n, ms, busy);
+  assert.equal(n, 2);
+  assert.ok(muxSlowRun(n, 900, 850) >= MUX_SLOW_RUN);
+  // alternando muy lento y medio lento: al segundo muy lento
+  n = 0;
+  for (const busy of [1100, 600, 1100]) n = muxSlowRun(n, busy, busy);
+  assert.ok(n >= MUX_SLOW_RUN);
+  // dos de más de 1 s seguidos bastan
+  assert.ok(muxSlowRun(muxSlowRun(0, 1100, 1050), 1100, 1050) >= MUX_SLOW_RUN);
+  // medio lento solo no suma, y uno normal corta la racha
+  assert.equal(muxSlowRun(0, 700, 700), 0);
+  assert.equal(muxSlowRun(2, 400, 300), 0);
+});
