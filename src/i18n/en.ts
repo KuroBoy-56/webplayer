@@ -264,7 +264,7 @@ const en = {
   "Series recientes": "Recent series",
   "Servidor": "Server",
   "Servidor:": "Server:",
-  "En este equipo el DNS cambia los servidores http; el panel pasa por Cloudflare si está bloqueado.": "On this device the DNS changes the http servers; the panel goes through Cloudflare if it is blocked.",
+  "En este equipo el DNS cambia los servidores http.": "On this device the DNS changes the http servers.",
   "Sin canal": "No channel",
   "Sin conexión": "Offline",
   "Sin información de la guía.": "No guide information.",

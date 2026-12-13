@@ -265,7 +265,7 @@ const fr: Record<Key, string> = {
   "Series recientes": "Séries récentes",
   "Servidor": "Serveur",
   "Servidor:": "Serveur :",
-  "En este equipo el DNS cambia los servidores http; el panel pasa por Cloudflare si está bloqueado.": "Sur cet appareil, le DNS change les serveurs http ; le panneau passe par Cloudflare s'il est bloqué.",
+  "En este equipo el DNS cambia los servidores http.": "Sur cet appareil, le DNS change les serveurs http.",
   "Sin canal": "Aucune chaîne",
   "Sin conexión": "Hors ligne",
   "Sin información de la guía.": "Aucune information dans le guide.",

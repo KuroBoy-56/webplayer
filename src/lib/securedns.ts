@@ -2,7 +2,7 @@
 // internet. El navegador del equipo no deja cambiar su DNS ni poner Host, así que la app resuelve el nombre del
 // servidor IPTV con DNS sobre HTTPS y, si el DNS de la red no lo encuentra, se conecta a esa IP. Solo para http
 // (https necesita el nombre para el certificado). «Automático» = el DNS de la red y, si no contesta, Cloudflare y
-// luego Google (se recuerda el que funcionó). El panel no depende de esto: pasa por la puerta de Cloudflare.
+// luego Google (se recuerda el que funcionó). El panel no depende de esto: va por su dominio.
 import { bytesToB64, utf8Encode } from './crypto';
 import { pref, read, setPref, write } from './storage';
 import type { Key } from './i18n';
