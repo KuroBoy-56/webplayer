@@ -27,6 +27,20 @@ export function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+// ya, o cuando la app vuelve a la vista (con la pestaña oculta / la app en segundo plano no se le pide nada al panel)
+export function whenVisible(): Promise<void> {
+  const d: any = (globalThis as any).document;
+  if (!d || !d.hidden) return Promise.resolve();
+  return new Promise(ok => {
+    const on = () => {
+      if (d.hidden) return;
+      d.removeEventListener('visibilitychange', on);
+      ok();
+    };
+    d.addEventListener('visibilitychange', on);
+  });
+}
+
 const ACCENTS: Record<string, string> = {
   á: 'a', à: 'a', ä: 'a', â: 'a', ã: 'a',
   é: 'e', è: 'e', ë: 'e', ê: 'e',
