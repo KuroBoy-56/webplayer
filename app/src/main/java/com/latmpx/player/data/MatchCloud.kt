@@ -131,13 +131,16 @@ object MatchCloud {
         }
     }
 
+    private val gets = Joined<Net.Resp?>()
+
     /** baja lo de la nube (5 min en memoria salvo force) */
     suspend fun refresh(force: Boolean = false) {
         val prof = Profiles.param()
         // otro perfil: lo suyo enseguida (no lo del anterior durante 5 minutos)
         if (!on || (!force && prof == atProf && System.currentTimeMillis() - at < 300_000L)) return
         atProf = prof
-        val r = withContext(Dispatchers.IO) {
+        // la fila y la campanita al abrir Inicio: un solo pedido
+        val r = gets.run(prof + "|" + lineKey()) {
             Cloud.call { t -> Net.get(url() + "?platform=" + enc(Tenant.APP) + "&token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) }
         }
         apply(r?.json())

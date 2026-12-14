@@ -93,6 +93,7 @@ fun AppRoot() {
     val state = remember { AppState().apply { if (com.latmpx.player.Lang.reopenAccount) { com.latmpx.player.Lang.reopenAccount = false; tab = Tab.ACCOUNT } } }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val booted = remember { mutableStateOf(false) }
     val alert = remember { mutableStateOf<Alerts.Alert?>(null) }
     val gate = remember { mutableStateOf(Gate.OPEN) }
@@ -248,14 +249,16 @@ fun AppRoot() {
     // Play Integrity (solo Google Play): con sesión, el panel verifica con Google que esta copia es de Google Play
     LaunchedEffect(state.session) { if (state.session != null) com.latmpx.player.data.PlayIntegrity.check(ctx) }
     // lo dudoso se le pregunta al panel en segundo plano (api/kids_rate.php), nunca esperando para mostrar la pantalla
+    // (al ritmo de PanelPace y nada con la app en segundo plano: sigue al volver)
     LaunchedEffect(state.session, Profiles.current) {
         Kids.resetPending()
+        kotlinx.coroutines.delay(2_000L)
         var rounds = 0
         while (state.session != null && Profiles.kids && rounds < 60) {
-            kotlinx.coroutines.delay(if (rounds == 0) 2_000L else 4_000L)
-            val more = runCatching { Kids.askPending() }.getOrDefault(false)
+            lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+            val wait = runCatching { Kids.askPending() }.getOrNull()
             rounds++
-            if (!more) kotlinx.coroutines.delay(30_000L)
+            kotlinx.coroutines.delay(wait ?: 30_000L)
         }
     }
     // el panel contestó 410: el perfil elegido ya no existe (eliminado en otro equipo): otra vez a la pantalla de perfiles

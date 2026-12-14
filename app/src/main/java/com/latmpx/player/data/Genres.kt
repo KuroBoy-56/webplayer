@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -76,39 +77,48 @@ object Genres {
         synchronized(pending) { pending.clear(); pending.putAll(next) }
     }
 
+    private val pace = PanelPace()
+
     /**
-     * Pregunta hasta 3 lotes de 400 (el que llama vuelve a llamar a los 15 s). Devuelve true si queda algo en la cola.
-     * Nunca el mismo título dos veces en 1 minuto.
+     * Pregunta un lote de hasta 400 (una vuelta; nunca a la vez que api/kids_rate.php). Devuelve en cuántos ms volver a
+     * llamar ([PanelPace]) o null si la cola quedó vacía. Nunca el mismo título dos veces en 1 minuto.
      */
-    suspend fun askPending(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun askPending(): Long? = withContext(Dispatchers.IO) {
         load()
+        if (synchronized(pending) { pending.isEmpty() }) return@withContext null
+        pace.left().takeIf { it > 0 }?.let { return@withContext it }
+        val now = System.currentTimeMillis() / 1000
+        val batch = synchronized(pending) {
+            synchronized(asked) { pending.entries.filter { now - (asked[it.key] ?: 0L) >= 60 }.take(400).map { it.key to it.value } }
+        }
+        // todo lo de la cola se preguntó hace menos de 1 minuto: se vuelve a mirar sin pedir nada
+        if (batch.isEmpty()) return@withContext 15_000L
+        synchronized(asked) { batch.forEach { asked[it.first] = now } }
+        val items = JSONArray().also { a -> batch.forEach { (q, x) -> a.put(Kids.ask(q, x)) } }
+        val j = PanelPace.turn.withLock {
+            Cloud.call { t -> Net.postJson(PanelUrl.api("genres.php"), JSONObject().put("token", t).put("items", items)) }
+        }?.json()
+        val map = j?.takeIf { it.optBoolean("success", false) }?.optJSONObject("r")
         var changed = false
-        for (round in 0 until 3) {
-            val now = System.currentTimeMillis() / 1000
-            val batch = synchronized(pending) {
-                synchronized(asked) { pending.entries.filter { now - (asked[it.key] ?: 0L) >= 60 }.take(400).map { it.key to it.value } }
-            }
-            if (batch.isEmpty()) break
-            synchronized(asked) { batch.forEach { asked[it.first] = now } }
-            val items = JSONArray().also { a -> batch.forEach { (q, x) -> a.put(Kids.ask(q, x)) } }
-            val r = Cloud.call { t -> Net.postJson(PanelUrl.api("genres.php"), JSONObject().put("token", t).put("items", items)) }
-            val map = r?.json()?.takeIf { it.optBoolean("success", false) }?.optJSONObject("r") ?: break
-            synchronized(pending) {
-                for ((q, x) in batch) {
-                    pending.remove(q)
-                    val v = if (map.has(q)) map.optString(q) else "wait"
-                    // "wait" (o sin respuesta): otra vez al final de la cola, sin guardarlo como sabido
-                    if (v == "wait") { pending[q] = x; continue }
-                    if (known[q]?.first != v) changed = true
-                    known[q] = v to now
-                }
+        var fresh = false
+        var all = map != null
+        if (map != null) synchronized(pending) {
+            for ((q, x) in batch) {
+                pending.remove(q)
+                val v = if (map.has(q)) map.optString(q) else "wait"
+                // "wait" (o sin respuesta): otra vez al final de la cola, sin guardarlo como sabido
+                if (v == "wait") { pending[q] = x; all = false; continue }
+                fresh = true
+                if (known[q]?.first != v) changed = true
+                known[q] = v to now
             }
         }
         if (changed) {
             save()
             withContext(Dispatchers.Main) { rev++ }
         }
-        synchronized(pending) { pending.isNotEmpty() }
+        val wait = pace.next(all, fresh, j?.optInt("retry", 0) ?: 0)
+        if (synchronized(pending) { pending.isEmpty() }) null else wait
     }
 
     /** como mucho ~30 000 títulos (se borran los más viejos) y nada vencido hace más de 30 días */
