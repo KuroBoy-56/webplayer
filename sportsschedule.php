@@ -1,7 +1,7 @@
 <?php
 include "session.php";
 include "config.php";
-/* «En vivo ahora» de Inicio (includes/sports_live.php): GET ?ajax=live, cada 30 s solo mientras Inicio está abierto.
+/* «En vivo ahora» de Inicio (includes/sports_live.php): GET ?ajax=live, cada 60 s (o el ttl del panel) solo mientras Inicio está abierto y visible.
    Siempre JSON (también con un perfil infantil o Deportes apagado: {on: false}). */
 if (($_GET['ajax'] ?? '') === 'live') {
     require_once __DIR__ . '/includes/sports_live.php';

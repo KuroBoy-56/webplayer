@@ -248,13 +248,14 @@ if ($media_cfg && $multi_audio) $extra[] = ['label' => t('¿Sin audio o no carga
             if (ph) { fd.append('play_a', ph.a); if (ph.ai != null && ph.ai >= 0) fd.append('play_ai', ph.ai); }
             if (beacon && navigator.sendBeacon) { navigator.sendBeacon('save_progress.php', fd); return; }
             fetch('save_progress.php', { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true })
-                .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) lastSent = -1, lastSave = 0; })
-                .catch(function () { lastSent = -1; lastSave = 0; }); // no se guardó: se reintenta en el siguiente aviso
+                .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) lastSent = -1; })
+                .catch(function () { lastSent = -1; }); // no se guardó: se reintenta en el siguiente aviso (60 s), no enseguida
         }
 
+        // mientras se reproduce, como mucho un aviso al panel por minuto (pausa, salida, fin y episodio siguiente: siempre)
         cfg.onTime = function (v) {
             var now = Date.now();
-            if (now - lastSave > 10000) { lastSave = now; save(v); }
+            if (now - lastSave > 60000) { lastSave = now; save(v); }
         };
         cfg.onPause = function (v) { save(v); };
         cfg.onEnded = function (v) { save(v); };

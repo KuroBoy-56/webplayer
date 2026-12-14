@@ -12,7 +12,7 @@
     if (!C || !box) return;
     var plat = document.getElementById('nfPlatWrap');
     var slider = box.querySelector('.nf-live-slider');
-    var T = C.T, CH = {}, cards = [], timer = 0, shown = false;
+    var T = C.T, CH = {}, cards = [], timer = 0, shown = false, busy = false, last = 0;
     var LAST = 'nf_live_last';
 
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -167,17 +167,22 @@
 
     function load() {
         clearTimeout(timer);
-        if (document.hidden) return;
+        // pestaña oculta o un pedido en curso: nada; al volver, como mucho uno por minuto
+        if (document.hidden || busy) return;
+        if (Date.now() - last < 60000) { timer = setTimeout(load, last + 60000 - Date.now()); return; }
+        busy = true;
+        last = Date.now();
         fetch('sportsschedule.php?ajax=live', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
             .then(function (j) {
+                busy = false;
                 var ttl = 60;
                 if (j && j.on) {
                     shown = true;
                     if (plat) plat.hidden = !platCards();
                     for (var k in j.ch) CH[k] = j.ch[k];
                     cards = j.cards || [];
-                    ttl = j.ttl || 30;
+                    ttl = j.ttl || 60;
                     render();
                 } else if (j || !shown) {
                     // sin fila (sin clave de pago, perfil infantil…) o el panel no contestó la primera vez: las plataformas
@@ -186,7 +191,7 @@
                     if (plat) plat.hidden = false;
                     if (j) ttl = j.ttl || 300;
                 }
-                if (!document.hidden) timer = setTimeout(load, ttl * 1000);
+                if (!document.hidden) timer = setTimeout(load, Math.max(60, ttl) * 1000);
             });
     }
     document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(timer); else load(); });

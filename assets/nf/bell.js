@@ -55,10 +55,17 @@
             : '<div class="none">' + esc(tr('Hoy no hay avisos de tus equipos, partidos o programas.')) + '</div>');
     }
 
+    // un pedido a la vez (si llega un cambio mientras tanto, se pide otra vez al terminar)
+    var busy = false, again = false, last = 0;
     function load() {
+        if (busy) { again = true; return; }
+        busy = true;
+        last = Date.now();
         fetch('alerts_api.php', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
             .then(function (j) {
+                busy = false;
+                if (again) { again = false; load(); return; }
                 if (!j || !j.enabled) { btn.hidden = true; return; }
                 btn.hidden = false;
                 window.NF_ALERTS = j.events || {};
@@ -78,5 +85,7 @@
     document.addEventListener('click', function (ev) { if (!box.hidden && !ev.target.closest('#nfBellWrap')) box.hidden = true; });
     window.addEventListener('nf-alerts', load);
     load();
-    setInterval(load, 120000);
+    // cada 2 min, nada con la pestaña oculta (al volver, si ya pasaron)
+    setInterval(function () { if (!document.hidden && Date.now() - last >= 60000) load(); }, 120000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - last >= 120000) load(); });
 })();

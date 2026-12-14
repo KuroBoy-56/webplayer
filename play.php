@@ -136,10 +136,11 @@ $media_cfg = $live ? null : wp_media_cfg($kind, $id, $exts, (string)($d['vlcExt'
                 if (ph) { fd.append('play_a', ph.a); if (ph.ai != null && ph.ai >= 0) fd.append('play_ai', ph.ai); }
                 if (beacon && navigator.sendBeacon) { navigator.sendBeacon(here, fd); return; }
                 fetch(here, { method: 'POST', body: fd, keepalive: true })
-                    .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) lastSent = -1, lastSave = 0; })
-                    .catch(function () { lastSent = -1; lastSave = 0; });
+                    .then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) lastSent = -1; })
+                    .catch(function () { lastSent = -1; }); // se reintenta en el siguiente aviso (60 s), no enseguida
             };
-            cfg.onTime = function (v) { var now = Date.now(); if (now - lastSave > 10000) { lastSave = now; save(v); } };
+            // como mucho un aviso por minuto mientras se reproduce (pausa, salida, fin y episodio siguiente: siempre)
+            cfg.onTime = function (v) { var now = Date.now(); if (now - lastSave > 60000) { lastSave = now; save(v); } };
             cfg.onPause = function (v) { save(v); };
             cfg.onEnded = function (v) { save(v); };
             cfg.onBeforeNext = function (v) { save(v, true); };

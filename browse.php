@@ -127,12 +127,18 @@ document.addEventListener('DOMContentLoaded', function () {
         },
         onTotal: function (n, res) {
             count.textContent = n ? <?php echo tj('{n} títulos'); ?>.replace('{n}', n.toLocaleString(window.NF_LOCALE)) : '';
-            // el panel todavía busca en TMDB los géneros de títulos cuya categoría no los dice: se vuelve a pedir
+            // el panel todavía busca en TMDB los géneros de títulos cuya categoría no los dice: se vuelve a pedir cada
+            // minuto (el panel contesta de a un lote por minuto), nunca con la pestaña oculta
             clearTimeout(gwTimer);
+            gwTimer = 0;
             var st = document.getElementById('fStatus');
             if (res && res.gwait && gwTries < 9) {
                 if (st) st.textContent = <?php echo tj('Buscando más títulos en TMDB…'); ?>;
-                gwTimer = setTimeout(function () { gwTries++; if (!grid.refresh() && st) st.textContent = ''; }, 10000);
+                var tk = gwTimer = setTimeout(function again() {
+                    if (tk !== gwTimer) return; // otra lista ya tomó su lugar
+                    if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
+                    gwTries++; if (!grid.refresh() && st) st.textContent = '';
+                }, 60000);
             } else if (st && st.textContent === <?php echo tj('Buscando más títulos en TMDB…'); ?>) {
                 st.textContent = '';
             }

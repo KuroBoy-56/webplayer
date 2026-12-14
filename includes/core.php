@@ -16,7 +16,7 @@ define('WP_UA', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (K
 define('WP_NOIMG', 'assets/nf/noposter.svg');
 define('WP_LOGO', 'assets/img/Logo.png');
 // versión de la web player (abajo a la izquierda en la pantalla de perfiles): subirla con cada cambio de la web
-define('WP_VERSION', '3.2.7');
+define('WP_VERSION', '3.2.8');
 // dominio propio por un Worker de Cloudflare (opcional, antes de todo lo que usa el dominio o la IP)
 require_once __DIR__ . '/edge.php';
 require_once __DIR__ . '/i18n.php';
@@ -259,6 +259,10 @@ function wp_cache_set($key, $data)
     if (mt_rand(1, 500) === 1) {
         // limpieza ocasional de la caché vieja
         foreach ((array)glob(wp_cache_dir('data') . '/*') as $old) {
+            if (@filemtime($old) < time() - 10 * 86400) @unlink($old);
+        }
+        // turnos de wp_panel_shared() (uno por clave: por línea y perfil, se vuelven a crear solos)
+        foreach ((array)glob(wp_cache_dir('lock') . '/*.lock') as $old) {
             if (@filemtime($old) < time() - 10 * 86400) @unlink($old);
         }
     }

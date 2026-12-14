@@ -153,7 +153,7 @@ function wp_kids_rate_q(array $it, $type)
 define('WP_KIDS_RATE_TTL', 30 * 86400);    // ok / no
 define('WP_KIDS_RATE_TTL_Q', 7 * 86400);   // '?' (TMDB no alcanza para decidir)
 define('WP_KIDS_RATE_TTL_WAIT', 120);      // 'wait': el panel todavía no le preguntó a TMDB
-define('WP_KIDS_RATE_EVERY', 15);          // segundos entre pedidos al panel (por distribuidor)
+define('WP_KIDS_RATE_EVERY', 15);          // segundos hasta la vuelta siguiente cuando el panel contestó todo
 
 /** Lo que dijo el panel: [q => [veredicto, hora]] (por distribuidor: sin clave de TMDB no hay datos de otro). */
 function wp_kids_rate_map()
@@ -203,9 +203,11 @@ function wp_kids_rate_schedule(array $need)
 
 /**
  * Los títulos sin respuesta se le piden al panel ($api: kids_rate.php o genres.php, el mismo contrato) después de
- * contestar la página (con PHP-FPM o LiteSpeed nunca la hace esperar), como mucho cada WP_KIDS_RATE_EVERY segundos por
- * distribuidor y 1200 por vez (sin cerrar la respuesta antes: 150). $need = [q => wp_rate_need()]; se juntan los de
- * películas y series de la misma página. Lo que contesta queda en «$ns|rate» y «$ns|raterev» cambia si hay algo nuevo.
+ * contestar la página (con PHP-FPM o LiteSpeed nunca la hace esperar): un lote de 400 por vuelta (sin cerrar la
+ * respuesta antes: 150) y cuándo va la siguiente lo decide wp_panel_rate_next(). Todos los visitantes salen por la IP de
+ * este hosting: un solo pedido de géneros o de clasificación a la vez (flock sin esperar: si otro ya está en eso, se
+ * usa lo guardado). $need = [q => wp_rate_need()]; se juntan los de películas y series de la misma página. Lo que
+ * contesta queda en «$ns|rate» y «$ns|raterev» cambia si hay algo nuevo.
  */
 function wp_panel_rate_schedule($api, $ns, $valid, array $need)
 {
@@ -220,9 +222,22 @@ function wp_panel_rate_schedule($api, $ns, $valid, array $need)
     $registered[$ns] = true;
     register_shutdown_function(function () use (&$pending, $api, $ns, $valid, $tc, $token) {
         wp_panel_set_tenant($tc);
-        $runKey = wp_panel_ck($ns . '|raterun', $tc);
-        if (wp_cache_get($runKey, WP_KIDS_RATE_EVERY) !== null) return; // otro pedido ya está en eso
-        wp_cache_set($runKey, time());
+        $stKey = wp_panel_ck($ns . '|ratest', $tc);
+        $st = wp_cache_get($stKey, 86400);
+        if (is_array($st) && time() < (int)($st['next'] ?? 0)) return; // todavía no le toca
+        $lock = @fopen(wp_cache_dir('lock') . '/panel_rate.lock', 'c');
+        if (!$lock) return;
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+            return;
+        }
+        $st = wp_cache_get($stKey, 86400); // el que tenía el turno pudo terminar recién
+        $st = is_array($st) ? $st : [];
+        if (time() < (int)($st['next'] ?? 0)) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            return;
+        }
         $bg = function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request');
         if (function_exists('fastcgi_finish_request')) {
             @fastcgi_finish_request();
@@ -231,34 +246,58 @@ function wp_panel_rate_schedule($api, $ns, $valid, array $need)
         }
         ignore_user_abort(true);
         @set_time_limit(90);
+        $items = [];
+        foreach (array_slice($pending[$ns], 0, $bg ? 400 : 150, true) as $q => $x) $items[] = ['q' => (string)$q] + $x;
+        $res = wp_panel_request($api, ['token' => $token, 'items' => $items], ['Authorization: Bearer ' . $token], $bg ? 25 : 8, $code);
+        $j = $res !== null ? json_decode($res, true) : null;
         $got = [];
-        $chunks = $bg ? array_slice(array_chunk($pending[$ns], 400, true), 0, 3) : [array_slice($pending[$ns], 0, 150, true)];
-        foreach ($chunks as $chunk) {
-            $items = [];
-            foreach ($chunk as $q => $x) $items[] = ['q' => (string)$q] + $x;
-            $res = wp_panel_request($api, ['token' => $token, 'items' => $items], ['Authorization: Bearer ' . $token], $bg ? 25 : 8, $code);
-            $j = $res !== null ? json_decode($res, true) : null;
-            if (!is_array($j) || empty($j['success']) || !is_array($j['r'] ?? null)) break;
-            if (!empty($j['token']) && is_string($j['token'])) $token = $j['token'];
+        if (is_array($j) && !empty($j['success']) && is_array($j['r'] ?? null)) {
             foreach ($j['r'] as $q => $v) {
                 if (is_string($v) && preg_match($valid, $v)) $got[(string)$q] = [$v, time()];
             }
         }
-        if (!$got) return;
-        $ck = wp_panel_ck($ns . '|rate', $tc);
-        $m = wp_cache_get($ck, 86400 * 60);
-        $m = is_array($m) ? $m : [];
-        $changed = false;
-        foreach ($got as $q => $vv) {
-            if ($vv[0] !== 'wait' && (!isset($m[$q]) || $m[$q][0] !== $vv[0])) $changed = true;
-            $m[$q] = $vv;
+        $failed = $res === null || $code === 429 || $code >= 500;
+        $retry = min(3600, max((int)(is_array($j) ? ($j['retry'] ?? 0) : 0), (int)($GLOBALS['wp_panel_retry_after'] ?? 0)));
+        wp_cache_set($stKey, wp_panel_rate_next($st, $failed, array_column($got, 0), $retry));
+        if ($got) {
+            $ck = wp_panel_ck($ns . '|rate', $tc);
+            $m = wp_cache_get($ck, 86400 * 60);
+            $m = is_array($m) ? $m : [];
+            $changed = false;
+            foreach ($got as $q => $vv) {
+                if ($vv[0] !== 'wait' && (!isset($m[$q]) || $m[$q][0] !== $vv[0])) $changed = true;
+                $m[$q] = $vv;
+            }
+            if (count($m) > 60000) $m = array_slice($m, -50000, null, true);
+            wp_cache_set($ck, $m);
+            if ($changed) wp_cache_set(wp_panel_ck($ns . '|raterev', $tc), (string)microtime(true));
         }
-        if (count($m) > 60000) $m = array_slice($m, -50000, null, true);
-        wp_cache_set($ck, $m);
-        if ($changed) wp_cache_set(wp_panel_ck($ns . '|raterev', $tc), (string)microtime(true));
-        // quedan pendientes (el panel sigue con TMDB): se puede volver a preguntar enseguida
-        if (in_array('wait', array_column($got, 0), true)) wp_cache_set($runKey, null);
+        flock($lock, LOCK_UN);
+        fclose($lock);
     });
+}
+
+/**
+ * Cuándo puede ir la vuelta siguiente (lo mismo que las apps): a los 15 s si el panel contestó todo; si quedó algo en
+ * «wait» o no contestó, max(60, retry) s; una vuelta sin ninguna respuesta nueva duplica esa espera (hasta 10 min, vuelve
+ * a 60 s cuando llega algo); tras un error de red, 429 o 5xx, 60, 120, 300, 600 y 900 s (o retry) más unos segundos al
+ * azar. $st = lo que devolvió la vuelta anterior ([] la primera vez); $got = los veredictos que llegaron.
+ */
+function wp_panel_rate_next(array $st, $failed, array $got, $retry, $now = null)
+{
+    $now = $now === null ? time() : (int)$now;
+    $idle = (int)($st['idle'] ?? 0);
+    if ($failed) {
+        $n = min(5, (int)($st['fail'] ?? 0) + 1);
+        return ['next' => $now + max([60, 120, 300, 600, 900][$n - 1], (int)$retry) + mt_rand(0, 15), 'fail' => $n, 'idle' => $idle];
+    }
+    $answered = count(array_diff($got, ['wait']));
+    if (!$answered) {
+        $idle = min(600, max(60, (int)$retry, $idle * 2));
+        return ['next' => $now + $idle, 'fail' => 0, 'idle' => $idle];
+    }
+    $wait = in_array('wait', $got, true) ? max(60, (int)$retry) : WP_KIDS_RATE_EVERY;
+    return ['next' => $now + $wait, 'fail' => 0, 'idle' => 0];
 }
 
 /** El catálogo de películas o series para un perfil infantil (30 min en caché por servidor y por veredictos). */

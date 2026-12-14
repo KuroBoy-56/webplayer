@@ -26,20 +26,21 @@ function wp_sports_live_allowed()
     return wp_prof_needed($s) && (string)$s['id'] !== '';
 }
 
-/** Lo que dijo el panel (25 s por distribuidor: el panel guarda 30 s); $known = lo último guardado, sin pedir nada. */
+/** Lo que dijo el panel (55 s por distribuidor: el panel manda ttl 60; un pedido a la vez, wp_panel_shared);
+ *  $known = lo último guardado, sin pedir nada. */
 function wp_panel_sports_live($known = false)
 {
     $ck = wp_panel_ck('panel|sportslive');
-    $d = wp_cache_get($ck, 25, $stale);
-    if (is_array($d)) return $d;
-    if ($known) return is_array($stale) ? $stale : null;
-    // next=1: además de los que se juegan, los próximos de las 24 h siguientes (soon: true)
-    $j = wp_panel_call('sports_live.php', ['next' => 1], 12);
-    if (is_array($j) && isset($j['enabled'])) {
-        wp_cache_set($ck, $j);
-        return $j;
+    if ($known) {
+        $d = wp_cache_get($ck, 55, $stale);
+        return is_array($d) ? $d : (is_array($stale) ? $stale : null);
     }
-    return is_array($stale) ? $stale : null;
+    $j = wp_panel_shared($ck, 55, function () {
+        // next=1: además de los que se juegan, los próximos de las 24 h siguientes (soon: true)
+        $j = wp_panel_call('sports_live.php', ['next' => 1], 12);
+        return is_array($j) && isset($j['enabled']) ? $j : null;
+    });
+    return is_array($j) ? $j : null;
 }
 
 /** La última respuesta conocida decía que hay fila: Inicio la reserva y no muestra las plataformas mientras carga. */
@@ -76,7 +77,8 @@ function wp_sports_live()
     $p = wp_panel_sports_live();
     if (!is_array($p)) return ['on' => false, 'ttl' => 60];
     if (empty($p['enabled'])) return ['on' => false, 'ttl' => max(60, min(3600, (int)($p['ttl'] ?? 3600)))];
-    $ttl = max(15, min(300, (int)($p['ttl'] ?? 30)));
+    // como mucho un pedido por minuto aunque el panel diga menos (el navegador vuelve a pedir a los ttl s)
+    $ttl = max(60, min(300, (int)($p['ttl'] ?? 60)));
     $now = time();
     $events = array_values(array_filter(is_array($p['events'] ?? null) ? $p['events'] : [], function ($e) use ($now) {
         // un próximo que «empezaba» hace más de 5 min y el livescore no trae: fuera

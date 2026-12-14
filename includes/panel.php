@@ -130,6 +130,9 @@ function wp_panel_request($endpoint, $body = null, array $headers = [], $timeout
     $headers[] = 'Accept: application/json';
     $headers[] = 'Cache-Control: no-cache';
     $headers[] = 'Pragma: no-cache';
+    // código HTTP y Retry-After del último pedido (0 = sin respuesta): los usa wp_panel_shared() para esperar
+    $GLOBALS['wp_panel_http'] = 0;
+    $GLOBALS['wp_panel_retry_after'] = 0;
     // panel caído hace menos de 1 minuto: no se espera otra vez (las páginas no se ponen lentas)
     if (wp_cache_get('panel|down', 60)) return null;
     // 1) https normal  2) https sin revisar el certificado (SSL quitado o vencido)  3) http
@@ -152,6 +155,10 @@ function wp_panel_request($endpoint, $body = null, array $headers = [], $timeout
             CURLOPT_SSL_VERIFYPEER => $t[1],
             CURLOPT_SSL_VERIFYHOST => $t[1] ? 2 : 0,
             CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_HEADERFUNCTION => function ($ch, $h) {
+                if (stripos($h, 'retry-after:') === 0) $GLOBALS['wp_panel_retry_after'] = (int)trim(substr($h, 12));
+                return strlen($h);
+            },
         ];
         if ($post !== null) {
             $opts[CURLOPT_POST] = true;
@@ -160,6 +167,7 @@ function wp_panel_request($endpoint, $body = null, array $headers = [], $timeout
         curl_setopt_array($ch, $opts);
         $res = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $GLOBALS['wp_panel_http'] = $code;
         $err = curl_errno($ch);
         $GLOBALS['wp_panel_last_error'] = $err ? $err . ' ' . curl_error($ch) : '';
         curl_close($ch);
@@ -170,6 +178,7 @@ function wp_panel_request($endpoint, $body = null, array $headers = [], $timeout
             return (string)$res;
         }
     }
+    $GLOBALS['wp_panel_http'] = 0;
     wp_cache_set('panel|down', 1);
     return null;
 }
@@ -407,6 +416,50 @@ function wp_panel_call($endpoint, $body = null, $timeout = 8)
     return null;
 }
 
+/**
+ * Pedido al panel que se repite mucho (todos los visitantes de este hosting salen por la misma IP y el hosting del panel
+ * puede bloquearla): caché en archivo de $ttl s, un solo pedido a la vez por $key (flock sin esperar: si otro ya lo
+ * está pidiendo se usa lo guardado; si no hay nada guardado, se espera a ese) y, tras un error de red, 429 o 5xx,
+ * espera creciente de 60, 120, 300, 600 y 900 s (o lo que diga Retry-After) con lo guardado. $fetch() devuelve lo que
+ * se guarda o null.
+ */
+function wp_panel_shared($key, $ttl, callable $fetch)
+{
+    $d = wp_cache_get($key, $ttl, $stale);
+    if ($d !== null) return $d;
+    $bk = $key . '|wait';
+    $bo = wp_cache_get($bk, 86400);
+    if (is_array($bo) && time() < (int)($bo['until'] ?? 0)) return $stale;
+    $lock = @fopen(wp_cache_dir('lock') . '/' . md5($key) . '.lock', 'c');
+    if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) {
+        if ($stale !== null) {
+            fclose($lock);
+            return $stale;
+        }
+        flock($lock, LOCK_EX);
+    }
+    $d = wp_cache_get($key, $ttl, $stale); // el que tenía el turno ya lo trajo
+    if ($d === null) {
+        $GLOBALS['wp_panel_http'] = -1;
+        $GLOBALS['wp_panel_retry_after'] = 0;
+        $d = $fetch();
+        $http = (int)$GLOBALS['wp_panel_http'];
+        if ($d !== null) {
+            wp_cache_set($key, $d);
+            if ($bo) wp_cache_set($bk, null);
+        } elseif ($http === 0 || $http === 429 || $http >= 500) {
+            $n = min(5, (int)($bo['n'] ?? 0) + 1);
+            $wait = max([60, 120, 300, 600, 900][$n - 1], min(3600, (int)$GLOBALS['wp_panel_retry_after']));
+            wp_cache_set($bk, ['n' => $n, 'until' => time() + $wait + mt_rand(0, 15)]);
+        }
+    }
+    if ($lock) {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+    return $d !== null ? $d : $stale;
+}
+
 /* ------------------------------------------------------------------ */
 /* Seguir viendo y favoritos (en el panel, nada local)                  */
 /* ------------------------------------------------------------------ */
@@ -429,14 +482,24 @@ function wp_panel_userdata($refresh = false)
 {
     static $memo = null;
     if ($memo !== null && !$refresh) return $memo;
-    // parámetro único: ninguna caché del hosting puede devolver un progreso viejo; «profile» = el perfil elegido
+    // parámetro único: ninguna caché HTTP del hosting puede devolver un progreso viejo; «profile» = el perfil elegido
     // (includes/profiles.php; sin él, el principal)
     $pid = wp_prof_id();
-    // &play=1: cada avance trae «play», el idioma de audio elegido para el título en cualquier equipo (Roku, Vega…;
-    // docs/AVANCE-COMPARTIDO.md del panel)
-    $j = wp_panel_call('progress.php?v=2&play=1' . ($pid !== '' ? '&profile=' . rawurlencode($pid) : '') . '&_=' . str_replace('.', '', (string)microtime(true)), null, 6);
-    // el perfil se eliminó en otro equipo: la próxima página vuelve a «¿Quién está viendo?»
-    if ($j === null && $pid !== '' && (int)($GLOBALS['wp_panel_code'] ?? 0) === 410) wp_prof_gone();
+    // 20 s por línea y perfil (varias páginas o precargas seguidas = un pedido); lo que guarda este navegador lo borra
+    // (wp_panel_post) y la próxima página lo vuelve a pedir
+    $ck = wp_panel_ud_key();
+    if ($refresh) wp_cache_set($ck, null);
+    $j = wp_panel_shared($ck, 20, function () use ($pid) {
+        // &play=1: cada avance trae «play», el idioma de audio elegido para el título en cualquier equipo (Roku, Vega…;
+        // docs/AVANCE-COMPARTIDO.md del panel)
+        $j = wp_panel_call('progress.php?v=2&play=1' . ($pid !== '' ? '&profile=' . rawurlencode($pid) : '') . '&_=' . str_replace('.', '', (string)microtime(true)), null, 6);
+        // el perfil se eliminó en otro equipo: la próxima página vuelve a «¿Quién está viendo?» (sin su copia vieja)
+        if ($j === null && $pid !== '' && (int)($GLOBALS['wp_panel_code'] ?? 0) === 410) {
+            wp_prof_gone();
+            return [];
+        }
+        return $j;
+    });
     wp_panel_remember_tmdb($j);
     // línea DEMO (el panel la marca también aquí): se recuerda en la sesión
     if (is_array($j) && !empty($j['demo'])) wp_panel_set_demo(true);
@@ -449,6 +512,13 @@ function wp_panel_userdata($refresh = false)
         'favorites' => (!$demo && is_array($j) && is_array($j['favorites'] ?? null)) ? $j['favorites'] : [],
     ];
     return $memo;
+}
+
+/** Clave de la caché de Continuar viendo y Mi lista (wp_panel_userdata): por línea y perfil. */
+function wp_panel_ud_key()
+{
+    $u = wp_user();
+    return wp_panel_ck('ud|' . md5(strtolower($u['username']) . '@' . strtolower($u['server']) . '|' . wp_prof_id()));
 }
 
 function wp_panel_post($action, array $data)
@@ -466,6 +536,8 @@ function wp_panel_post($action, array $data)
     }
     if (is_array($j) && empty($j['success'])) $GLOBALS['wp_panel_last_error'] = 'respuesta: ' . substr(json_encode($j, JSON_UNESCAPED_UNICODE), 0, 120);
     elseif ($j === null && empty($GLOBALS['wp_panel_last_error'])) $GLOBALS['wp_panel_last_error'] = 'sin respuesta o token rechazado';
+    // cambió Continuar viendo o Mi lista: la próxima página lo pide al panel
+    if (is_array($j) && !empty($j['success'])) wp_cache_set(wp_panel_ud_key(), null);
     return is_array($j) && !empty($j['success']);
 }
 
@@ -628,12 +700,9 @@ function wp_panel_epg(array $channels, $ttl = 900)
 function wp_panel_sports()
 {
     // cada distribuidor elige sus deportes: caché por número
-    $data = wp_cache_get(wp_panel_ck('panel|sports|' . wp_lang()), 600, $stale);
-    if (is_array($data)) return $data;
-    $j = wp_panel_call('sports.php', null, 12);
-    if (is_array($j) && is_array($j['events'] ?? null)) {
-        wp_cache_set(wp_panel_ck('panel|sports|' . wp_lang()), $j);
-        return $j;
-    }
-    return is_array($stale) ? $stale : ['events' => []];
+    $j = wp_panel_shared(wp_panel_ck('panel|sports|' . wp_lang()), 600, function () {
+        $j = wp_panel_call('sports.php', null, 12);
+        return is_array($j) && is_array($j['events'] ?? null) ? $j : null;
+    });
+    return is_array($j) ? $j : ['events' => []];
 }

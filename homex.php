@@ -45,7 +45,7 @@ try { if (localStorage.getItem(<?php echo json_encode(wp_sports_live_plat_key())
 <script src="assets/nf/prefs.js?v=1"></script>
 <script>/* Deporte preferido y Eventos favoritos elegidos en la TV o el celular (nube del panel): la fila filtra con eso */
 if (window.NFPrefs) NFPrefs.pull(window.NF_LIVE.key, function (changed) { if (changed) window.dispatchEvent(new Event('nf-prefs')); });</script>
-<script src="assets/nf/live.js?v=4" defer></script>
+<script src="assets/nf/live.js?v=5" defer></script>
 <?php else: ?>
 <?php echo wp_platform_tiles(); ?>
 <?php endif; ?>

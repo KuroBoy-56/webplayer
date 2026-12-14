@@ -1,6 +1,6 @@
 <?php
-// Explorar con los géneros de TMDB del panel (includes/genre_rate.php) y el login que ya no adivina https en una IP
-// (includes/xt_client.php). Datos falsos en la caché, con un distribuidor y un servidor inventados (se borran al final).
+// Explorar con los géneros de TMDB del panel (includes/genre_rate.php), el login que ya no adivina https en una IP
+// (includes/xt_client.php) y los pedidos de fondo al panel sin repetirse (wp_panel_rate_next, wp_panel_shared). Datos falsos en la caché, con un distribuidor y un servidor inventados (se borran al final).
 // Uso: php tools/genre_rate_test.php
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../includes/core.php';
@@ -75,6 +75,67 @@ $ok($c[0]['u'] === ['http://193.135.174.111:8080'], 'con la web en http, la IP s
 // el login que entra por el hosting ya no manda el aviso al panel
 $login = file_get_contents(__DIR__ . '/../login.php');
 $ok(strpos($login, 'no pudo probar el usuario directo') === false, 'login.php ya no reporta cuando el hosting entró');
+
+// menos pedidos al panel (la IP del hosting): cuándo va la vuelta siguiente de genres.php / kids_rate.php
+$t0 = 1000000;
+$s = wp_panel_rate_next([], false, ['terror', ''], 0, $t0);
+$ok($s['next'] === $t0 + 15, 'el panel contestó todo: la vuelta siguiente a los 15 s');
+$s = wp_panel_rate_next([], false, ['terror', 'wait'], 60, $t0);
+$ok($s['next'] === $t0 + 60, 'quedó algo en «wait»: max(60, retry) s');
+$w = [];
+$s = [];
+foreach ([['wait'], ['wait'], [], ['wait'], ['wait'], ['wait']] as $g) {
+    $s = wp_panel_rate_next($s, false, $g, 60, $t0);
+    $w[] = $s['next'] - $t0;
+}
+$ok($w === [60, 120, 240, 480, 600, 600], 'sin nada nuevo la espera se duplica, hasta 10 min (' . implode(',', $w) . ')');
+$s = wp_panel_rate_next($s, false, ['ok', 'wait'], 60, $t0);
+$ok($s['next'] === $t0 + 60 && $s['idle'] === 0, 'llega algo nuevo: vuelve a 60 s');
+$w = [];
+$s = [];
+for ($i = 0; $i < 6; $i++) {
+    $s = wp_panel_rate_next($s, true, [], 0, $t0);
+    $w[] = $s['next'] - $t0;
+}
+$base = [60, 120, 300, 600, 900, 900];
+$okW = true;
+foreach ($w as $i => $x) $okW = $okW && $x >= $base[$i] && $x <= $base[$i] + 15;
+$ok($okW, 'error de red, 429 o 5xx: 60, 120, 300, 600, 900 s más unos segundos al azar (' . implode(',', $w) . ')');
+$ok(wp_panel_rate_next($s, false, ['ok'], 0, $t0)['fail'] === 0, 'una respuesta buena borra los errores');
+$ok(wp_panel_rate_next([], true, [], 1800, $t0)['next'] >= $t0 + 1800, 'Retry-After más largo que la espera: se respeta');
+
+// wp_panel_shared: un pedido a la vez (si otro ya está, lo guardado) y espera tras un 5xx
+$k = 'test|shared|' . getmypid();
+$keys[] = $k;
+$keys[] = $k . '|wait';
+$calls = 0;
+$fail = function () use (&$calls) { $calls++; $GLOBALS['wp_panel_http'] = 503; return null; };
+$r1 = wp_panel_shared($k, 60, $fail);
+$r2 = wp_panel_shared($k, 60, $fail);
+$bo = wp_cache_get($k . '|wait', 86400);
+$ok($r1 === null && $r2 === null && $calls === 1 && $bo['n'] === 1 && $bo['until'] - time() >= 59, '5xx: no se vuelve a pedir hasta que pasen 60 s');
+wp_cache_set($k . '|wait', null);
+wp_cache_set($k, ['v' => 1]);
+touch(wp_cache_dir('data') . '/' . md5($k) . '.json', time() - 120);
+$lockF = wp_cache_dir('lock') . '/' . md5($k) . '.lock';
+$fp = fopen($lockF, 'c');
+flock($fp, LOCK_EX);
+$get = function () use (&$calls) { $calls++; $GLOBALS['wp_panel_http'] = 200; return ['v' => 2]; };
+$r = wp_panel_shared($k, 60, $get);
+$ok($r === ['v' => 1] && $calls === 1, 'otro ya lo está pidiendo: se usa lo guardado, sin otro pedido');
+flock($fp, LOCK_UN);
+fclose($fp);
+$r = wp_panel_shared($k, 60, $get);
+$r2 = wp_panel_shared($k, 60, $get);
+$ok($r === ['v' => 2] && $r2 === ['v' => 2] && $calls === 2, 'libre: se pide una vez y se guarda');
+@unlink($lockF);
+
+// Continuar viendo y Mi lista: varias páginas o precargas seguidas (20 s) = un pedido a progress.php
+$udk = wp_panel_ud_key();
+$keys[] = $udk;
+wp_cache_set($udk, ['progress' => ['Titulo' => ['current_time' => 50]], 'favorites' => []]);
+$ok(isset(wp_panel_userdata()['progress']['Titulo']), 'lo guardado hace menos de 20 s se usa sin preguntar al panel');
+$ok(!isset(wp_panel_userdata(true)['progress']['Titulo']) && wp_cache_get($udk, 20) === null, 'estado.php (refresh) no usa lo guardado: pregunta otra vez');
 
 foreach ($keys as $k) @unlink(wp_cache_dir('data') . '/' . md5($k) . '.json');
 echo $fails ? "\n$fails falla(s)\n" : "\ntodo ok\n";

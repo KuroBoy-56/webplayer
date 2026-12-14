@@ -15,6 +15,7 @@ function wp_prof_needed(array $s) { return !empty($s['on']) && (int)$s['max'] > 
 function wp_panel_ck($k) { return $k; }
 function wp_cache_get($k, $ttl, &$stale = null) { $stale = null; return $GLOBALS['cache'][$k] ?? null; }
 function wp_cache_set($k, $v) { $GLOBALS['cache'][$k] = $v; }
+function wp_panel_shared($k, $ttl, $fetch) { $d = wp_cache_get($k, $ttl); if ($d === null && ($d = $fetch()) !== null) wp_cache_set($k, $d); return $d; }
 function wp_panel_call($ep, $body = null, $t = 8) {
     $GLOBALS['calls']++;
     if ($ep === 'sports_live.php') $GLOBALS['body'] = $body;
@@ -52,7 +53,7 @@ $GLOBALS['ixw'] = null;
 spm_resolve([['k' => '2', 'h' => 'Club Uno', 'a' => 'Club Dos', 'lg' => 'UEFA Champions League', 'ev' => '', 'tv' => []]], true, spm_rules($GLOBALS['panel']), function () { return spm_index(spm_rules($GLOBALS['panel'])); });
 $r = wp_sports_live();
 $ids = array_map(function ($c) { return $c['id']; }, $r['cards']);
-$ok($r['on'] === true && $r['ttl'] === 30, 'con perfiles y clave de pago: fila, cada 30 s');
+$ok($r['on'] === true && $r['ttl'] === 60, 'con perfiles y clave de pago: fila, cada 60 s (el panel dice 30: como mucho uno por minuto)');
 $ok($ids === ['1', '3'], 'solo partidos con un canal exacto de la lista (sin canal, no sale): ' . json_encode($ids));
 $c1 = $r["cards"][0];
 $ok($c1['best'] === '10' && $c1['opts'][0] === ['10', 'tv', 'ESPN 2'], 'primero el canal que lo transmite (ESPN 2 -> MX: ESPN 2 HD)');
