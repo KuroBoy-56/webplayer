@@ -1,6 +1,7 @@
 package com.latmpx.player.ui.screens
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -124,6 +125,7 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
     }
     val plat = platforms.find { it.key == platform }
     val gen = Platforms.genres.find { it.first == genre }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     // géneros de TMDB de todo el tipo visible en segundo plano: primero la plataforma o carpeta abierta, después el resto
     androidx.compose.runtime.LaunchedEffect(typed, cat, plat?.key) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -134,7 +136,11 @@ fun TvExploreScreen(state: AppState, init: Route.ExploreAt? = null) {
             }
             Genres.want(first + typed)
         }
-        while (runCatching { Genres.askPending() }.getOrDefault(false)) kotlinx.coroutines.delay(15_000L)
+        // un lote por vuelta al ritmo de PanelPace; nada con la app en segundo plano (sigue al volver)
+        while (true) {
+            lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+            kotlinx.coroutines.delay(runCatching { Genres.askPending() }.getOrNull() ?: break)
+        }
     }
     // filtrar y ordenar todo el catálogo en segundo plano (la vista de siempre ya viene armada desde Inicio): la lupa abre al momento
     val key = ExploreCache.key(state.movies, state.series, mCats, sCats, type, cat, catKind, gen?.first, if (gen != null) Genres.rev else 0, plat?.key, query, sort)

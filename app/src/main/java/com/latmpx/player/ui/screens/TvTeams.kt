@@ -56,6 +56,7 @@ import com.latmpx.player.ui.theme.NfGray2
 import com.latmpx.player.ui.theme.NfRed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -182,8 +183,11 @@ fun TvBellButton(state: com.latmpx.player.ui.AppState) {
     val msgs = BellHub.msgs
     var open by remember { mutableStateOf(false) }
     val prof = Profiles.current?.id.orEmpty()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(prof, state.tab, state.stack.size, state.refresh) {
         while (true) {
+            // nada con la app en segundo plano (al volver, state.refresh la vuelve a mirar)
+            lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
             if (BellHub.prof != prof || System.currentTimeMillis() - BellHub.loadedAt > 60_000) runCatching { BellHub.load(prof) }
             delay(600_000L)
         }
