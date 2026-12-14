@@ -4,8 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -89,11 +91,22 @@ object Cloud {
 
     /* ---------- carga ---------- */
 
+    private var loading: Deferred<Unit>? = null
+    private var loadingProf = ""
+
+    /** un pedido igual ya en curso (mismo perfil, p. ej. al abrir y al volver a la app a la vez): se usa ese */
     suspend fun load() {
-        // demo: no hay "Continuar viendo" ni "Mi lista"
-        if (Store.demo) { withContext(Dispatchers.Main) { synchronized(lock) { progress.clear(); favs.clear() }; rev++ }; return }
         // perfiles: Continuar viendo y Mi lista del perfil elegido (sin profile, los del principal)
         val prof = Profiles.param()
+        val d = synchronized(lock) {
+            loading?.takeIf { it.isActive && loadingProf == prof } ?: io.async { fetch(prof) }.also { loading = it; loadingProf = prof }
+        }
+        d.await()
+    }
+
+    private suspend fun fetch(prof: String) {
+        // demo: no hay "Continuar viendo" ni "Mi lista"
+        if (Store.demo) { withContext(Dispatchers.Main) { synchronized(lock) { progress.clear(); favs.clear() }; rev++ }; return }
         val r = call { t -> Net.get(api() + "?v=2&play=1&token=" + enc(t) + (if (prof.isNotEmpty()) "&profile=" + enc(prof) else "")) } ?: return
         // 410: ese perfil ya no existe (eliminado en otro equipo o la línea bajó de conexiones): a la pantalla de perfiles
         if (r.code == 410) { Profiles.onGone(prof); return }
@@ -117,7 +130,7 @@ object Cloud {
     }
 
     fun clear() {
-        synchronized(lock) { progress.clear(); favs.clear(); lastSent.clear() }
+        synchronized(lock) { progress.clear(); favs.clear(); lastSent.clear(); loading = null }
         bump()
     }
 
@@ -167,7 +180,7 @@ object Cloud {
     }
 
     /**
-     * Guarda la posición. Se envía al panel como máximo cada 30 s por título salvo con force
+     * Guarda la posición. Se envía al panel como máximo cada 60 s por título salvo con force
      * (pausa, salida del reproductor). Al 95 % se borra, igual que la web.
      */
     /** audioPicked: el usuario eligió el idioma (p.audio) en este equipo; se manda como «play.a» */
@@ -183,7 +196,7 @@ object Cloud {
             stale.forEach { progress.remove(it); deleteRemote(it) }
             progress.remove(p.title)
             if (!done) progress[p.title] = p.copy(updated = now)
-            val go = done || force || now - (lastSent[p.title] ?: 0L) >= 30_000
+            val go = done || force || now - (lastSent[p.title] ?: 0L) >= 60_000
             if (go) lastSent[p.title] = now
             go
         }

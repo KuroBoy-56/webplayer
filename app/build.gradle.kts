@@ -22,8 +22,8 @@ android {
         applicationId = "com.latmpx.player"
         minSdk = 23
         targetSdk = 36
-        versionCode = 67
-        versionName = "1.9.2"
+        versionCode = 68
+        versionName = "1.9.3"
         buildConfigField("String", "PANEL_MASTER_KEY", "\"$panelMasterKey\"")
     }
 

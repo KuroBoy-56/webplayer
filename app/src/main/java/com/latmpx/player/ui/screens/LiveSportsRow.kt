@@ -80,7 +80,7 @@ internal class LiveCard(val e: SportEvent, val m: SportMatch)
 /**
  * Partidos EN VIVO de Inicio (en el lugar de «Plataformas»), solo con perfiles activos (nunca en un perfil infantil), con
  * Deportes del distribuidor encendido y con una clave de pago de TheSportsDB en el panel (api/sports_live.php). Se pide
- * cada 30 s mientras Inicio se ve. Solo salen los partidos con al menos un canal que el cliente tiene: el que lo
+ * cada 60 s (el "ttl" del panel, nunca menos) mientras Inicio se ve. Solo salen los partidos con al menos un canal que el cliente tiene: el que lo
  * transmite, el de la guía del panel (api/sports_epg.php) o el de los equipos / nombre del evento, siempre un canal real
  * de su servidor IPTV. Con «Deporte preferido» (Ajustes), solo ese deporte.
  * enabled = false: la fila no existe y vuelve «Plataformas».
@@ -100,7 +100,7 @@ internal fun rememberLiveSports(state: AppState): LiveSports {
             // solo con Inicio a la vista (en segundo plano o en el reproductor no se pregunta)
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
             SportsLive.load()?.let { data = it }
-            delay((data?.ttl ?: 30) * 1000L)
+            delay((data?.ttl ?: 60) * 1000L)
         }
     }
     val d = data
@@ -116,6 +116,8 @@ internal fun rememberLiveSports(state: AppState): LiveSports {
     val epgMap by produceState<Map<String, List<String>>>(emptyMap(), chans) {
         val c = chans ?: return@produceState
         while (true) {
+            // con la app en segundo plano no se pregunta: sigue al volver
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
             val list = withContext(Dispatchers.Default) { Sports.epgChannels(c.prepared, c.cats) }
             runCatching { SportsPanel.epg(list) }.getOrNull()?.let { value = it }
             delay(300_000L)
