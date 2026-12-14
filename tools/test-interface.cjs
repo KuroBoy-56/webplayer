@@ -678,12 +678,16 @@ test('3.3.0: Inicio recién cargado monta 2 filas y lo demás de a poco; el fond
   assert.match(browse, /setTimeout\(run, settleLeft\(\) \? SETTLE_STEP : 120\)/);
   assert.match(browse, /const id = setTimeout\(\(\) => heroArtList\(/);
   const chain = fs.readFileSync(require.resolve('../src/components/ChainImage.tsx'), 'utf8');
-  assert.match(chain, /takeImageSlot\(\(\) => setReady\(true\)\)/);
+  assert.match(chain, /takeImageSlot\(\(\) => \{\s*shown\.current = true;\s*setReady\(true\);/);
+  // 3.3.6: una pantalla tapada (Inicio debajo de la ficha) no pide turno para imágenes nuevas: la que se ve va primero
+  assert.match(chain, /if \(off \|\| !uri \|\| shown\.current \|\| behind\) return;/);
+  assert.match(chain, /\}, \[uri, off, behind\]\);/);
   const prof = fs.readFileSync(require.resolve('../src/screens/Profiles.tsx'), 'utf8');
   assert.match(prof, /hls\.length && !entering \? <BackdropSlides/);
   assert.match(prof, /catalog\.explore\('all', 'recent', '', '', ''\);\s*\} catch \{[^}]*\}\s*\}, 6000\)/);
   const app = fs.readFileSync(require.resolve('../src/App.tsx'), 'utf8');
   assert.match(app, /loadCloud\(60000\)/);
+  assert.match(app, /<Behind\.Provider value=\{!active\}>/);
 });
 
 test('películas: el principio del archivo se pide en dos partes (cabecera y video) y cualquier lectura dentro sale de ahí', async () => {

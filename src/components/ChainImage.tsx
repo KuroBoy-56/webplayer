@@ -13,6 +13,10 @@ import { takeImageSlot } from '../lib/imagegate';
 // video (Vega cierra la app al pasar de 420 MB). Al cerrar el reproductor vuelven a dibujarse
 export const ImagesOff = createContext(false);
 export const useImagesOff = () => useContext(ImagesOff);
+// 3.3.6: true en las pantallas tapadas por otra (Inicio debajo de la ficha). Lo ya dibujado se queda, pero ninguna imagen
+// nueva pide su turno hasta que la pantalla se vea: al cerrar el reproductor, Inicio (debajo de la ficha) pedía de golpe
+// todas sus carátulas, se ponía primero en la fila (imagegate) y la ficha que se estaba viendo quedaba sin ninguna
+export const Behind = createContext(false);
 
 export const ChainImage = memo(function ChainImage({ sources, style, resizeMode, blurRadius }: { sources: string[]; style: StyleProp<ImageStyle>; resizeMode?: ImageResizeMode; blurRadius?: number }) {
   const sig = sources.join('\n');
@@ -21,18 +25,26 @@ export const ChainImage = memo(function ChainImage({ sources, style, resizeMode,
   useEffect(() => setI(firstSource(sources)), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const uri = sources[i];
   const off = useImagesOff();
+  const behind = useContext(Behind);
   const [ready, setReady] = useState(false);
+  const shown = useRef(false);
   const release = useRef<(() => void) | null>(null);
   useEffect(() => {
+    shown.current = false;
     setReady(false);
-    if (off || !uri) return;
-    const rel = takeImageSlot(() => setReady(true));
+  }, [uri, off]);
+  useEffect(() => {
+    if (off || !uri || shown.current || behind) return;
+    const rel = takeImageSlot(() => {
+      shown.current = true;
+      setReady(true);
+    });
     release.current = rel;
     return () => {
       release.current = null;
       rel();
     };
-  }, [uri, off]);
+  }, [uri, off, behind]);
   useEffect(() => {
     loaded.current = false;
     // (sin dibujarse no se espera ninguna: no se pasa a otra dirección por no cargar)

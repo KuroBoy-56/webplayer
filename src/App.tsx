@@ -35,7 +35,7 @@ import { bbClose, bbStep } from './lib/blackbox';
 import { startRunTrace, setRunTraceActive, traceRoute, traceMemoryWarning, traceAway, noteAwayExit } from './lib/runtrace';
 import { awayAction, AWAY_MS } from './lib/away';
 import { dropReturn, stopLivePreview, waitPlayersClosed } from './player/preview-session';
-import { ImagesOff } from './components/ChainImage';
+import { Behind, ImagesOff } from './components/ChainImage';
 import { clearImageMemory } from './lib/imagememory';
 import { clearImageSources } from './lib/images';
 import { catalog } from './data/catalog';
@@ -445,6 +445,7 @@ function App() {
               return (
                 <View key={i + r.name} style={[StyleSheet.absoluteFill, !active && s.hidden]}>
                   <ImagesOff.Provider value={underPlayer}>
+                  <Behind.Provider value={!active}>
                   <ScreenGuard
                     onError={(e, where) => {
                       const msg = String((e as any)?.message || e || 'Error');
@@ -454,6 +455,7 @@ function App() {
                   >
                     <Screen route={r} active={active} />
                   </ScreenGuard>
+                  </Behind.Provider>
                   </ImagesOff.Provider>
                 </View>
               );
