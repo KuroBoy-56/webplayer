@@ -3,8 +3,9 @@ import Combine
 
 /**
  * Géneros de TMDB para Explorar (api/genres.php del panel: el mismo pedido, token y clave de título que api/kids_rate.php).
- * Un título de la carpeta «Netflix» entra en «Terror» si TMDB dice que es de terror. Cola en segundo plano: lotes de 400,
- * como mucho 3 lotes cada 15 s; lo que vuelve «wait» se pide otra vez al final de la cola. Se guarda por distribuidor.
+ * Un título de la carpeta «Netflix» entra en «Terror» si TMDB dice que es de terror. Cola en segundo plano: un lote de 400
+ * por vuelta al ritmo de PanelPace (nunca a la vez que kids_rate.php, nada con la app en segundo plano); lo que vuelve
+ * «wait» se pide otra vez al final de la cola. Se guarda por distribuidor.
  */
 final class Genres: ObservableObject {
     static let shared = Genres()
@@ -111,50 +112,54 @@ final class Genres: ObservableObject {
     }
 
     private static func pump() async {
-        // tope de vueltas (15 min): lo que quede sigue en la cola y sale con el próximo request
-        for round in 0..<60 {
-            if round > 0 { try? await Task.sleep(nanoseconds: 15_000_000_000) }
-            var changed = false
-            for _ in 0..<3 {
-                let now = Int(Date().timeIntervalSince1970)
-                let batch: [JObj] = lock.locked { () -> [JObj] in
-                    let qs = Array(order.prefix(400))
-                    order.removeFirst(qs.count)
-                    return qs.compactMap { q -> JObj? in asked[q] = now; return queue.removeValue(forKey: q) }
-                }
-                if batch.isEmpty { break }
-                if await send(batch) { changed = true }
+        var pace = PanelPace()
+        var wait: Double = 0
+        // hasta vaciar la cola (un lote sin respuesta se suelta; solo vuelve lo que el panel contestó «wait»)
+        while true {
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+            let now = Int(Date().timeIntervalSince1970)
+            let batch: [JObj] = lock.locked { () -> [JObj] in
+                let qs = Array(order.prefix(400))
+                order.removeFirst(qs.count)
+                return qs.compactMap { q -> JObj? in asked[q] = now; return queue.removeValue(forKey: q) }
             }
+            if batch.isEmpty { break }
+            let (r, changed) = await PanelPace.turn { await send(batch) }
             if changed {
                 save()
                 await MainActor.run { Genres.shared.rev += 1 }
             }
             if lock.locked({ order.isEmpty }) { break }
+            wait = pace.next(r)
         }
         lock.locked { running = false }
         start() // llegó algo mientras se cerraba
     }
 
-    /** true si llegó algún género nuevo; sin respuesta el lote se suelta (se vuelve a pedir al abrir Explorar) */
-    private static func send(_ batch: [JObj]) async -> Bool {
+    /** lo que contestó el panel y si llegó algún género nuevo; sin respuesta el lote se suelta (se vuelve a pedir al abrir
+     *  Explorar) */
+    private static func send(_ batch: [JObj]) async -> (PaceReply, Bool) {
         let r = await Cloud.shared.call { t in await Net.postJson(PanelUrl.api("genres.php"), ["token": t, "items": batch]) }
-        guard let j = r?.json(), j.b("success"), let map = j.o("r") else { return false }
+        guard let j = r?.json(), j.b("success"), let map = j.o("r") else { return (PaceReply(), false) }
         let now = Int(Date().timeIntervalSince1970)
         var changed = false
+        var reply = PaceReply(ok: true, retry: j.i("retry"))
         lock.locked {
             for o in batch {
                 guard let q = o["q"] as? String, let v = map[q] as? String else { continue }
                 if v == "wait" {
+                    reply.waits += 1
                     if queue[q] == nil { order.append(q) }
                     queue[q] = o
                     continue
                 }
+                reply.fresh += 1
                 if known[q]?.v != v { changed = true }
                 known[q] = (v, now)
             }
             if changed { gen += 1 }
         }
-        return changed
+        return (reply, changed)
     }
 
     /** guarda lo vigente, como mucho 30000 (las más nuevas) */

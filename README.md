@@ -4,6 +4,14 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.3.1 (menos pedidos al panel)
+
+- **1.3.1 — Menos pedidos al panel, para que el hosting no bloquee la IP del cliente** (lo que se ve no cambia):
+  - **Géneros de Explorar (`api/genres.php`) y filtro infantil (`api/kids_rate.php`):** un solo lote de 400 por vuelta (antes hasta 3 cada 15 s); si el panel contestó todo, la siguiente a los 15 s; con «wait», error o sin respuesta, `max(60, retry)` s; una vuelta sin nada nuevo duplica la espera hasta 10 min. Nunca los dos a la vez y nada con la app en segundo plano (`PanelPace.swift`).
+  - **«En vivo ahora» (`api/sports_live.php`):** cada `ttl` del panel, nunca menos de 60 s (antes 30), y nada con la app en segundo plano (tampoco la bajada de preferencias de la nube).
+  - **Continuar viendo:** mientras se ve, el avance va al panel como mucho cada 60 s por título (antes 30 en VLC y 10 en el reproductor de iOS); cerrar, terminar, pausar en VLC y cambiar de capítulo lo siguen mandando al momento.
+  - **Pedidos iguales a la vez:** Continuar viendo / Mi lista (`progress.php`) y la nube de avisos (`alerts.php`) al abrir la app, volver a ella o abrir Inicio usan el pedido que ya está en curso (`Inflight` en `Net.swift`).
+
 ## Novedades de la 1.3.0 (el panel solo por su dominio)
 
 - **1.3.0 — Sin puerta pública:** la app ya no usa la puerta pública de Cloudflare (`mpxplayer.work`, que es solo para que los revendedores entren al panel): todo lo del panel (API, imágenes de su caché y video de su motor) va únicamente por el dominio propio del panel guardado cifrado en `PanelUrl.swift`. Una puerta recordada por la 1.2.8–1.2.9 se ignora. El texto del selector de DNS ya no dice que el panel pasa por Cloudflare (`Net.exec`, `PanelImg`, `StreamEngine`). Lo de las 1.2.6 y 1.2.8 sobre la puerta de Cloudflare ya no vale.

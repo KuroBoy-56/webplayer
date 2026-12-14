@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         CacheClear.selfCheck()
         PanelImg.selfCheck()
         SecureDns.selfCheck()
+        PanelPace.selfCheck()
         #endif
         ErrorReport.boot()
         Integrity.check()

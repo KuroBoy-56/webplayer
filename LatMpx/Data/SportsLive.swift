@@ -40,7 +40,8 @@ final class SportsLive: ObservableObject {
     static func load() async -> LiveData? {
         guard let j = await Cloud.shared.call({ t in await Net.get(PanelUrl.api("sports_live.php") + "?soon=1&next=1&token=" + urlEnc(t)) })?.json() else { return nil }
         let t = j.i("ttl")
-        let ttl = min(3600, max(15, t == 0 ? 30 : t))
+        // el «ttl» del panel, nunca menos de 60 s (menos pedidos al hosting)
+        let ttl = min(3600, max(60, t))
         let on = j.b("enabled")
         await MainActor.run { SportsLive.shared.available = on; Store.liveAvail = on }
         if !on { return LiveData(enabled: false, ttl: ttl, events: [], sports: [:], rules: Sports.rulesOf(nil), iptvOnly: false) }

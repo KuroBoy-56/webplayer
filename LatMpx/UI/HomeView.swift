@@ -23,7 +23,7 @@ struct HomeView: View {
         .background(Theme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task { await week.load() }
-        // la fila se pide cada 30 s solo con Inicio a la vista (la tarea se cancela al salir) y se arma otra vez al llegar el catálogo
+        // la fila se pide cada «ttl» del panel (60 s como mínimo) solo con Inicio a la vista (la tarea se cancela al salir) y se arma otra vez al llegar el catálogo
         .task(id: "\(liveActive)|\(profiles.current?.id ?? "")") {
             if !liveActive { await live.stop(); return }
             await live.poll(state)

@@ -97,3 +97,21 @@ enum Net {
         return r.ok ? r.array() : nil
     }
 }
+
+/** pedidos idénticos al panel a la vez (mismo archivo y parámetros = misma clave): el segundo usa el que ya está en curso */
+final class Inflight<T: Sendable> {
+    private let lock = NSLock()
+    private var running: [String: Task<T, Never>] = [:]
+
+    func run(_ key: String, _ work: @escaping () async -> T) async -> T {
+        let t: Task<T, Never> = lock.locked {
+            if let old = running[key] { return old }
+            let fresh = Task { await work() }
+            running[key] = fresh
+            return fresh
+        }
+        let v = await t.value
+        lock.locked { if running[key] == t { running[key] = nil } }
+        return v
+    }
+}

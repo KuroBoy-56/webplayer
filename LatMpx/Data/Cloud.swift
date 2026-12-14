@@ -132,7 +132,12 @@ final class Cloud: ObservableObject {
     }
 
     /* ---------- carga ---------- */
-    func load() async {
+    private let loads = Inflight<Void>()
+
+    /** abrir la app, volver a ella y elegir perfil pueden pedirlo a la vez: un solo pedido por perfil */
+    func load() async { await loads.run(Profiles.param) { await self.fetch() } }
+
+    private func fetch() async {
         // demo: no hay "Continuar viendo" ni "Mi lista"
         if demo { clearLists(); return }
         // perfiles: Continuar viendo y Mi lista del perfil elegido (sin perfil, los del principal)
@@ -211,7 +216,8 @@ final class Cloud: ObservableObject {
         return Array(progress.values.filter { $0.position > 0 }.sorted { $0.updated > $1.updated }.prefix(30))
     }
 
-    /** Guarda la posición; al panel como máximo cada 30 s por título salvo con force. Al 95 % se borra.
+    /** Guarda la posición; al panel como máximo cada 60 s por título salvo con force (pausa, salir, terminar, otro
+     *  capítulo). Al 95 % se borra.
      *  audioPicked: el idioma (p.audio) se eligió a mano en este equipo y va al panel como «play.a» */
     func saveProgress(_ p: Progress, force: Bool = false, audioPicked: Bool = false) {
         if demo { return } // la demo no guarda progreso
@@ -224,7 +230,7 @@ final class Cloud: ObservableObject {
         stale.forEach { progress.removeValue(forKey: $0) }
         progress.removeValue(forKey: p.title)
         if !done { var c = p; c.updated = now; progress[p.title] = c }
-        let go = done || force || now - (lastSent[p.title] ?? 0) >= 30
+        let go = done || force || now - (lastSent[p.title] ?? 0) >= 60
         if go { lastSent[p.title] = now }
         lock.unlock()
         stale.forEach { deleteRemote($0) }

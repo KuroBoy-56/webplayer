@@ -193,7 +193,8 @@ final class NativePlayer: NSObject, AVPlayerViewControllerDelegate {
         timeObs = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main) { [weak self] _ in
             guard let s = self else { return }
             s.tickNext()
-            if Date().timeIntervalSince(s.lastSave) >= 10 { s.saveProgress() }
+            // mientras se ve el panel recibe el avance como mucho cada 60 s (Cloud); cerrar y terminar lo mandan siempre
+            if Date().timeIntervalSince(s.lastSave) >= 10 { s.saveProgress(force: false) }
         }
         let ms = Self.startPoint(r)
         if ms > 0 && r.startAt <= 0 { state.toast = tr("Continuando desde %@", fmtTime(ms)) }
@@ -563,7 +564,7 @@ final class NativePlayer: NSObject, AVPlayerViewControllerDelegate {
         return dur
     }
 
-    private func saveProgress(done: Bool = false) {
+    private func saveProgress(done: Bool = false, force: Bool = true) {
         lastSave = Date()
         guard let r = request, r.kind != .live, r.queue.indices.contains(r.index) else { return }
         let q = r.queue[r.index]
@@ -576,7 +577,7 @@ final class NativePlayer: NSObject, AVPlayerViewControllerDelegate {
         Cloud.shared.saveProgress(Progress(key: q.key, title: r.saveTitle.ifEmpty(q.title), label: q.title, poster: r.savePoster.ifEmpty(q.poster),
                                            position: pos, duration: dur, updated: Date().timeIntervalSince1970, url: url, categoryId: r.category,
                                            // el idioma que trajo otro equipo queda en la copia del equipo (al panel no se manda)
-                                           audio: Cloud.shared.progress(q.key)?.audio ?? ""), force: true)
+                                           audio: Cloud.shared.progress(q.key)?.audio ?? ""), force: force)
     }
 
     private static func topController() -> UIViewController? {

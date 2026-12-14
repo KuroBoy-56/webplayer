@@ -86,14 +86,18 @@ struct RootView: View {
             Task { await Cloud.shared.load() }
             if !Profiles.kids { Task { await MatchAlerts.shared.refresh() } }
         }
-        // lo dudoso del perfil infantil se le pregunta al panel en segundo plano (api/kids_rate.php), sin esperar para mostrar
+        // lo dudoso del perfil infantil se le pregunta al panel en segundo plano (api/kids_rate.php), sin esperar para mostrar;
+        // al ritmo de PanelPace (15 s si contestó todo, 60 s o más con «wait» o sin respuesta) y 30 s sin nada que preguntar
         .task(id: "\(state.session != nil)|\(profiles.current?.id ?? "")") {
             var rounds = 0
+            var pace = PanelPace()
+            var wait: Double = 2
             while state.session != nil && Profiles.kids && rounds < 60 && !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: (rounds == 0 ? 2 : 4) * 1_000_000_000)
-                let more = await Kids.askPending()
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
+                if Task.isCancelled { return }
+                let r = await Kids.askPending()
+                wait = r.map { pace.next($0) } ?? 30
                 rounds += 1
-                if !more { try? await Task.sleep(nanoseconds: 30_000_000_000) }
             }
         }
         .task(id: state.session) {

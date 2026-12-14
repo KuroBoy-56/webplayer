@@ -11,10 +11,10 @@ struct LiveCard: Identifiable {
 
 /**
  * «En vivo ahora» de Inicio (como Android, LiveSportsRow.kt): solo con perfiles, perfil no infantil, Deportes del
- * distribuidor encendido y una clave de pago de TheSportsDB en el panel (api/sports_live.php). Se pide cada 30 s mientras
- * Inicio se ve. Solo salen los partidos con un canal que el cliente tiene: el que lo transmite, el de la guía del panel
- * (api/sports_epg.php) o el de los equipos, siempre uno real de su servidor IPTV. Con «Deporte preferido» y «Eventos
- * favoritos» (Cuenta), solo esos. Hasta 20: en vivo primero, después los próximos por hora.
+ * distribuidor encendido y una clave de pago de TheSportsDB en el panel (api/sports_live.php). Se pide cada «ttl» del panel
+ * (60 s como mínimo) mientras Inicio se ve y la app está a la vista. Solo salen los partidos con un canal que el cliente
+ * tiene: el que lo transmite, el de la guía del panel (api/sports_epg.php) o el de los equipos, siempre uno real de su
+ * servidor IPTV. Con «Deporte preferido» y «Eventos favoritos» (Cuenta), solo esos. Hasta 20: en vivo primero, después los próximos por hora.
  */
 final class LiveSportsModel: ObservableObject {
     static let maxCards = 20
@@ -35,15 +35,15 @@ final class LiveSportsModel: ObservableObject {
         var pulled = Date.distantPast
         while !Task.isCancelled {
             // deporte preferido y eventos favoritos de la nube (lo que se eligió en la TV o en Android): cada 5 min con Inicio abierto
-            if Date().timeIntervalSince(pulled) >= 300 { pulled = Date(); await MatchAlerts.shared.sync() }
             while UIApplication.shared.applicationState != .active && !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000_000) }
             if Task.isCancelled { return }
+            if Date().timeIntervalSince(pulled) >= 300 { pulled = Date(); await MatchAlerts.shared.sync() }
             if let d = await SportsLive.load() {
                 data = d
                 enabled = d.enabled
                 await rebuild(state)
             }
-            try? await Task.sleep(nanoseconds: UInt64(data?.ttl ?? 30) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(data?.ttl ?? 60) * 1_000_000_000)
         }
     }
 

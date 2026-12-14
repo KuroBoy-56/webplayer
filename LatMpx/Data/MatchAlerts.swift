@@ -95,12 +95,17 @@ final class MatchAlerts: ObservableObject {
         return .ok
     }
 
-    /** baja de la nube los equipos y los partidos marcados */
+    private let syncs = Inflight<Bool>()
+
+    /** baja de la nube los equipos y los partidos marcados (Inicio y la vuelta a la app a la vez: un solo pedido) */
     @discardableResult
     func sync() async -> Bool {
         guard Store.session() != nil else { return false }
-        let r = await Cloud.shared.call { t in await Net.get(self.api + "?platform=" + urlEnc(Tenant.app) + "&token=" + urlEnc(t) + self.profQuery, timeout: 15) }
-        return await apply(r?.json())
+        let q = profQuery
+        return await syncs.run(q) {
+            let r = await Cloud.shared.call { t in await Net.get(self.api + "?platform=" + urlEnc(Tenant.app) + "&token=" + urlEnc(t) + q, timeout: 15) }
+            return await self.apply(r?.json())
+        }
     }
 
     /** reemplaza los equipos en la nube (el celular, la TV y la computadora de la misma línea los ven) y reprograma */

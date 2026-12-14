@@ -245,24 +245,27 @@ final class Kids: ObservableObject {
     }
 
     /**
-     * Pregunta al panel lo dudoso, de a 400. Devuelve true si queda algo por preguntar (el que llama vuelve a llamar en
-     * unos segundos). Con veredictos nuevos sube rev.
+     * Pregunta al panel lo dudoso, de a 400 (por PanelPace.turn: nunca a la vez que genres.php, nada en segundo plano).
+     * nil = nada que preguntar ahora; si no, lo que contestó el panel (el que llama espera PanelPace.next). Con veredictos
+     * nuevos sube rev.
      */
-    static func askPending() async -> Bool {
+    static func askPending() async -> PaceReply? {
         loadVerdicts()
         let now = Int(Date().timeIntervalSince1970)
         let all: [(String, JObj)] = vlock.locked { pendingOrder.compactMap { k in pending[k].map { (k, $0) } } }
-        if vlock.locked({ rounds }) >= 40 { return false }
+        if vlock.locked({ rounds }) >= 40 { return nil }
         let batch = all.filter { shouldAsk($0.0, now) }.prefix(400).map { $0.1 }
-        if batch.isEmpty { return false }
+        if batch.isEmpty { return nil }
         vlock.locked { rounds += 1; for o in batch { if let k = o["q"] as? String { asked[k] = now } } }
-        let r = await Cloud.shared.call { t in await Net.postJson(PanelUrl.api("kids_rate.php"), ["token": t, "items": batch]) }
-        guard let j = r?.json(), j.b("success"), let map = j.o("r") else { return true }
+        let r = await PanelPace.turn { await Cloud.shared.call { t in await Net.postJson(PanelUrl.api("kids_rate.php"), ["token": t, "items": batch]) } }
+        guard let j = r?.json(), j.b("success"), let map = j.o("r") else { return PaceReply() }
         var changed = false
         var done: [String] = []
+        var reply = PaceReply(ok: true, retry: j.i("retry"))
         vlock.locked {
             for (k, val) in map {
                 guard let v = val as? String, v == "ok" || v == "no" || v == "?" || v == "wait" else { continue }
+                if v == "wait" { reply.waits += 1 } else { reply.fresh += 1 }
                 if v != "wait" && verdicts[k]?.v != v { changed = true }
                 verdicts[k] = (v, now)
                 if v != "wait" { done.append(k) }
@@ -272,7 +275,7 @@ final class Kids: ObservableObject {
         }
         saveVerdicts()
         if changed { await MainActor.run { shared.rev += 1 } }
-        return vlock.locked { !pending.isEmpty }
+        return reply
     }
 
     private static func saveVerdicts() {
