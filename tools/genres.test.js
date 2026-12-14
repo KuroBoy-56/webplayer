@@ -69,3 +69,69 @@ test('Netflix + Terror: vacío sin TMDB, con el título cuando TMDB dice terror'
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(sent.length, 0);
 });
+
+// menos pedidos al panel (el hosting bloqueaba la IP del cliente): src/data/ratequeue.ts
+const rq = require('../src/data/ratequeue.ts');
+const kr = require('../src/data/kidsrate.ts');
+const flush = () => new Promise(r => setImmediate(r));
+
+test('géneros y kids_rate: 15 s si contestó todo; con «wait» o error 60 s (o retry); sin nada nuevo se duplica hasta 10 min', () => {
+  assert.strictEqual(rq.nextWait(0, true, true), 15);
+  assert.strictEqual(rq.nextWait(15, false, true, 60), 60);
+  assert.strictEqual(rq.nextWait(15, false, true, 90), 90);
+  const seq = [];
+  for (let i = 0, w = 15; i < 6; i++) seq.push((w = rq.nextWait(w, false, false)));
+  assert.deepStrictEqual(seq, [60, 120, 240, 480, 600, 600]);
+  assert.strictEqual(rq.nextWait(600, false, true), 60);
+});
+
+test('géneros y kids_rate: nunca dos pedidos a la vez y nada con la pestaña oculta', async () => {
+  let inFlight = 0;
+  let max = 0;
+  const job = () => rq.inTurn(async () => {
+    max = Math.max(max, ++inFlight);
+    await new Promise(r => setTimeout(r, 5));
+    inFlight--;
+  });
+  await Promise.all([job(), job()]);
+  assert.strictEqual(max, 1);
+  const ls = new Set();
+  globalThis.document = { hidden: true, addEventListener: (_e, f) => ls.add(f), removeEventListener: (_e, f) => ls.delete(f) };
+  let ran = false;
+  const p = rq.inTurn(async () => (ran = true));
+  await new Promise(r => setTimeout(r, 10));
+  assert.strictEqual(ran, false);
+  globalThis.document.hidden = false;
+  for (const f of [...ls]) f();
+  await p;
+  assert.ok(ran);
+  delete globalThis.document;
+});
+
+test('kids_rate: un lote de 400 por vuelta; «wait» espera 60 s y una vuelta sin nada nuevo, el doble', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const calls = [];
+  kr.bindKidsRate(async items => {
+    calls.push(items.length);
+    return { success: true, retry: 60, r: Object.fromEntries(items.map(x => [x.q, 'wait'])) };
+  }, () => 'kids_rate');
+  const need = {};
+  for (let i = 0; i < 900; i++) need['m:' + i] = { t: 'm', id: String(i) };
+  kr.askVerdicts(need);
+  t.mock.timers.tick(0);
+  await flush();
+  assert.deepStrictEqual(calls, [400]);
+  t.mock.timers.tick(59000);
+  await flush();
+  assert.deepStrictEqual(calls, [400]);
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.deepStrictEqual(calls, [400, 400]);
+  t.mock.timers.tick(119000);
+  await flush();
+  assert.strictEqual(calls.length, 2);
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.strictEqual(calls.length, 3);
+  t.mock.timers.reset();
+});

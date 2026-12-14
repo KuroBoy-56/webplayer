@@ -3,12 +3,12 @@
 // se guarda por distribuidor; cuando llegan veredictos nuevos se vuelve a armar el catálogo infantil.
 import { readJson, writeJson } from '../lib/storage';
 import { str } from '../lib/util';
+import { inTurn, nextWait } from './ratequeue';
 
 export type RateNeed = { t: 'm' | 's'; id?: string; n?: string; y?: string };
 type Map = Record<string, [string, number]>;
 
 const TTL: Record<string, number> = { ok: 30 * 86400, no: 30 * 86400, '?': 7 * 86400, wait: 120 };
-const EVERY = 15000;
 const MAX_KEEP = 20000;
 
 // el pedido al panel y la clave por distribuidor los pone state.ts (así el catálogo no depende del panel)
@@ -41,6 +41,8 @@ export function verdict(q: string): string {
 let pending: Record<string, RateNeed> = {};
 let running = false;
 let lastRun = 0;
+// espera hasta la próxima vuelta (s), ver nextWait
+let gap = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let onChange: () => void = () => {};
 
@@ -48,7 +50,7 @@ export function onVerdicts(fn: () => void): void {
   onChange = fn;
 }
 
-// títulos sin veredicto: se piden al panel como mucho cada 15 s, hasta 400 por pedido y 3 pedidos por vez
+// títulos sin veredicto: se piden al panel de a un pedido de hasta 400 por vuelta (cada cuánto: nextWait)
 export function askVerdicts(need: Record<string, RateNeed>): void {
   for (const q of Object.keys(need)) if (!verdict(q)) pending[q] = need[q];
   schedule(0);
@@ -56,7 +58,7 @@ export function askVerdicts(need: Record<string, RateNeed>): void {
 
 function schedule(ms: number): void {
   if (timer || running || !Object.keys(pending).length) return;
-  const wait = Math.max(ms, lastRun + EVERY - Date.now());
+  const wait = Math.max(ms, lastRun + gap * 1000 - Date.now());
   timer = setTimeout(() => {
     timer = null;
     run().catch(() => {});
@@ -65,21 +67,22 @@ function schedule(ms: number): void {
 
 async function run(): Promise<void> {
   running = true;
-  lastRun = Date.now();
   let changed = false;
-  let waiting = false;
+  let done = false;
+  let gotNew = false;
+  let retry: unknown = 0;
   try {
-    const asked = pending;
-    const all = Object.entries(asked);
-    pending = {};
-    for (let i = 0; i < all.length && i < 1200; i += 400) {
-      const items = all.slice(i, i + 400).map(([q, x]) => ({ q, ...x }));
-      const j = await post(items);
-      if (!j || !j.success || !j.r || typeof j.r !== 'object') {
-        // sin respuesta: se vuelve a probar en la próxima vuelta
-        for (const [q, x] of all.slice(i)) pending[q] = x;
-        break;
-      }
+    const batch = Object.entries(pending).slice(0, 400);
+    const asked = Object.fromEntries(batch);
+    for (const [q] of batch) delete pending[q];
+    const j = await inTurn(() => post(batch.map(([q, x]) => ({ q, ...x })))).catch(() => null);
+    lastRun = Date.now();
+    if (!j || !j.success || !j.r || typeof j.r !== 'object') {
+      // sin respuesta: se vuelve a probar en la próxima vuelta (primero lo mismo)
+      pending = { ...asked, ...pending };
+    } else {
+      done = true;
+      retry = j.retry;
       const m = load();
       const now = Math.floor(Date.now() / 1000);
       for (const q of Object.keys(j.r)) {
@@ -87,19 +90,22 @@ async function run(): Promise<void> {
         if (!(v in TTL)) continue;
         // el panel todavía le está preguntando a TMDB: se vuelve a pedir en la próxima vuelta
         if (v === 'wait') {
-          waiting = true;
+          done = false;
           if (asked[q]) pending[q] = asked[q];
-        } else if (!m[q] || m[q][0] !== v) changed = true;
+        } else {
+          gotNew = true;
+          if (!m[q] || m[q][0] !== v) changed = true;
+        }
         m[q] = [v, now];
       }
+      const ks = Object.keys(m);
+      if (ks.length > MAX_KEEP) for (const q of ks.slice(0, ks.length - MAX_KEEP)) delete m[q];
+      writeJson(mapKey, m);
     }
-    const m = load();
-    const ks = Object.keys(m);
-    if (ks.length > MAX_KEEP) for (const q of ks.slice(0, ks.length - MAX_KEEP)) delete m[q];
-    writeJson(mapKey, m);
   } finally {
     running = false;
   }
+  gap = nextWait(gap, done, gotNew, retry);
   if (changed) onChange();
-  if (waiting || Object.keys(pending).length) schedule(EVERY);
+  if (Object.keys(pending).length) schedule(gap * 1000);
 }

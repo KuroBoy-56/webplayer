@@ -281,8 +281,22 @@ function tenantProblem(r: HttpResult): void {
   if (TENANT_FATAL.includes(code)) reportTenantProblem(code);
 }
 
+// el mismo GET (archivo, parámetros, línea y perfil) ya en curso: se usa ese en vez de mandar otro igual al panel
+const getting = new Map<string, Promise<HttpResult>>();
+export function cloud(file: string, method: 'GET' | 'POST', payload: Record<string, any> | null): Promise<HttpResult> {
+  if (method !== 'GET') return cloudSend(file, method, payload);
+  const s = sessionRef();
+  const k = [s?.user, s?.base, profileRef(), file, JSON.stringify(payload || {})].join('|');
+  let p = getting.get(k);
+  if (!p) {
+    p = cloudSend(file, method, payload).finally(() => getting.delete(k));
+    getting.set(k, p);
+  }
+  return p;
+}
+
 // petición con token; si venció (401) pide otro una vez
-export async function cloud(file: string, method: 'GET' | 'POST', payload: Record<string, any> | null): Promise<HttpResult> {
+async function cloudSend(file: string, method: 'GET' | 'POST', payload: Record<string, any> | null): Promise<HttpResult> {
   const ses = sessionRef();
   let tok = await cloudToken();
   if (!tok) return { code: 0, body: '', ok: false };
