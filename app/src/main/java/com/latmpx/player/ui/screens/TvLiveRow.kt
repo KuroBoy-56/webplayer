@@ -104,7 +104,7 @@ fun rememberTvLive(state: AppState): List<TvLiveCard> {
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
             runCatching { MatchCloud.refresh() }
             SportsLive.load()?.let { data = it }
-            delay((data?.ttl ?: 30) * 1000L)
+            delay((data?.ttl ?: 60) * 1000L)
         }
     }
     // los de hoy de los equipos favoritos (agenda del panel, una vez)

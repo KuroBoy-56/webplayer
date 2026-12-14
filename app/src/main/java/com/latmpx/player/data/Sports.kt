@@ -100,8 +100,11 @@ object Sports {
         "city", "united", "real", "sporting", "atletico", "deportivo", "union", "women", "femenil", "w", "u20", "u21", "u23", "sub")
     private const val DEFAULT_EVENT_CAT = "event|ppv|pay per view|deportes? en vivo|live sport|partidos? (de )?hoy"
 
+    private val agenda = Joined<Net.Resp?>()
+
     suspend fun load(): SportsData? {
-        val r = Cloud.call { t -> Net.get(PanelUrl.api("sports.php") + "?token=" + URLEncoder.encode(t, "UTF-8")) } ?: return null
+        // Inicio, la campanita y Deportes a la vez: un solo pedido
+        val r = agenda.run(lineKey()) { Cloud.call { t -> Net.get(PanelUrl.api("sports.php") + "?token=" + URLEncoder.encode(t, "UTF-8")) } } ?: return null
         val j = r.json() ?: return null
         return withContext(Dispatchers.Default) { parse(j) }
     }

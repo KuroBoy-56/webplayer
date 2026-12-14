@@ -12,7 +12,7 @@ import java.util.Calendar
  * Partidos EN VIVO con marcador para la fila de Inicio de la TV (api/sports_live.php?soon=1 del panel: también los que
  * empiezan en 5 minutos o menos). Solo hay datos si el panel tiene
  * una clave de pago de TheSportsDB para este cliente (la del dueño o la del distribuidor, cada uno la suya): si no,
- * enabled = false y la fila no existe. La fila los vuelve a pedir cada "ttl" segundos (30) mientras Inicio está abierto.
+ * enabled = false y la fila no existe. La fila los vuelve a pedir cada "ttl" segundos (60 como mínimo) mientras Inicio está abierto.
  */
 /** Cuenta › Ligas favoritas: id de TheSportsDB, nombre y deporte; today = partidos de hoy en la agenda (solo al elegir) */
 data class FavLeague(val id: String, val name: String, val sport: String, val today: Int = 0, val sportLabel: String = "")
@@ -36,10 +36,16 @@ object SportsLive {
 
     class Data(val enabled: Boolean, val ttl: Int, val events: List<SportEvent>, val sports: Map<String, SportInfo>, val rules: MatchRules, val iptvOnly: Boolean)
 
+    private val live = Joined<Net.Resp?>()
+
     /** null = el panel no respondió (la fila deja lo que tenía) */
     suspend fun load(): Data? = withContext(Dispatchers.IO) {
-        val j = Cloud.call { t -> Net.get(PanelUrl.api("sports_live.php") + "?soon=1&next=1&token=" + URLEncoder.encode(t, "UTF-8")) }?.json() ?: return@withContext null
-        val ttl = j.optInt("ttl", 30).coerceIn(15, 3600)
+        // la campanita y la fila al abrir Inicio: un solo pedido
+        val j = live.run(lineKey()) {
+            Cloud.call { t -> Net.get(PanelUrl.api("sports_live.php") + "?soon=1&next=1&token=" + URLEncoder.encode(t, "UTF-8")) }
+        }?.json() ?: return@withContext null
+        // menos pedidos al panel: nunca más seguido que cada 60 s
+        val ttl = j.optInt("ttl", 60).coerceIn(60, 3600)
         withContext(Dispatchers.Main) { available = j.optBoolean("enabled", false); Store.liveAvail = available == true }
         if (!j.optBoolean("enabled", false)) return@withContext Data(false, ttl, emptyList(), emptyMap(), Sports.rulesOf(null), false)
         val now = System.currentTimeMillis()
