@@ -2,14 +2,13 @@
 // lo «dudoso» se ve solo si el panel dice 'ok'. Se pide en segundo plano (nunca se espera para mostrar una pantalla) y
 // se guarda por distribuidor; cuando llegan veredictos nuevos se vuelve a armar el catálogo infantil.
 import { readJson, writeJson } from '../lib/storage';
-import { whenNoVideo } from '../player/membudget';
 import { str } from '../lib/util';
+import { BATCH, inTurn, nextGap } from './ratepace';
 
 export type RateNeed = { t: 'm' | 's'; id?: string; n?: string; y?: string };
 type Map = Record<string, [string, number]>;
 
 const TTL: Record<string, number> = { ok: 30 * 86400, no: 30 * 86400, '?': 7 * 86400, wait: 120 };
-const EVERY = 15000;
 const MAX_KEEP = 20000;
 
 // el pedido al panel y la clave por distribuidor los pone state.ts (así el catálogo no depende del panel)
@@ -42,6 +41,8 @@ export function verdict(q: string): string {
 let pending: Record<string, RateNeed> = {};
 let running = false;
 let lastRun = 0;
+// ms desde la última vuelta hasta la próxima (ratepace.ts)
+let gap = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let onChange: () => void = () => {};
 
@@ -49,42 +50,43 @@ export function onVerdicts(fn: () => void): void {
   onChange = fn;
 }
 
-// títulos sin veredicto: se piden al panel como mucho cada 15 s, hasta 400 por pedido y 3 pedidos por vez
+// títulos sin veredicto: se piden al panel de a un pedido de hasta 400 por vuelta (ritmo en ratepace.ts)
 export function askVerdicts(need: Record<string, RateNeed>): void {
   for (const q of Object.keys(need)) if (!verdict(q)) pending[q] = need[q];
-  schedule(0);
+  schedule();
 }
 
-function schedule(ms: number): void {
+function schedule(): void {
   if (timer || running || !Object.keys(pending).length) return;
-  const wait = Math.max(ms, lastRun + EVERY - Date.now());
   timer = setTimeout(() => {
     timer = null;
-    // 3.2.7: con un video abierto (y hasta 10 s después de cerrarlo) espera: cada 15 s eran pedidos, JSON y guardar el mapa
+    // 3.2.7: con un video abierto (y hasta 10 s después de cerrarlo) espera; 3.3.7: también en segundo plano y a géneros
     running = true;
-    whenNoVideo().then(run).catch(() => {
+    inTurn(run).catch(() => {
       running = false;
     });
-  }, Math.max(0, wait));
+  }, Math.max(0, lastRun + gap - Date.now()));
 }
 
 async function run(): Promise<void> {
   running = true;
-  lastRun = Date.now();
   let changed = false;
-  let waiting = false;
+  let done = false;
+  let got = false;
+  let retry: unknown;
   try {
-    const asked = pending;
-    const all = Object.entries(asked);
-    pending = {};
-    for (let i = 0; i < all.length && i < 1200; i += 400) {
-      const items = all.slice(i, i + 400).map(([q, x]) => ({ q, ...x }));
-      const j = await post(items);
-      if (!j || !j.success || !j.r || typeof j.r !== 'object') {
-        // sin respuesta: se vuelve a probar en la próxima vuelta
-        for (const [q, x] of all.slice(i)) pending[q] = x;
-        break;
-      }
+    const asked: Record<string, RateNeed> = {};
+    for (const q of Object.keys(pending).slice(0, BATCH)) {
+      asked[q] = pending[q];
+      delete pending[q];
+    }
+    const j = await post(Object.keys(asked).map(q => ({ q, ...asked[q] }))).catch(() => null);
+    if (!j || !j.success || !j.r || typeof j.r !== 'object') {
+      // sin respuesta: se vuelve a probar en la próxima vuelta
+      for (const q of Object.keys(asked)) pending[q] = asked[q];
+    } else {
+      retry = j.retry;
+      done = true;
       const m = load();
       const now = Math.floor(Date.now() / 1000);
       for (const q of Object.keys(j.r)) {
@@ -92,19 +94,23 @@ async function run(): Promise<void> {
         if (!(v in TTL)) continue;
         // el panel todavía le está preguntando a TMDB: se vuelve a pedir en la próxima vuelta
         if (v === 'wait') {
-          waiting = true;
+          done = false;
           if (asked[q]) pending[q] = asked[q];
-        } else if (!m[q] || m[q][0] !== v) changed = true;
+        } else {
+          got = true;
+          if (!m[q] || m[q][0] !== v) changed = true;
+        }
         m[q] = [v, now];
       }
+      const ks = Object.keys(m);
+      if (ks.length > MAX_KEEP) for (const q of ks.slice(0, ks.length - MAX_KEEP)) delete m[q];
+      writeJson(mapKey, m);
     }
-    const m = load();
-    const ks = Object.keys(m);
-    if (ks.length > MAX_KEEP) for (const q of ks.slice(0, ks.length - MAX_KEEP)) delete m[q];
-    writeJson(mapKey, m);
   } finally {
     running = false;
+    lastRun = Date.now();
+    gap = nextGap(gap, done, got, retry);
   }
   if (changed) onChange();
-  if (waiting || Object.keys(pending).length) schedule(EVERY);
+  schedule();
 }

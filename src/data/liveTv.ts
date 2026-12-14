@@ -7,7 +7,7 @@
 //   línea y perfil avisa en su barra de notificaciones (30 min, 10 min y al empezar).
 import { cloud, lineKey } from '../api/panel';
 import { read, readJson, write, writeJson } from '../lib/storage';
-import { json } from '../lib/http';
+import { HttpResult, json } from '../lib/http';
 import { brandName, features } from '../lib/tenant';
 import { fold, int, nowSec, str } from '../lib/util';
 import { t } from '../lib/i18n';
@@ -155,6 +155,19 @@ let alertsMem: Cloud | null = null;
 // de qué línea y perfil es lo guardado en memoria (otro perfil pide lo suyo enseguida)
 const who = () => lineKey() + '|' + pid();
 
+// 3.3.7: el mismo pedido ya en curso (alerts.php y sports_live.php al abrir Inicio: la campanita y la fila «En vivo
+// ahora» a la vez) se comparte en vez de mandar otro
+const inFlight = new Map<string, Promise<HttpResult>>();
+function cloudGet(file: string, q: Record<string, string>): Promise<HttpResult> {
+  const k = who() + '|' + file + JSON.stringify(q);
+  let p = inFlight.get(k);
+  if (!p) {
+    p = cloud(file, 'GET', q).finally(() => inFlight.delete(k));
+    inFlight.set(k, p);
+  }
+  return p;
+}
+
 // ---------- Deporte favorito y Eventos favoritos en la nube («prefs» de api/alerts.php) ----------
 // Lo que se elige aquí lo ven el celular, la computadora y las otras TV de la misma línea y perfil, y al revés. La nube
 // manda; si nunca se guardó (at = 0) se sube lo que esta TV tenía guardado de antes.
@@ -210,7 +223,7 @@ function parseCloud(j: any): Cloud {
 export async function cloudAlerts(force = false): Promise<Cloud | null> {
   if (!liveTvOn()) return null;
   if (!force && alertsMem && alertsMem.who === who() && nowSec() - alertsMem.at < 300) return alertsMem;
-  const j = json<any>(await cloud('alerts.php', 'GET', pid() ? { profile: pid() } : {}));
+  const j = json<any>(await cloudGet('alerts.php', pid() ? { profile: pid() } : {}));
   if (!j || j.success !== true || j.enabled !== true) return alertsMem && alertsMem.who === who() ? alertsMem : null;
   alertsMem = parseCloud(j);
   // la primera vez: lo que esta TV tenía guardado sube a la nube (las otras apps lo toman de ahí)
@@ -298,7 +311,7 @@ export async function bellMessages(): Promise<BellMsg[]> {
   if (!liveTvOn()) return [];
   const fav = await cloudAlerts(true);
   const ag = await agenda();
-  const lj = json<any>(await cloud('sports_live.php', 'GET', { soon: '1', next: '1' }));
+  const lj = json<any>(await cloudGet('sports_live.php', { soon: '1', next: '1' }));
   return bellFrom(fav, ag, lj?.enabled === true && Array.isArray(lj.events) ? lj.events : []);
 }
 
@@ -375,7 +388,7 @@ export function loadLiveCardsCached(): Promise<{ cards: LiveCard[]; ttl: number 
 export async function loadLiveCards(): Promise<{ cards: LiveCard[]; ttl: number } | null> {
   if (!liveTvOn()) return null;
   // a la vez: los partidos y lo de la nube (el deporte y los eventos favoritos elegidos en otro equipo filtran ya)
-  const [jr, fav] = await Promise.all([cloud('sports_live.php', 'GET', { soon: '1', next: '1' }), cloudAlerts().catch(() => null)]);
+  const [jr, fav] = await Promise.all([cloudGet('sports_live.php', { soon: '1', next: '1' }), cloudAlerts().catch(() => null)]);
   const j = json<any>(jr);
   if (j) write(availKey(), j.enabled === true ? '1' : '0');
   if (!j || j.enabled !== true) return null;
@@ -420,7 +433,7 @@ export async function loadLiveCards(): Promise<{ cards: LiveCard[]; ttl: number 
   }
   // en vivo primero, después los que empiezan antes; como mucho 20 (al final va «Ir a Deportes»)
   cards.sort((x, y) => Number(x.soon) - Number(y.soon) || (x.s || 9e12) - (y.s || 9e12));
-  return { cards: cards.slice(0, LIVE_MAX), ttl: Math.max(30, int(j.ttl) || 30) };
+  return { cards: cards.slice(0, LIVE_MAX), ttl: Math.max(60, int(j.ttl) || 60) };
 }
 
 /** «67'», «Descanso», «Q3 5:21» o la hora de inicio (los que todavía no empiezan) */

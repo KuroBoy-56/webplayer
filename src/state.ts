@@ -560,7 +560,7 @@ export function progressSeries(seriesId: string): Progress | undefined {
 }
 
 const lastSent = new Map<string, number>();
-// se envía como máximo cada 30 s por título (force en pausa o al salir); al 95 % se borra
+// se envía como máximo cada 60 s por título (3.3.7, antes 30; force en pausa o al salir); al 95 % se borra
 export function saveProgress(p: Progress, force: boolean) {
   if (state.demo || !Number.isFinite(p.position) || p.position < 5) return;
   const done = p.duration > 0 && p.position >= p.duration * 0.95;
@@ -579,7 +579,7 @@ export function saveProgress(p: Progress, force: boolean) {
   if (done && out.length === state.progress.length && !lastSent.has(id)) return;
   progressRevision++;
   if (!done) out.unshift({ ...p, order: Date.now() / 1000 });
-  const send = done || force || now - (lastSent.get(id) || 0) >= 30;
+  const send = done || force || now - (lastSent.get(id) || 0) >= 60;
   for (const t of removed) cloudPost({ action: 'delete', title: t });
   if (!send) {
     state = { ...state, progress: out };

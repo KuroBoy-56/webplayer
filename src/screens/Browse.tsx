@@ -14,6 +14,7 @@ import { catalog, isItem, Item, Row, Special } from '../data/catalog';
 import { continueItems, favItems } from '../data/personal';
 import { Art, heroArt, heroArtList, savedArt } from '../data/heroart';
 import { digits } from '../lib/util';
+import { useForeground } from '../lib/away';
 import { idleStep, onFocusWin, rowSpacers, Win } from '../lib/rowwindow';
 import { useNav } from '../nav';
 import { progressEpisodeId, progressSeriesId, resumePosition, getState, isFav, setMenuHidden, toggleFav, useAppSelector } from '../state';
@@ -125,7 +126,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
   // lo que falta de los primeros segundos (0 = ya pasaron)
   const settleLeft = () => (readyAt.current ? Math.max(0, SETTLE_MS - (Date.now() - readyAt.current)) : SETTLE_MS);
   // con otra pantalla encima (ficha, reproductor) Continuar viendo y Mi lista quedan como estaban: el reproductor guarda
-  // el avance cada 30 s y cada guardado volvía a dibujar todas las filas de abajo; al volver se ponen al día
+  // el avance cada 60 s y cada guardado volvía a dibujar todas las filas de abajo; al volver se ponen al día
   const kept = useRef({ progress: getState().progress, favorites: getState().favorites });
   const progress = useAppSelector(x => active ? x.progress : kept.current.progress);
   const favorites = useAppSelector(x => active ? x.favorites : kept.current.favorites);
@@ -142,10 +143,12 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, section, rev, platforms, brandRev]);
 
-  // «En vivo ahora» (solo con perfiles): se pregunta al panel cada ttl mientras Inicio está a la vista
+  // «En vivo ahora» (solo con perfiles): se pregunta al panel cada ttl mientras Inicio está a la vista (3.3.7: nunca
+  // con la app en segundo plano; al volver, otra vez)
   const [live, setLive] = useState<LiveCard[]>([]);
+  const fg = useForeground();
   useEffect(() => {
-    if (section !== 'home' || !active || !liveTvOn()) return;
+    if (section !== 'home' || !active || !fg || !liveTvOn()) return;
     let on = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {
@@ -160,7 +163,7 @@ export default function Browse({ section, active = true, back: menuBack = 0 }: {
       on = false;
       if (timer) clearTimeout(timer);
     };
-  }, [section, active, profileSel, loadedKinds.live]);
+  }, [section, active, fg, profileSel, loadedKinds.live]);
 
   // Continuar viendo y Mi lista (del panel) solo en Inicio, después de las plataformas, con «Ver todo» al final
   const rows = useMemo(() => {
