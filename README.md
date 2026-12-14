@@ -11,7 +11,9 @@ GitHub Actions la compila sola en cada cambio de la rama `vega-os`.
 
 ## Qué trae
 
-- (3.3.3) **Un error del reproductor ya no cierra la app:**
+- (3.3.4) **Reproducción otra vez como en la 3.3.2:** con la 3.3.3 la app se cerraba al reproducir (sin reporte). Se deshizo todo el cambio del reproductor de la 3.3.3 (reproductor nuevo tras un error, `readerLost`, `broken`, panel en un reproductor nuevo, pasos «siguiente:» de la caja negra): `player/playback.ts`, `screens/Player.tsx` y `tools/test-player.cjs` quedan exactamente como en la 3.3.2. Se queda solo el fondo de los destacados de Inicio leyendo la cabecera de la serie (no toca la reproducción).
+
+- (3.3.3, el cambio del reproductor deshecho en la 3.3.4) **Un error del reproductor ya no cierra la app:**
   - Reporte 3.3.2 (capítulo `.mp4` desde 0): a los 23 s «error del reproductor», «soltar fuente» y la app muerta. Tras un error del lector de la app, el reproductor de Amazon se abría al instante en el **mismo** VideoPlayer que acababa de fallar (el lector todavía soltaba lo suyo): dos fuentes seguidas en un equipo de 1 GB. Ahora, después de un error del reproductor (evento `error`), el intento siguiente (lector ↔ Amazon, desde el principio) va en un **VideoPlayer nuevo** que espera el cierre real del anterior y 3 s más, como al cambiar de canal desde 3.2.5 (`waitPlayersClosed`); el archivo se recuerda para no volver al camino que falló (`readerLost` / `nativeLost` en `player/playback.ts`). Con http rechazado al instante (Vega OS antes de 2.0) sigue en el mismo, como siempre.
   - **Revisión con el servidor** (`recoverVod` en `screens/Player.tsx`): «Reintentando…» y «Preparando el video en el panel…» también van en un reproductor nuevo (antes en el que falló); el panel arranca con `Playback.load(…, panel)`. Un fallo al abrir o al seguir se atrapa y muestra el aviso (antes podía quedar como error suelto).
   - **Caja negra:** después de «soltar fuente» se anota el paso siguiente (`siguiente: reproductor de Amazon desde 0s`, `siguiente: reproductor nuevo …`, `siguiente: revisar el video con el servidor`, `siguiente: el panel …`): el próximo reporte dice dónde murió.

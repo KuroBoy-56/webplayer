@@ -498,38 +498,6 @@ test('3.2.1: el de Amazon solo tardó (sin imagen en 13 s): sin reproductor nuev
   await c2.destroy();
 });
 
-test('3.3.3: el lector dio error del reproductor (evento error): el de Amazon va en un reproductor nuevo, no en el mismo (la app moría tras «soltar fuente»); si tampoco, el aviso sin volver al lector',async()=>{
-  const url='https://fixture.invalid/series/u/p/err333.mp4';
-  ready.add(url);
-  const {c,video,hooks}=setup();
-  const fresh=[];hooks.vodFresh=(at,note,why)=>fresh.push([at,why]);
-  c.load(url,0,false);await tick();
-  assert.equal(mp4s.length,1);assert.notEqual(video.src,url,'empezó con el lector');
-  c.vodError();await tick();
-  assert.equal(fresh.length,1);assert.equal(fresh[0][0],0);assert.match(fresh[0][1],/Amazon/);
-  assert.notEqual(video.src,url,'el de Amazon no se abre en el mismo reproductor');
-  await c.destroy();
-  const {c:c2,video:v2,hooks:h2}=setup();
-  const f2=[];h2.vodFresh=at=>f2.push(at);
-  c2.load(url,0,false);
-  assert.equal(v2.src,url,'el reproductor nuevo abre con el de Amazon');assert.equal(mp4s.length,0);
-  c2.vodError();await tick();
-  assert.deepEqual(f2,[],'no vuelve al lector');assert.deepEqual(h2.failures,[0]);
-  await c2.destroy();
-  ready.delete(url);
-});
-test('3.3.3: el panel en un reproductor nuevo: load(…, panel) no abre el archivo y prepara con el panel; si no puede, vodFailed',async()=>{
-  const {c,video,hooks}=setup();
-  engineAvailable=true;
-  c.load('https://fixture.invalid/panel333.mp4',40,false,false,true);await tick();await tick();
-  assert.notEqual(video.src,'https://fixture.invalid/panel333.mp4');assert.equal(mp4s.length,0);
-  assert.deepEqual(calls,['mediaEngine']);assert.deepEqual(hooks.failures,[]);
-  await c.destroy();
-  const s2=setup();
-  s2.c.load('https://fixture.invalid/panel333b.mp4',40,false,false,true);await tick();await tick();
-  assert.deepEqual(s2.hooks.failures,[40],'sin motor: el aviso de Player');
-  await s2.c.destroy();
-});
 test('2.1.5: Continuar viendo con el idioma guardado en Roku (audio que preparó el panel) que este equipo no reproduce: sigue con el audio predeterminado del archivo, sin el panel',async()=>{
   const {c,hooks}=setup();
   mkvTracks=[{lang:'spa',codec:'A_AAC'},{lang:'eng',codec:'A_EAC3'}];

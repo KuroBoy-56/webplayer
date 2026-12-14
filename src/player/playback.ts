@@ -38,8 +38,7 @@ export type Hooks = {
   vodPlaying?: () => void;
   vodFailed?: (position: number) => void;
   // 2.1.4: abrir el mismo video otra vez en un reproductor nuevo desde ese segundo (Player lo crea)
-  // 3.3.3: why = qué abre el reproductor nuevo (tras un error del reproductor: el lector o el de Amazon)
-  vodFresh?: (position: number, nativeNote?: string, why?: string) => void;
+  vodFresh?: (position: number, nativeNote?: string) => void;
   // canal en vivo por HLS (lector propio) que no se pudo abrir o se cortó: el motivo, para el siguiente formato
   liveFailed?: (why: string) => void;
   // el canal se detuvo varias veces (sin datos a tiempo): el estado del lector para el reporte
@@ -54,8 +53,6 @@ function rememberLang(key: string, lang: string) {
 const fileKey = (url: string) => url.replace(/^https?:\/\//i, '');
 // archivos que el reproductor de Amazon abrió y no pudo mostrar en esta sesión: el lector de la app, sin volver a él
 const nativeLost = new Set<string>();
-// 3.3.3: lo contrario: el lector de la app dio error del reproductor; el de Amazon va en un reproductor nuevo
-const readerLost = new Set<string>();
 const readerFile = /\.(mp4|m4v|mov|mkv)([?#]|$)/i;
 const manifestFile = /\.(m3u8|mpd)([?#]|$)/i;
 type VodRoute = 'native' | 'reader' | 'adaptive' | 'panel';
@@ -203,8 +200,6 @@ export class Playback {
   private resettingVod = false;
   private nativeTried = false;
   private readerTried = false;
-  // 3.3.3: el reproductor dio error (evento error): el siguiente intento va en un VideoPlayer nuevo (direct)
-  private broken = false;
   // 2.6.6: ya se probó desde el principio (no se pudo desde el segundo guardado)
   private fromStartTried = false;
   // 2.6.7: el salto al segundo guardado del reproductor de Amazon ya se pidió otra vez
@@ -249,8 +244,7 @@ export class Playback {
   // ---------- fuente ----------
 
   // safe: modo seguro tras un cierre en este título (nativo directo, sin lector ni índice guardado)
-  // panel: 3.3.3, el panel prepara el video desde el principio de este reproductor nuevo (Player.recoverVod)
-  load(url: string, resume: number, live: boolean, safe = false, panel = false): void {
+  load(url: string, resume: number, live: boolean, safe = false): void {
     bbStep('cargar', true);
     this.safe = safe;
     const oldUrl = this.url;
@@ -303,22 +297,13 @@ export class Playback {
     this.setExt(null);
     this.subWait = null;
     this.nativeTried = false;
-    this.readerTried = readerLost.has(fileKey(url));
-    this.broken = false;
+    this.readerTried = false;
     this.staleIndexRetried = false;
     this.fromStartTried = false;
     this.mkvBody = false;
     this.mp4Why = '';
     this.nativeNote = '';
-    if (panel && !live) {
-      const g = this.gen;
-      const at = this.wantAt;
-      this.hooks.vodStarting?.(at);
-      bbStep('siguiente: el panel prepara el video desde ' + Math.round(at) + 's', true);
-      void this.panelOpen(at).catch(() => false).then(ok => {
-        if (!ok && g === this.gen) this.failVod(at, 'el panel no pudo prepararlo');
-      });
-    } else this.direct(this.wantAt);
+    this.direct(this.wantAt);
     if (!live && !this.probe && readerFile.test(url)) {
       const g = this.gen;
       knownTracks(url).then(p => {
@@ -502,29 +487,11 @@ export class Playback {
       this.subWait = null;
       this.setExt(null);
       this.hooks.vodStarting?.(at);
-      // 3.3.3: tras un error del reproductor el intento siguiente no va en el mismo VideoPlayer (reporte 3.3.2: el lector
-      // dio error a los 23 s, el de Amazon se abrió en ese mismo reproductor al instante y la app murió tras «soltar
-      // fuente»): va en uno nuevo cuando el anterior terminó de cerrarse (Player espera el cierre, como al cambiar de canal)
-      if (this.broken && this.hooks.vodFresh && route) {
-        if (route === 'native') readerLost.add(fileKey(this.url));
-        else nativeLost.add(fileKey(this.url));
-        this.stopHls();
-        this.hooks.vodFresh(at, this.nativeNote, (route === 'native' ? 'reproductor de Amazon' : 'lector') + ' tras error del reproductor');
-        return;
-      }
-      bbStep('siguiente: ' + (route === 'native' ? 'reproductor de Amazon' : route === 'reader' ? 'lector' : 'abrir') + ' desde ' + Math.round(at) + 's', true);
     }
     this.stopHls();
     const g = this.gen;
     const open = () => {
-      if (g !== this.gen) return;
-      try {
-        this.startDirect(at, route);
-      } catch (e) {
-        // 3.3.3: un fallo al abrir no queda suelto (sin esto, lo atrapaba el manejador global y la pantalla se cerraba)
-        if (!this.live && g === this.gen) this.failVod(at, 'no se pudo abrir: ' + String((e as Error)?.message || e).slice(0, 80));
-        else throw e;
-      }
+      if (g === this.gen) this.startDirect(at, route);
     };
     if (this.shakaRelease) void this.shakaRelease.then(open);
     else open();
@@ -681,7 +648,7 @@ export class Playback {
 
   nativeVodPlanned(url: string, at: number): boolean {
     if (!nativeVodAllowed(url) || nativeLost.has(fileKey(url))) return false;
-    if (this.safe || readerLost.has(fileKey(url))) return true;
+    if (this.safe) return true;
     // Con el índice ya leído (la ficha lo leyó mientras se miraba, o el título ya se abrió) el lector pide de una vez el
     // video: una sola espera del servidor IPTV. El reproductor de Amazon pide cabecera, índice y video: ~12 s (2.1.3)
     // 2.1.4: Continuar viendo (at > 5) también con el lector, como hasta 2.0.17: el de Amazon empezaba en 0 y saltaba al
@@ -768,8 +735,6 @@ export class Playback {
         this.hooks.vodFresh(pos, this.nativeNote);
         return;
       }
-      // http rechazado al instante: el de Amazon no llegó a abrir nada, el lector sigue en este (como siempre)
-      this.broken = false;
       this.direct(pos, 'reader');
     } else if (pos > 5 && !this.fromStartTried && nativeHttpOk(this.url) && /sin imagen/.test(why)) {
       // 2.6.7: tampoco el de Amazon desde el segundo guardado por lento (sin imagen en su plazo; no si rechazó el formato:
@@ -907,7 +872,6 @@ export class Playback {
     // (2.6.9: en el simulador el reproductor de Amazon no se usa: que el aviso al panel lo diga)
     if (onSimulator() && !this.mp4Why.includes('simulador')) this.mp4Why += ' · simulador: sin el reproductor de Amazon';
     this.hooks.vodStarting?.(at);
-    bbStep('siguiente: ' + (this.hooks.vodFailed ? 'revisar el video con el servidor' : 'aviso de error') + ' (' + this.mp4Why.slice(0, 80) + ')', true);
     if (this.hooks.vodFailed) this.hooks.vodFailed(at);
     else this.hooks.fatal(t('No se pudo reproducir este contenido.'));
   }
@@ -915,9 +879,6 @@ export class Playback {
   vodError(why?: string): void {
     if (this.live || this.resettingVod) return;
     const detail = why || 'error del reproductor' + (this.v.error?.code ? ' ' + this.v.error.code : '');
-    // sin motivo = el evento error del reproductor (o terminó antes de tiempo): el VideoPlayer no se vuelve a usar
-    // (el del panel tiene sus propios pasos, como siempre)
-    if (!why && !this.remux) this.broken = true;
     if (this.remux) {
       if (this.hls?.attached) this.remuxFailed(t('el reproductor no pudo abrirlo'));
     } else if (this.vodNative) this.nativeGaveUp(detail);
