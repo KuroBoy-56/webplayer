@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import com.latmpx.player.data.Profiles
 import com.latmpx.player.ui.Tab
 import com.latmpx.player.ui.theme.NfRed
+import kotlinx.coroutines.flow.first
 
 private enum class ExType { ALL, MOVIE, SERIES }
 // el número es el de siempre (2 = Mejor valorados del «Ver todo» del Top 10); Z - A es el 3
@@ -113,9 +114,18 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
     }
     // géneros de TMDB (api/genres.php) de todo el tipo visible, en segundo plano: primero la plataforma o carpeta abierta
     val typed = remember(type, movies, series) { when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series } }
+    // una vuelta por vez con la espera de PanelPace; nada con la app en segundo plano (sigue al volver)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.LaunchedEffect(typed, pool) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.want(if (cat.isEmpty() && plat == null) typed else pool + typed) }
-        while (runCatching { Genres.askPending() }.getOrDefault(false)) kotlinx.coroutines.delay(15_000L)
+        var wait = 0L
+        while (true) {
+            lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+            val r = runCatching { Genres.askPending() }.getOrNull() ?: break
+            if (!r.more) break
+            wait = com.latmpx.player.data.PanelPace.next(wait, r)
+            kotlinx.coroutines.delay(wait * 1000L)
+        }
     }
     val tmdbGenres by androidx.compose.runtime.produceState(emptySet<String>(), typed, Genres.rev) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.keysOf(typed) }
