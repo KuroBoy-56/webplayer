@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -228,24 +229,26 @@ object Kids {
     }
 
     /**
-     * Pregunta al panel lo dudoso, de a 400. Devuelve true si queda algo por preguntar (el que llama vuelve a llamar en
-     * unos segundos). Con veredictos nuevos sube [rev].
+     * Pregunta al panel lo dudoso, un lote de 400 por vuelta (el que llama espera lo que diga [PanelPace.next]; more =
+     * queda algo por preguntar). Con veredictos nuevos sube [rev].
      */
-    suspend fun askPending(): Boolean = withContext(Dispatchers.IO) {
-        if (rounds >= 40) return@withContext false
+    suspend fun askPending(): PanelPace.Round = withContext(Dispatchers.IO) {
+        if (rounds >= 40) return@withContext PanelPace.Round(false)
         val now = System.currentTimeMillis() / 1000
         // copia de lo pendiente (sin tener dos candados a la vez)
         val all = synchronized(pending) { pending.entries.map { it.key to it.value } }
         val batch = all.filter { shouldAsk(it.first, now) }.take(400).map { it.second }
-        if (batch.isEmpty()) return@withContext false
+        if (batch.isEmpty()) return@withContext PanelPace.Round(false)
         rounds++
         synchronized(asked) { batch.forEach { asked[it.optString("q")] = now } }
         val items = JSONArray().also { a -> batch.forEach { a.put(it) } }
-        val r = Cloud.call { t -> Net.postJson(PanelUrl.api("kids_rate.php"), JSONObject().put("token", t).put("items", items)) }
-        val j = r?.json()
-        val map = j?.takeIf { it.optBoolean("success", false) }?.optJSONObject("r") ?: return@withContext true
+        val j = PanelPace.turn.withLock {
+            Cloud.call { t -> Net.postJson(PanelUrl.api("kids_rate.php"), JSONObject().put("token", t).put("items", items)) }?.json()
+        }
+        val retry = j?.optInt("retry", 0) ?: 0
+        val map = j?.takeIf { it.optBoolean("success", false) }?.optJSONObject("r") ?: return@withContext PanelPace.Round(true, retry = retry)
         var changed = false
-        val done = ArrayList<String>()
+        val done = HashSet<String>()
         synchronized(verdicts) {
             map.keys().forEach { q ->
                 val v = map.optString(q)
@@ -259,7 +262,7 @@ object Kids {
         synchronized(pending) { done.forEach { pending.remove(it) } }
         saveVerdicts()
         if (changed) withContext(Dispatchers.Main) { rev++ }
-        synchronized(pending) { pending.isNotEmpty() }
+        PanelPace.Round(synchronized(pending) { pending.isNotEmpty() }, all = batch.all { it.optString("q") in done }, fresh = done.isNotEmpty(), retry = retry)
     }
 
     private fun saveVerdicts() {
