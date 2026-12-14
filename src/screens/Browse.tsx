@@ -15,7 +15,7 @@ import { backdropSources, posterSources } from '../lib/images';
 import { catalog, isItem, Item, Row, Special } from '../data/catalog';
 import { continueItems, favItems } from '../data/personal';
 import { Art, heroArt, heroArtList, savedArt } from '../data/heroart';
-import { digits } from '../lib/util';
+import { digits, whenVisible } from '../lib/util';
 import { useNav } from '../nav';
 import { isFav, setMenuHidden, toggleFav, useAppState } from '../state';
 import { t } from '../lib/i18n';
@@ -112,13 +112,16 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, section, st.catalogRev, platforms, brandRev]);
 
-  // «En vivo ahora» (solo con perfiles): se pregunta al panel cada ttl mientras Inicio está a la vista
+  // «En vivo ahora» (solo con perfiles): se pregunta al panel cada ttl mientras Inicio está a la vista (con la app en
+  // segundo plano no: sigue al volver)
   const [live, setLive] = useState<LiveCard[]>([]);
   useEffect(() => {
     if (section !== 'home' || !active || !liveTvOn()) return;
     let on = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {
+      await whenVisible();
+      if (!on) return;
       const r = await loadLiveCardsCached().catch(() => null);
       if (!on) return;
       setLive(r?.cards || []);

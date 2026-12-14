@@ -420,7 +420,8 @@ export async function loadLiveCards(): Promise<{ cards: LiveCard[]; ttl: number 
   }
   // en vivo primero, después los que empiezan antes; como mucho 20 (al final va «Ir a Deportes»)
   cards.sort((x, y) => Number(x.soon) - Number(y.soon) || (x.s || 9e12) - (y.s || 9e12));
-  return { cards: cards.slice(0, LIVE_MAX), ttl: Math.max(20, int(j.ttl) || 30) };
+  // el ttl del panel, nunca menos de 60 s (menos pedidos al panel)
+  return { cards: cards.slice(0, LIVE_MAX), ttl: Math.max(60, int(j.ttl) || 60) };
 }
 
 /** «67'», «Descanso», «Q3 5:21» o la hora de inicio (los que todavía no empiezan) */
