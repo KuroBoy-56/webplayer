@@ -11,6 +11,8 @@ GitHub Actions la compila sola en cada cambio de la rama `vega-os`.
 
 ## Qué trae
 
+- (3.3.5) **Un video que falla ya no cierra la app** (reportes 3.3.2 y 3.3.3: «error del reproductor», «soltar fuente» y la app muerta, también con el cambio de la 3.3.3): cuando el lector de la app (MSE) recibe el evento `error`, al soltar la fuente ya no se le pide `pause()` + `removeAttribute('src')` + `load()` al reproductor de Amazon que acaba de fallar (el `load()` nativo ya cerró la app en la 3.1.7); queda detenido por el error y la fuente siguiente lo reemplaza. Todo lo demás de la reproducción igual que en la 3.3.2/3.3.4 (el de Amazon con error 4 se suelta como siempre). La caja negra anota «fuente soltada» para confirmar que pasó ese punto (`releaseVodSource` en `player/playback.ts`, prueba en `tools/test-player.cjs`).
+
 - (3.3.4) **Reproducción otra vez como en la 3.3.2:** con la 3.3.3 la app se cerraba al reproducir (sin reporte). Se deshizo todo el cambio del reproductor de la 3.3.3 (reproductor nuevo tras un error, `readerLost`, `broken`, panel en un reproductor nuevo, pasos «siguiente:» de la caja negra): `player/playback.ts`, `screens/Player.tsx` y `tools/test-player.cjs` quedan exactamente como en la 3.3.2. Se queda solo el fondo de los destacados de Inicio leyendo la cabecera de la serie (no toca la reproducción).
 
 - (3.3.3, el cambio del reproductor deshecho en la 3.3.4) **Un error del reproductor ya no cierra la app:**

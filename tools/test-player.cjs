@@ -388,6 +388,23 @@ test('2.6.6: el lector no pudo desde el segundo guardado (error del reproductor)
   await s2.c.destroy();
 });
 
+test('3.3.5: el lector da el evento error del reproductor: se suelta sin reiniciar el reproductor (load nativo) y sigue el paso siguiente; con el de Amazon se suelta como siempre',async()=>{
+  const {c,video}=setup();
+  const url='https://fixture.invalid/movie/u/p/roto.mkv';
+  c.load(url,57,false);
+  assert.equal(mkvs.length,1);
+  c.vodError();await tick();
+  assert.equal(video.resets,0,'sin load() sobre el reproductor que dio error');
+  assert.ok(mkvs.length===2 || video.src===url,'sigue con otro intento');
+  await c.destroy();
+  // un error con motivo propio (no el evento) suelta como siempre
+  const s2=setup();
+  s2.c.load('https://fixture.invalid/movie/u/p/otro.mkv',57,false);
+  s2.c.vodError('error del reproductor 3');await tick();
+  assert.equal(s2.video.resets,1);
+  await s2.c.destroy();
+});
+
 test('Continuar viendo nativo (respaldo si el lector no puede) espera avance real tras saltar al segundo guardado',async()=>{
   const {c,video,hooks}=setup();
   c.load('https://fixture.invalid/episode.mkv',214,false);

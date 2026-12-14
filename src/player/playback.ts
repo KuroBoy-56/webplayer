@@ -200,6 +200,8 @@ export class Playback {
   private resettingVod = false;
   private nativeTried = false;
   private readerTried = false;
+  // 3.3.5: el reproductor dio su evento error con el lector de la app: al soltar la fuente no se le pide el reinicio nativo (removeAttribute + load)
+  private errored = false;
   // 2.6.6: ya se probó desde el principio (no se pudo desde el segundo guardado)
   private fromStartTried = false;
   // 2.6.7: el salto al segundo guardado del reproductor de Amazon ya se pidió otra vez
@@ -298,6 +300,7 @@ export class Playback {
     this.subWait = null;
     this.nativeTried = false;
     this.readerTried = false;
+    this.errored = false;
     this.staleIndexRetried = false;
     this.fromStartTried = false;
     this.mkvBody = false;
@@ -702,8 +705,14 @@ export class Playback {
     if (!this.vodReady && !this.vodNative && !this.mse && !this.remuxLive && !this.hls?.attached) return;
     this.vodReady = false;
     this.resettingVod = true;
-    bbStep('soltar fuente', true);
+    const errored = this.errored;
+    this.errored = false;
+    bbStep(errored ? 'soltar fuente (tras error, sin reiniciar el reproductor)' : 'soltar fuente', true);
     try {
+      // 3.3.5: reportes 3.3.2 y 3.3.3: «error del reproductor», «soltar fuente» y la app muerta. Pedirle pause + load() al
+      // reproductor de Amazon que acaba de dar error lo hacía caer (load() nativo ya fue la causa de un cierre, 3.1.7):
+      // ya está detenido por el error y la fuente siguiente reemplaza a la anterior al asignarse
+      if (errored) return;
       this.v.pause();
       // removeAttribute + load libera la URL sin emitir el error de asignar src = ''.
       // sin src activo no hay nada que liberar (load() nativo sobre un elemento recién creado era lo último antes de un cierre)
@@ -715,6 +724,7 @@ export class Playback {
       // El próximo intento asignará su propia fuente.
     } finally {
       this.resettingVod = false;
+      bbStep('fuente soltada', true);
     }
   }
 
@@ -879,6 +889,8 @@ export class Playback {
   vodError(why?: string): void {
     if (this.live || this.resettingVod) return;
     const detail = why || 'error del reproductor' + (this.v.error?.code ? ' ' + this.v.error.code : '');
+    // solo con el lector de la app (MSE): el de Amazon con error 4 se suelta como siempre (camino de todos los días)
+    if (!why && this.mse && !this.vodNative) this.errored = true;
     if (this.remux) {
       if (this.hls?.attached) this.remuxFailed(t('el reproductor no pudo abrirlo'));
     } else if (this.vodNative) this.nativeGaveUp(detail);
