@@ -56,3 +56,42 @@ export async function parseJsonArray(text: string, signal?: AbortSignal, chunk =
     }
   }
 }
+
+// 3.3.3: solo el objeto `"info": {...}` de get_series_info, sin leer los episodios: el fondo de los destacados de Inicio
+// pedía la serie entera (una novela de cientos de capítulos son MB) y su JSON.parse trababa el hilo (reporte 3.3.2:
+// «hilo trabado 2.0s en main/home» después de la carga). check: que sea la cabecera de la serie y no la de un episodio;
+// si no cuadra, la respuesta entera como antes.
+export function jsonField(text: string, key: string, check: (o: any) => boolean, small = 262144): any {
+  const whole = () => {
+    try {
+      const j = JSON.parse(text);
+      return j && typeof j === 'object' ? j[key] : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  if (text.length <= small) return whole();
+  const m = new RegExp('"' + key + '"\\s*:\\s*\\{').exec(text);
+  if (!m) return whole();
+  const from = m.index + m[0].length - 1;
+  let depth = 0;
+  let inStr = false;
+  // la cabecera son unos pocos KB: más de 1 MB sin cerrar no es ella
+  for (let i = from; i < text.length && i - from < 1048576; i++) {
+    const c = text.charCodeAt(i);
+    if (inStr) {
+      if (c === 92) i++; // \
+      else if (c === 34) inStr = false; // "
+    } else if (c === 34) inStr = true;
+    else if (c === 123) depth++; // {
+    else if (c === 125 && --depth === 0) {
+      try {
+        const o = JSON.parse(text.slice(from, i + 1));
+        return check(o) ? o : whole();
+      } catch {
+        return whole();
+      }
+    }
+  }
+  return whole();
+}

@@ -1,7 +1,7 @@
 // API de Xtream Codes del proveedor.
 import { b64Decode } from '../lib/crypto';
 import { http, json } from '../lib/http';
-import { parseJsonArray } from '../lib/jsonarray';
+import { jsonField, parseJsonArray } from '../lib/jsonarray';
 import { t } from '../lib/i18n';
 import { digits, enc, int, nowSec, parseIso, str } from '../lib/util';
 import { cloud, Server, Session } from './panel';
@@ -284,6 +284,20 @@ function episodeOf(e: any, season: number): Episode {
     image: str(ei.movie_image),
     plot: str(ei.plot),
     duration: str(ei.duration),
+  };
+}
+
+// 3.3.3: solo la cabecera de la serie (fondo, sinopsis, año): para los destacados de Inicio, sin leer los episodios
+export async function seriesHead(s: Session, id: string): Promise<Pick<SeriesInfo, 'plot' | 'genre' | 'backdrop' | 'year' | 'rating'> | null> {
+  const r = await http(api(s, 'get_series_info', '&series_id=' + enc(id)), { timeout: 25000 });
+  const info = r.body ? jsonField(r.body, 'info', o => !!o && typeof o === 'object' && ('cover' in o || 'backdrop_path' in o || 'category_id' in o)) : undefined;
+  if (!info || typeof info !== 'object') return null;
+  return {
+    plot: str(info.plot),
+    genre: str(info.genre),
+    backdrop: imgPath(info.backdrop_path, 'w1280'),
+    year: str(info.releaseDate).slice(0, 4),
+    rating: str(info.rating),
   };
 }
 

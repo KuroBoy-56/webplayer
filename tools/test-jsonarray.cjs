@@ -55,3 +55,24 @@ test('cede el turno y se cancela a mitad', async () => {
   pre.abort();
   assert.ok((await parseJsonArray(text, pre.signal, 2048)) === null);
 });
+
+test('3.3.3: jsonField lee solo la cabecera de get_series_info grande (sin los episodios) y si no cuadra, la respuesta entera', () => {
+  const { jsonField } = m.exports;
+  const isHead = o => !!o && typeof o === 'object' && 'cover' in o;
+  const info = { name: 'Serie {rara} "con" \\ comillas', cover: 'c.jpg', backdrop_path: ['/b.jpg'], plot: '}},{"info":{' };
+  const eps = {};
+  for (let s = 1; s <= 30; s++) eps[s] = Array.from({ length: 60 }, (_, i) => ({ id: s * 100 + i, info: { plot: 'x'.repeat(200), movie_image: 'e.jpg' } }));
+  const big = JSON.stringify({ seasons: [{ name: 'T1' }], info, episodes: eps });
+  assert.ok(big.length > 262144);
+  assert.deepEqual(jsonField(big, 'info', isHead), info);
+  // chica: JSON.parse de siempre
+  assert.deepEqual(jsonField(JSON.stringify({ info, episodes: {} }), 'info', isHead), info);
+  // los episodios antes que la cabecera: la primera «info» es la de un episodio → la respuesta entera
+  const first = JSON.stringify({ episodes: eps, info });
+  assert.deepEqual(jsonField(first, 'info', isHead), info);
+  // con espacios y sin cabecera
+  assert.deepEqual(jsonField(JSON.stringify({ info, episodes: eps }, null, 1), 'info', isHead), info);
+  assert.equal(jsonField(JSON.stringify({ episodes: eps }), 'info', isHead), undefined);
+  assert.equal(jsonField('<html>XUI.ONE</html>', 'info', isHead), undefined);
+  assert.equal(jsonField(big.slice(0, 300000), 'info', isHead) && 'cover' in jsonField(big.slice(0, 300000), 'info', isHead), true, 'cortada después de la cabecera: la cabecera sirve');
+});

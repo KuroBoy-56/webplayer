@@ -3,7 +3,7 @@
 // más recientes de todas las líneas y se reutilizan durante 7 días. Solo se atiende el último pedido de foco.
 import { lineKey, Session } from '../api/panel';
 import { searchArt } from '../api/tmdb';
-import { seriesInfo, vodInfo } from '../api/xtream';
+import { seriesHead, vodInfo } from '../api/xtream';
 import { keyIdleMs } from '../lib/keyidle';
 import { readJson, writeJson } from '../lib/storage';
 import { getState } from '../state';
@@ -76,7 +76,7 @@ function ask(it: Item): Promise<Art | null> {
 
 async function fetchArt(it: Item, s: Session, line: string, key: string): Promise<Art | null> {
   const sameLine = () => getState().session === s && lineKey() === line;
-  const info = it.kind === 'series' ? await seriesInfo(s, it.id) : await vodInfo(s, it.id);
+  const info = it.kind === 'series' ? await seriesHead(s, it.id) : await vodInfo(s, it.id);
   if (!sameLine()) return null;
   const a: Art = { backdrop: info?.backdrop || '', plot: info?.plot || '', year: info?.year || '', rating: info?.rating || '', genre: info?.genre || '' };
   let answered = !!info;

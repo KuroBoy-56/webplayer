@@ -146,6 +146,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   const bbTick = useRef(0);
   // por qué se abre un reproductor nuevo (el de Amazon se rindió: 'sin imagen en 12 s', etc.)
   const freshNote = useRef('');
+  // 3.3.3: el reproductor nuevo viene de un error del reproductor (espera 3 s más para que el sistema suelte el anterior)
+  const freshErr = useRef(false);
+  // 3.3.3: el reproductor nuevo empieza con el video preparado por el panel (recoverVod)
+  const panelNext = useRef(false);
   const requestedResume = useRef(params.kind === 'live' ? 0 : params.resume);
   const indexRef = useRef(index);
   indexRef.current = index;
@@ -262,7 +266,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
 
   // ---------- carga ----------
   const load = useCallback(
-    (i: number, resume = 0) => {
+    (i: number, resume = 0, panel = false) => {
       const c = ctl.current;
       if (!c || !ready.current) return;
       loadRev.current++;
@@ -302,7 +306,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         safe = resume > 0 && bbSafeMode(what);
         if (safe) bbStep('modo seguro tras cierre', true);
       }
-      c.load(src, resume, live, safe);
+      c.load(src, resume, live, safe, panel);
       if (!live) return;
       liveWait.current = false;
       const revision = loadRev.current;
@@ -469,12 +473,21 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         setStatus(t(position > 5 ? 'Preparando desde donde quedó…' : 'Cargando…'));
       },
       vodPlaying: () => showPlaying(),
-      vodFailed: position => void recoverVod(position),
+      // 3.3.3: un fallo aquí no queda suelto (promesa rechazada sin atender)
+      vodFailed: position => {
+        recoverVod(position).catch(e => {
+          if (!alive) return;
+          bbStep('error al revisar el video: ' + String(e?.message || e).slice(0, 80), true);
+          hooks.fatal(t('No se pudo reproducir este contenido.'));
+        });
+      },
       // el lector en un reproductor nuevo desde ese segundo (el de Amazon dejó tomado este: pantalla negra)
-      vodFresh: (position, note) => {
+      vodFresh: (position, note, why) => {
         if (!alive) return;
         freshNote.current = note || '';
+        freshErr.current = !!why;
         if (note && note !== 'abrio') bbStep('reproductor de Amazon sin resultado: ' + note, true);
+        bbStep('siguiente: reproductor nuevo desde ' + Math.floor(position) + 's' + (why ? ' (' + why + ')' : ''), true);
         requestedResume.current = Math.floor(position);
         setSession(x => x + 1);
       },
@@ -638,9 +651,17 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         reportError('playback', 'No se pudo reproducir (' + params.kind + ')',
           'id=' + e.id + ' ext=' + e.ext + ' posición=' + at + ' intentos=[' + attempt.attempts.join(' | ') + ']', 'Reproductor');
       };
+      // 3.3.3: cada reintento en un reproductor nuevo, cuando el anterior (que falló) terminó de cerrarse (como retryLive)
+      const fresh = (panel: boolean, why: string) => {
+        bbStep('siguiente: ' + why + ' en un reproductor nuevo desde ' + at + 's', true);
+        requestedResume.current = at;
+        panelNext.current = panel;
+        freshErr.current = true;
+        setSession(x => x + 1);
+      };
       const retry = (delay = 0) => {
         setStatus(t('Reintentando…'));
-        setTimeout(() => { if (active()) load(i, at); }, delay);
+        setTimeout(() => { if (active()) fresh(false, 'reintentar'); }, delay);
       };
       const unavailable = t(at > 5 ? 'No se pudo continuar donde quedó' : 'No se pudo reproducir este contenido.');
       if (attempt.remote) {
@@ -698,8 +719,9 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (hasMedia && !engineDenied()) {
         attempt.remote = true;
         setStatus(t(at > 5 ? 'Preparando desde donde quedó…' : 'Preparando el video en el panel…'));
-        const opened = await c.panelOpen(at).catch(() => false);
-        if (!active() || opened) return;
+        // (si el panel no puede, Playback.load avisa con vodFailed y attempt.remote termina en el aviso de error)
+        fresh(true, 'el panel');
+        return;
       }
       fail(!hasMedia ? t('Error de comunicación con el servidor') : unavailable);
     };
@@ -792,7 +814,13 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (!alive || backgrounded.current || zapTimer.current) return;
       if (!live) {
         bbStep('error del reproductor (pos=' + Math.round(c.realPos()) + 's)', true);
-        c.vodError();
+        try {
+          c.vodError();
+        } catch (e) {
+          // 3.3.3: el paso siguiente falló: aviso en pantalla y a la caja negra, sin cerrar el reproductor de golpe
+          bbStep('error al seguir: ' + String((e as Error)?.message || e).slice(0, 80), true);
+          hooks.fatal(t('No se pudo reproducir este contenido.'));
+        }
         return;
       }
       if (startDog.current) clearTimeout(startDog.current);
@@ -906,8 +934,9 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     // 2.8.0: el reproductor nuevo (lector después del de Amazon, el episodio siguiente) espera 1 s más después de que el
     // anterior terminó de cerrarse: el sistema todavía está soltando su decodificador y su memoria (3 s si el de Amazon se rindió)
     const settle = (ok: boolean) => new Promise<boolean>(r => {
-      const gaveUp = freshNote.current !== '' && freshNote.current !== 'abrio';
+      const gaveUp = (freshNote.current !== '' && freshNote.current !== 'abrio') || freshErr.current;
       freshNote.current = '';
+      freshErr.current = false;
       setTimeout(() => r(ok), session > 0 ? (gaveUp ? 3000 : 1000) : 0);
     });
     const begin: Promise<void> = inherited
@@ -1013,7 +1042,9 @@ function PlayerScreen({ params }: { params: PlayParams }) {
           }, 25000);
           return;
         }
-        load(indexRef.current, requestedResume.current);
+        const panel = panelNext.current;
+        panelNext.current = false;
+        load(indexRef.current, requestedResume.current, panel);
       })
       .catch(() => { if (alive) hooks.fatal(t('No se pudo iniciar el reproductor.')); });
 
