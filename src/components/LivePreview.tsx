@@ -121,7 +121,7 @@ export default memo(function LivePreview({ channel, active, delay = 2500 }: { ch
       await waitForLivePreview();
       if (!alive) return;
       try {
-        v = new VideoPlayer();
+        v = new VideoPlayer(true);
         initializing = v.initialize();
         await initializing;
         if (!alive) return;

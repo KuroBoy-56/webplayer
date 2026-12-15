@@ -406,7 +406,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     // el canal que ya suena en la miniatura: la pantalla grande se queda con ese reproductor (sin cerrarlo ni abrir el
     // canal de nuevo; solo cambia la superficie), como Roku y Vega OS
     const inherited = params.kind === 'live' ? takePreview(urlFor(indexRef.current)) : null;
-    const v = inherited ? inherited.v : new VideoPlayer();
+    const v = inherited ? inherited.v : new VideoPlayer(params.kind === 'live');
     video.current = v;
     const hooks: Hooks = {
       toast: showToast,

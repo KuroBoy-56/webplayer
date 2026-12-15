@@ -545,8 +545,10 @@ function htmlPlayer(): VideoPlayer {
   });
 }
 
-export const VideoPlayer: { new (): VideoPlayer } = function VideoPlayer(this: any) {
-  return g.webapis?.avplay ? new AvPlayer() : htmlPlayer();
+// live: canales en vivo con el <video> del navegador del televisor (el lector HLS de la app por MSE, como LG y el
+// navegador), no con AVPlay: en los Samsung AVPlay dejó de abrir los canales. Películas y series siguen en AVPlay
+export const VideoPlayer: { new (live?: boolean): VideoPlayer } = function VideoPlayer(this: any, live?: boolean) {
+  return g.webapis?.avplay && !live ? new AvPlayer() : htmlPlayer();
 } as any;
 
 export const MediaSource: any =

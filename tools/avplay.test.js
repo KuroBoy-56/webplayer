@@ -134,3 +134,11 @@ test('AVPlay: un archivo que avisa 0 ms no cuenta como empezado; sin avanzar, sa
   timers.find(t => t.ms === 10000).fn();
   assert.deepEqual(seeks, [1000]);
 });
+
+test('Samsung: los canales en vivo van por el <video> del navegador; películas y series por AVPlay', () => {
+  globalThis.document = globalThis.document || { createElement: () => ({ setAttribute() {}, style: {} }) };
+  const { VideoPlayer } = load();
+  assert.equal(new VideoPlayer(true).nativeLive, undefined);
+  assert.equal(new VideoPlayer().nativeLive, true);
+  assert.equal(new VideoPlayer(false).noMse, true);
+});
