@@ -1,5 +1,5 @@
 // Carátulas y fondos por el panel (igual que Roku): una sola copia de cada imagen, lista en el panel.
-// Orden de una carátula: la copia pública del panel (api/imgc/<sha1>.jpg, la sirve el servidor web sin PHP),
+// Orden de una carátula: primero la dirección del servidor IPTV; de respaldo, la copia pública del panel (api/imgc/<sha1>.jpg, la sirve el servidor web sin PHP),
 // después api/img.php (la achica la primera vez; con el título busca el póster en TMDB si el servidor IPTV no tiene)
 // y al final la dirección original. Fondos de TMDB en Full HD hechos por el panel (el original pesa hasta 10 veces
 // más). Si el dueño apagó la caché (Tmdb Settings, "img": false de progress.php ?v=2) todo va directo al servidor
@@ -98,7 +98,11 @@ function buildPoster(b: string, kind: string, poster: string, name: string, year
     if (tm) u += '&t=' + tm;
     out.push(u);
   }
-  if (poster && !out.includes(poster)) out.push(poster);
+  // primero el servidor IPTV: el panel solo es el respaldo (menos pedidos al hosting)
+  if (poster && !out.includes(poster)) {
+    if (isHttp(poster)) out.unshift(poster);
+    else out.push(poster);
+  }
   return out;
 }
 
