@@ -384,7 +384,8 @@ class AvPlayer implements VideoPlayer {
 
   // cambio de pista: antes de que el video avance queda pendiente (se aplica al empezar)
   private select(type: string, index: number): boolean {
-    if (!this.started) {
+    // canal en vivo: al momento, como hasta la 1.7.9 (esperar lo mandaba en pleno play() y los canales no abrían)
+    if (!this.started && !this.liveHint) {
       this.pending = this.pending.filter(p => p.type !== type).concat({ type, index });
       return true;
     }

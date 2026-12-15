@@ -87,6 +87,17 @@ test('AVPlay: el idioma elegido antes de que el video avance espera al arranque 
   assert.equal(playing, 1);
 });
 
+test('AVPlay: en un canal en vivo el idioma se elige al momento (no en pleno play(), los canales no abrían)', () => {
+  const { VideoPlayer } = load();
+  const v = new VideoPlayer();
+  v.liveHint = true;
+  calls.length = 0;
+  assert.equal(v.tvSelectTrack('audio', 1), true);
+  assert.deepEqual(calls, [['select', 'AUDIO', 2]]);
+  v.begin();
+  assert.deepEqual(calls, [['select', 'AUDIO', 2]]);
+});
+
 test('AVPlay: un archivo que avisa 0 ms no cuenta como empezado; sin avanzar, salta un poco a los 4 s', async () => {
   const { VideoPlayer } = load();
   globalThis.window = globalThis.window || { innerWidth: 1920 };
