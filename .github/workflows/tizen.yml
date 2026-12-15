@@ -2,7 +2,7 @@ name: App Tizen OS (Samsung)
 
 on:
   push:
-    branches: [tizenOS]
+    branches: [tizen-prueba-179]
   workflow_dispatch:
 
 permissions:
@@ -76,7 +76,7 @@ jobs:
           name: MPXPlayer-Tizen
           path: out/*
 
-      # publica siempre la última versión en la misma dirección de descarga (Releases > tizen-latest)
+      # publica siempre la última versión en la misma dirección de descarga (Releases > tizen-1.7.9-prueba)
       - name: Publicar descarga
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,7 +89,7 @@ jobs:
           else
             notes="Firmado con un certificado de autor de Tizen. Para un televisor Samsung real hay que firmarlo con tu certificado Samsung (gratis, con tu cuenta de Samsung): mira el README de la rama tizenOS, o guarda ese certificado como secretos TIZEN_* y GitHub lo firma solo."
           fi
-          gh release delete tizen-latest --yes --cleanup-tag || true
-          gh release create tizen-latest MPXPlayer.wgt MPXPlayer-web.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
+          gh release delete tizen-1.7.9-prueba --yes --cleanup-tag || true
+          gh release create tizen-1.7.9-prueba MPXPlayer.wgt MPXPlayer-web.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
             --title "MPX Player Samsung Smart TV · Tizen OS (última versión)" \
             --notes "Compilado automáticamente desde la rama tizenOS ($GITHUB_SHA). $notes"
