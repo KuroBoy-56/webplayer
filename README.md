@@ -4,6 +4,10 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.3.2 (carátulas del servidor IPTV)
+
+- **1.3.2 — Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección del servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan de respaldo si esa falla o no hay, así casi ninguna pasa por el hosting del panel (`Data/PanelImg.swift`). Las de TMDB y los logos de canales siguen directo.
+
 ## Novedades de la 1.3.1 (menos pedidos al panel)
 
 - **1.3.1 — Menos pedidos al panel, para que el hosting no bloquee la IP del cliente** (lo que se ve no cambia):
