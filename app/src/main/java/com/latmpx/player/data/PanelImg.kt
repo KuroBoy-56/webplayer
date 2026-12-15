@@ -7,7 +7,7 @@ import java.security.MessageDigest
 
 /**
  * Carátulas y fondos por la caché del panel (igual que Roku, Vega y la web): una sola copia de cada imagen en el panel.
- * Orden de una carátula: la copia pública (api/imgc/<sha1>.jpg, la sirve el servidor web sin PHP) → api/img.php (la
+ * Orden de una carátula: primero la dirección del servidor IPTV; de respaldo, la copia pública (api/imgc/<sha1>.jpg, la sirve el servidor web sin PHP) → api/img.php (la
  * achica la primera vez y, con el título, busca el póster en TMDB si el servidor IPTV no tiene) → la dirección original.
  * Fondos de TMDB en Full HD hechos por el panel (img.php w=1920). Si el dueño apaga la caché ("img": false de
  * progress.php ?v=2) todo va directo al servidor IPTV y a TMDB, sin pasar por el panel.
@@ -67,7 +67,10 @@ object PanelImg {
             if (item.tm.isNotEmpty()) u.append("&t=").append(item.tm)
             out.add(u.toString())
         }
-        if (poster.isNotEmpty() && poster !in out) out.add(poster)
+        // primero el servidor IPTV: el panel solo es el respaldo (menos pedidos al hosting)
+        if (poster.isNotEmpty() && poster !in out) {
+            if (poster.startsWith("http", ignoreCase = true)) out.add(0, poster) else out.add(poster)
+        }
         return out
     }
 
