@@ -380,6 +380,7 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
 
     var EV = <?php echo json_encode($events, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     var META = <?php echo json_encode($sp_meta, JSON_UNESCAPED_UNICODE); ?>;
+    var SPK = <?php echo json_encode(array_values(array_filter(array_map('strval', array_keys(is_array($sp_panel['sports'] ?? null) ? $sp_panel['sports'] : [])), 'strlen')), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     // «Solo los canales del servidor IPTV» del panel ("chan": "iptv"): en cada partido solo se nombran los que tiene el cliente
     var IPTV = <?php echo json_encode(($sp_panel['chan'] ?? '') === 'iptv'); ?>;
     // la hora y Hoy / Mañana en la zona horaria de quien mira (la del navegador), nunca la del panel: el partido de las
@@ -566,8 +567,13 @@ body.sp-stadium::before { content: ''; position: fixed; inset: 0; z-index: -1; p
 
     /* ---------- agenda: Hoy (los de hoy y los que siguen en vivo) o Mañana; en vivo, después por hora y al final los terminados ---------- */
     function renderChips() {
-        var seen = {}, list = [];
-        AG.forEach(function (e) { if (e.sp && !seen[e.sp]) { seen[e.sp] = 1; list.push(e.sp); } });
+        // como las apps: todas las disciplinas que encendió el dueño o el distribuidor («sports» del panel), aunque hoy no
+        // tengan partidos; primero las que tienen partidos, en el orden del panel, después otras de la agenda y al final el resto
+        var withEv = [], list = [];
+        AG.forEach(function (e) { if (e.sp && withEv.indexOf(e.sp) < 0) withEv.push(e.sp); });
+        SPK.forEach(function (k) { if (withEv.indexOf(k) >= 0) list.push(k); });
+        withEv.forEach(function (k) { if (SPK.indexOf(k) < 0) list.push(k); });
+        SPK.forEach(function (k) { if (withEv.indexOf(k) < 0) list.push(k); });
         var h = '<button type="button" class="nf-chip' + (state.sport ? '' : ' active') + '" data-sp="">' + esc(T.all) + '</button>';
         list.forEach(function (k) {
             var info = META[k];

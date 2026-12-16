@@ -4,6 +4,9 @@ Desde la actualización del 4 de octubre **todo se administra desde el panel** (
 
 **Requisitos:** PHP 7.1 o superior con las extensiones `curl` y `openssl` (ffmpeg ya no se usa en el hosting: la conversión la hace el motor del panel en la VPS / VDS). La carpeta `includes/cache/` debe tener permisos de escritura. Hace falta `includes/panel_secret.php` (ver abajo).
 
+## Deportes con las mismas disciplinas que las apps — versión 3.2.9 (16 de diciembre)
+- **Chips de Deportes** (`sportsschedule.php`): como en Android, Roku y las apps de TV, salen todas las disciplinas que encendió el dueño o el distribuidor en el panel (`sports` de `api/sports.php`), aunque hoy no tengan partidos: primero las que tienen partidos, en el orden del panel, después otras de la agenda y al final el resto. Antes solo salían las que tenían partidos.
+
 ## Menos pedidos al panel desde el hosting — versión 3.2.8 (14 de diciembre)
 Todos los que usan la web salen al panel por la misma IP (la del hosting de la web). Si llegan muchos pedidos iguales o seguidos, el hosting del panel puede bloquear esa IP y la web se queda sin panel para todos. Lo que se ve no cambia.
 - **Géneros de Explorar y perfil infantil** (`api/genres.php`, `api/kids_rate.php`): un lote de 400 por vuelta (antes hasta 3 seguidos), nunca un pedido de géneros y uno infantil a la vez, y uno solo a la vez desde el hosting (si otro visitante ya lo está pidiendo, se usa lo guardado). La vuelta siguiente: a los 15 s si el panel contestó todo; si quedó algo «buscando» en TMDB, lo que diga el panel (`retry`) y 60 s como mínimo (antes se volvía a pedir enseguida); si una vuelta no trajo nada nuevo, el doble, hasta 10 min; y tras un error de red, 429 o 5xx, 1, 2, 5, 10 y 15 min (o lo que diga `Retry-After`).
