@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -426,7 +427,9 @@ private fun ProfileEditor(target: EditTarget, avatars: List<String>, onClose: (P
     // estado del panel después de cambiar el PIN (al cerrar sin guardar, la lista igual se pone al día)
     var last by remember { mutableStateOf<Profiles.State?>(null) }
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    // al abrir y al volver de elegir avatar o de un diálogo de PIN / eliminar: el foco vuelve a «Cambiar avatar» (lo que
+    // estaba enfocado desaparece y, sin esto, el control remoto se queda sin nada enfocado)
+    LaunchedEffect(picking, newPin, askDelete) { if (!picking && !newPin && !askDelete) { kotlinx.coroutines.delay(80); runCatching { firstFocus.requestFocus() } } }
 
     fun nameOk(v: String) = v.trim().length in 1..20 && !v.contains('<') && !v.contains('>')
 
@@ -454,7 +457,8 @@ private fun ProfileEditor(target: EditTarget, avatars: List<String>, onClose: (P
     }
 
     Box(Modifier.fillMaxSize().background(NfBg)) {
-        Column(
+        // mientras se elige avatar, el formulario no se dibuja: así el foco no se va detrás de la grilla
+        if (!picking) Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = sidePad() + 18.dp, vertical = 22.dp),
         ) {
             Text(stringResource(if (creating) R.string.prof_add else R.string.prof_edit_title), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
@@ -524,7 +528,8 @@ private fun ProfileEditor(target: EditTarget, avatars: List<String>, onClose: (P
                 Text(stringResource(R.string.prof_pick_avatar), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 14.dp))
                 val pickFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { pickFocus.requestFocus() } }
-                LazyVerticalGrid(GridCells.Adaptive(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // margen para el zoom del avatar enfocado: sin él, la primera fila se ve cortada arriba
+                LazyVerticalGrid(GridCells.Adaptive(96.dp), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(avatars) { u ->
                         val mod = if (u == avatar || (avatar.isEmpty() && u == avatars.firstOrNull())) Modifier.focusRequester(pickFocus) else Modifier
                         FocusBox(onClick = { avatar = u; picking = false }, modifier = mod, shape = RoundedCornerShape(8.dp)) {
