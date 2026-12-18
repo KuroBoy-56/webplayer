@@ -26,8 +26,8 @@ android {
         applicationId = "com.latmpx.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 74
-        versionName = "1.9.8"
+        versionCode = 75
+        versionName = "1.9.9"
         buildConfigField("String", "PANEL_MASTER_KEY", "\"$panelMasterKey\"")
     }
 
@@ -76,6 +76,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // Play Integrity (solo Google Play): una copia instalada por fuera de Google Play no se usa (data/PlayIntegrity.kt)
     implementation("com.google.android.play:integrity:1.6.0")
+    // Play Integrity trae androidx.fragment 1.1.0 (play-services-basement), que Play Console marca como desactualizada
+    implementation("androidx.fragment:fragment:1.8.8")
 
     // reproductor: ExoPlayer + HLS + decodificador FFmpeg (Dolby AC3/E-AC3, DTS, TrueHD, MP2, FLAC, Opus... por software)
     implementation("androidx.media3:media3-exoplayer:$media3")
