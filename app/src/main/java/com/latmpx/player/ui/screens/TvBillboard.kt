@@ -1,4 +1,5 @@
 package com.latmpx.player.ui.screens
+import com.latmpx.player.data.Profiles
 import androidx.compose.ui.res.stringResource
 import com.latmpx.player.tr
 import com.latmpx.player.R
@@ -126,7 +127,7 @@ fun TvBillboard(state: AppState, pool: List<Item>, cacheKey: String = state.tab.
     val ctx = LocalContext.current
     val conf = LocalConfiguration.current
     val height = minOf(conf.screenWidthDp * 0.5625f, conf.screenHeightDp * 0.88f).dp
-    val key = "$cacheKey|${s.user}@${s.base}|${com.latmpx.player.Lang.current}" // otra cuenta, otro servidor u otro idioma (resumen de TMDB): otros destacados
+    val key = "$cacheKey|${s.user}@${s.base}|${com.latmpx.player.Lang.current}|${Profiles.current?.id.orEmpty()}" // otra cuenta, otro servidor u otro idioma (resumen de TMDB): otros destacados
     val heroes = remember(key) { mutableStateListOf<TvHero>().apply { addAll(HeroCache.map[key].orEmpty()) } }
     var done by remember(key) { mutableStateOf(heroes.isNotEmpty()) }
     var index by remember(key) { mutableIntStateOf(0) }
@@ -164,7 +165,7 @@ fun TvBillboard(state: AppState, pool: List<Item>, cacheKey: String = state.tab.
         val hero = heroes.getOrNull(index.coerceIn(0, (heroes.size - 1).coerceAtLeast(0)))
         // sin destacados con fondo (todavía o nunca): la carátula del primero, sin estirarla, a la derecha
         val fallback = if (hero == null && done) pool.firstOrNull() else null
-        val bg = hero ?: HeroCache.last.takeIf { fallback == null }
+        val bg = hero ?: HeroCache.last?.takeIf { fallback == null && state.allowed(it.item) }
         if (hero != null) androidx.compose.runtime.SideEffect { HeroCache.last = hero }
         if (bg != null) {
             Crossfade(targetState = bg, animationSpec = tween(900), label = "fondo") { h -> HeroBackdrop(h) }
@@ -224,7 +225,7 @@ fun TvBillboard(state: AppState, pool: List<Item>, cacheKey: String = state.tab.
                 // los botones no se encogen al ancho del texto de arriba: siempre en una línea y del mismo alto
                 Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     NfButton(stringResource(R.string.play), Icons.Filled.PlayArrow, white = true, modifier = Modifier.focusRequester(play)) {
-                        if (item.kind == Kind.MOVIE) Play.movie(ctx, item, item.ext) else state.push(Route.Detail(item))
+                        if (item.kind == Kind.MOVIE && state.allowed(item)) Play.movie(ctx, item, item.ext) else state.push(Route.Detail(item))
                     }
                     NfButton(stringResource(R.string.more_info), Icons.Filled.Info, white = false) { state.push(Route.Detail(item)) }
                 }

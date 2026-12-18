@@ -245,7 +245,11 @@ fun AppRoot() {
         if (state.session != null && state.profileReady) Cloud.load()
     }
     // perfil infantil: lo que se ve se arma otra vez al cambiar de perfil y al llegar veredictos de TMDB
-    LaunchedEffect(Profiles.current, Kids.rev) { state.applyKids() }
+    LaunchedEffect(Profiles.current, Kids.rev) {
+        state.applyKids()
+        // el último fondo del carrusel puede ser de otro perfil: el infantil nunca ve el de un adulto
+        com.latmpx.player.ui.screens.HeroCache.last = null
+    }
     // Play Integrity (solo Google Play): con sesión, el panel verifica con Google que esta copia es de Google Play
     LaunchedEffect(state.session) { if (state.session != null) com.latmpx.player.data.PlayIntegrity.check(ctx) }
     // lo dudoso se le pregunta al panel en segundo plano (api/kids_rate.php), nunca esperando para mostrar la pantalla
