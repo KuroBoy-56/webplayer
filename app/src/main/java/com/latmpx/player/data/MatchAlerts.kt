@@ -13,6 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.latmpx.player.R
 import com.latmpx.player.tr
 import kotlinx.coroutines.CoroutineScope
@@ -273,7 +278,7 @@ object MatchAlerts {
     }
 
     /** el aviso llegó: siempre a la campanita; a la barra de notificaciones solo con la app cerrada o en segundo plano */
-    internal fun fire(ctx: Context, id: String, title: String, stage: Int) {
+    internal fun fire(ctx: Context, id: String, title: String, stage: Int, logo: android.graphics.Bitmap? = null) {
         val text = when (stage) {
             30 -> tr(R.string.ma_30)
             10 -> tr(R.string.ma_10)
@@ -290,10 +295,23 @@ object MatchAlerts {
         }
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
+            .apply { if (logo != null) setLargeIcon(logo) }
             .setContentTitle(title).setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true).setContentIntent(open).build()
         runCatching { nm.notify(id.hashCode(), n) } // sin permiso de notificaciones no sale (queda en la campanita)
+    }
+
+    /** logo del distribuidor para la notificación (la imagen grande; el ícono chico de Android tiene que ser el de la app) */
+    internal suspend fun brandLogo(ctx: Context): android.graphics.Bitmap? {
+        val url = Tenant.brand?.logoUrl.orEmpty()
+        if (url.isEmpty()) return null
+        return withTimeoutOrNull(5_000) {
+            runCatching {
+                val req = ImageRequest.Builder(ctx).data(url).size(256).allowHardware(false).build()
+                (SingletonImageLoader.get(ctx).execute(req) as? SuccessResult)?.image?.toBitmap()
+            }.getOrNull()
+        }
     }
 
     // ---------- util ----------
@@ -311,7 +329,16 @@ object MatchAlerts {
 class MatchAlertReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
-            MatchAlerts.ACTION_ALERT -> MatchAlerts.fire(ctx, intent.getStringExtra("id").orEmpty(), intent.getStringExtra("t").orEmpty(), intent.getIntExtra("stage", 0))
+            MatchAlerts.ACTION_ALERT -> {
+                val done = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        MatchAlerts.fire(ctx, intent.getStringExtra("id").orEmpty(), intent.getStringExtra("t").orEmpty(), intent.getIntExtra("stage", 0), MatchAlerts.brandLogo(ctx))
+                    } finally {
+                        done.finish()
+                    }
+                }
+            }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> MatchAlerts.rearm()
             MatchAlerts.ACTION_REFRESH -> {
                 val done = goAsync()
