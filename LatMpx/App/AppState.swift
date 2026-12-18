@@ -132,6 +132,8 @@ final class AppState: ObservableObject {
     }
 
     private func assign(_ kind: Kind, _ cats: [Category], _ items: [Item], kids: Bool) {
+        // la lista cambia (perfil infantil o no): los índices de recientes / categorías se arman otra vez
+        indexCache[kind] = nil
         switch kind {
         case .movie: if !cats.isEmpty || kids { movieCats = cats }; movies = items
         case .series: if !cats.isEmpty || kids { seriesCats = cats }; series = items
@@ -228,12 +230,14 @@ final class AppState: ObservableObject {
 
     /* ---------- reproducción ---------- */
     func playMovie(_ item: Item, ext: String, duration: String = "") {
+        guard allowed(item) else { return }
         play = PlayRequest(kind: .movie, queue: [QueueEntry(id: item.id, title: item.name, key: item.key, poster: item.poster, ext: ext.ifEmpty(item.ext),
                                                             durMs: serverDurationMs(duration))],
                            index: 0, saveTitle: item.name, savePoster: item.poster, category: item.categoryId)
     }
 
     func playEpisode(_ series: Item, _ eps: [Episode], _ index: Int) {
+        guard allowed(series) else { return }
         let q = eps.map { e in
             QueueEntry(id: e.id, title: "\(series.name) · " + tr("T%d E%d", e.season, e.num) + (!e.title.isEmpty && !e.title.contains(series.name) ? " · \(e.title)" : ""),
                        key: "series:\(series.id):\(e.id)", poster: e.image.ifEmpty(series.poster), ext: e.ext, durMs: serverDurationMs(e.duration))

@@ -4,6 +4,11 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.3.3 (perfil infantil y avisos)
+
+- **1.3.3 — Perfil infantil:** el carrusel y las filas de Inicio, Series y Películas se arman otra vez al cambiar de perfil (antes quedaba el índice del adulto: `AppState.assign` borra `indexCache`), y Reproducir (`playMovie` / `playEpisode`) no arranca lo que no pasa el filtro infantil.
+- **1.3.3 — Logo del distribuidor en los avisos de partido:** la notificación lleva el logo del distribuidor como imagen junto al texto (`UNNotificationAttachment`, guardado en Caches; el ícono chico siempre es el de la app, iOS lo exige) (`Data/MatchAlerts.swift`).
+
 ## Novedades de la 1.3.2 (carátulas del servidor IPTV)
 
 - **1.3.2 — Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección del servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan de respaldo si esa falla o no hay, así casi ninguna pasa por el hosting del panel (`Data/PanelImg.swift`). Las de TMDB y los logos de canales siguen directo.

@@ -156,6 +156,28 @@ final class MatchAlerts: ObservableObject {
         return e.title.isEmpty ? e.league : e.title
     }
 
+    /** el logo del distribuidor guardado en el equipo para los avisos (nil = Omitir, sin logo o sin red) */
+    private static func logoFile() async -> URL? {
+        let url = await MainActor.run { Tenant.shared.brand?.logoUrl ?? "" }
+        guard let src = URL(string: url), !url.isEmpty else { return nil }
+        let ext = ["png", "jpg", "jpeg", "gif"].contains(src.pathExtension.lowercased()) ? src.pathExtension.lowercased() : "png"
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        // nombre estable por dirección (hashValue cambia en cada arranque)
+        let file = dir.appendingPathComponent("notif_logo_" + String(url.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) }) + "." + ext)
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        var req = URLRequest(url: src)
+        req.timeoutInterval = 8
+        guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty,
+              (try? data.write(to: file)) != nil else { return nil }
+        return file
+    }
+
+    private static func attachment(_ logo: URL) -> UNNotificationAttachment? {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + logo.pathExtension)
+        guard (try? FileManager.default.copyItem(at: logo, to: tmp)) != nil else { return nil }
+        return try? UNNotificationAttachment(identifier: "logo", url: tmp)
+    }
+
     private static func stageText(_ stage: Int, program: Bool) -> String {
         if program { return stage == 30 ? tr("El programa empieza en 30 minutos") : stage == 10 ? tr("Faltan 10 minutos para el programa") : tr("¡Ya empezó! El programa está en vivo") }
         return stage == 30 ? tr("El partido empieza en 30 minutos") : stage == 10 ? tr("Está por comenzar: faltan 10 minutos") : tr("¡Ya comenzó! El partido está en vivo")
@@ -184,6 +206,7 @@ final class MatchAlerts: ObservableObject {
         materialize()
         let st = await c.notificationSettings().authorizationStatus
         guard st == .authorized || st == .provisional || st == .ephemeral, on else { return }
+        let logo = await Self.logoFile()
         let now = Date().timeIntervalSince1970
         var n = 0
         for x in list.sorted(by: { $0.start < $1.start }) {
@@ -195,6 +218,9 @@ final class MatchAlerts: ObservableObject {
                 content.body = Self.stageText(stage, program: x.id.hasPrefix("tv:"))
                 content.sound = .default
                 content.threadIdentifier = "matches"
+                // logo del distribuidor junto al texto (el ícono chico de iOS siempre es el de la app); cada aviso con su
+                // copia, porque iOS se queda con el archivo
+                if let logo, let a = Self.attachment(logo) { content.attachments = [a] }
                 let trig = UNTimeIntervalNotificationTrigger(timeInterval: at - now, repeats: false)
                 try? await c.add(UNNotificationRequest(identifier: Self.prefix + x.id + "|" + String(stage), content: content, trigger: trig))
                 n += 1
