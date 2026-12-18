@@ -131,7 +131,7 @@ private fun HeroCard(state: AppState, item: Item, modifier: Modifier) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CardButton(stringResource(R.string.play), Icons.Filled.PlayArrow, true, Modifier.weight(1f)) {
-                    if (item.kind == Kind.MOVIE) Play.movie(ctx, item, item.ext) else state.push(Route.Detail(item))
+                    if (item.kind == Kind.MOVIE && state.allowed(item)) Play.movie(ctx, item, item.ext) else state.push(Route.Detail(item))
                 }
                 CardButton(stringResource(if (fav) R.string.in_my_list else R.string.my_list), if (fav) Icons.Filled.Check else Icons.Filled.Add, false, Modifier.weight(1f)) {
                     fav = Cloud.toggleFav(item)

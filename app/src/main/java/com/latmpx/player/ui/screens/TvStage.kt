@@ -1,4 +1,5 @@
 package com.latmpx.player.ui.screens
+import com.latmpx.player.data.Profiles
 import androidx.compose.ui.res.stringResource
 import com.latmpx.player.R
 
@@ -68,7 +69,7 @@ internal object FocusArt {
 @Composable
 fun rememberHeroes(state: AppState, pool: List<Item>, cacheKey: String): Pair<List<TvHero>, Boolean> {
     val s = state.session ?: return emptyList<TvHero>() to true
-    val key = "$cacheKey|${s.user}@${s.base}|${com.latmpx.player.Lang.current}"
+    val key = "$cacheKey|${s.user}@${s.base}|${com.latmpx.player.Lang.current}|${Profiles.current?.id.orEmpty()}"
     val heroes = remember(key) { mutableStateListOf<TvHero>().apply { addAll(HeroCache.map[key].orEmpty()) } }
     var done by remember(key) { mutableStateOf(heroes.isNotEmpty()) }
     LaunchedEffect(key, pool.isNotEmpty()) {

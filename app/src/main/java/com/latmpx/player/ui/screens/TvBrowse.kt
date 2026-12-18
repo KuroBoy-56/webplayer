@@ -215,7 +215,7 @@ fun TvBrowse(state: AppState, pool: List<Item>, cacheKey: String, rows: List<Bro
             ) {
                 val btn = Modifier.focusProperties { canFocus = reachable }.onFocusChanged { if (it.isFocused) toHero() }
                 NfButton(stringResource(R.string.play), Icons.Filled.PlayArrow, white = true, modifier = btn.focusRequester(play)) {
-                    if (heroItem.kind == Kind.MOVIE) Play.movie(ctx, heroItem, heroItem.ext) else state.push(Route.Detail(heroItem))
+                    if (heroItem.kind == Kind.MOVIE && state.allowed(heroItem)) Play.movie(ctx, heroItem, heroItem.ext) else state.push(Route.Detail(heroItem))
                 }
                 NfButton(stringResource(R.string.more_info), Icons.Filled.Info, white = false, modifier = btn) { state.push(Route.Detail(heroItem)) }
             }
