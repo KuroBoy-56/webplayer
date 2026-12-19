@@ -40,26 +40,27 @@ jobs:
       - name: Compilar la app (dist/)
         run: npm run build
 
-      # VIDAA abre la app desde una dirección web: el .zip se descomprime en la carpeta vidaa/ del panel (junto a api/)
+      # MPX Station (Media Station X): el .zip se descomprime en master/mpxstation/ (al lado de panel/), detrás de su Worker
       - name: Empaquetar
         run: |
           mkdir -p out
           test -f dist/index.html && test -f dist/app.js && test -f dist/instalar.html
-          (cd dist && zip -qr ../out/MPXPlayer-VIDAA.zip .)
+          (cd dist && zip -qr ../out/MPXStation.zip .)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MPXPlayer-VIDAA
+          name: MPXStation
           path: out/*
 
-      # publica siempre la última versión en la misma dirección de descarga (Releases > vidaa-latest)
+      # publica siempre la última versión en la misma dirección de descarga (Releases > msx-latest); borra la vieja vidaa-latest
       - name: Publicar descarga
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out
-          sha256sum MPXPlayer-VIDAA.zip > SHA256SUMS.txt
+          sha256sum MPXStation.zip > SHA256SUMS.txt
           gh release delete vidaa-latest --yes --cleanup-tag || true
-          gh release create vidaa-latest MPXPlayer-VIDAA.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
-            --title "MPX Player Hisense Smart TV · VIDAA OS (última versión)" \
-            --notes "Compilado automáticamente desde la rama vidaaOS ($GITHUB_SHA). Se descomprime en la carpeta vidaa/ del panel (junto a api/) y se abre en el televisor con http://TU-PANEL/vidaa/ (ver el README de la rama vidaaOS)."
+          gh release delete msx-latest --yes --cleanup-tag || true
+          gh release create msx-latest MPXStation.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
+            --title "MPX Player · MPX Station para Media Station X (última versión)" \
+            --notes "Compilado automáticamente desde la rama vidaaOS ($GITHUB_SHA). Se descomprime en master/mpxstation/ del hosting (al lado de panel/) con su .htaccess y su Worker; en Media Station X: Settings › Start Parameter › Setup con el dominio del Worker (ver el README de la rama vidaaOS)."

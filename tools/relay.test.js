@@ -93,8 +93,13 @@ test('dentro de vidaa/ el panel es la carpeta api/ de al lado (también detrás 
     assert.equal(pagePanelApi(), 'http://worker.example/api/');
     globalThis.location = { protocol: 'http:', hostname: 'hosting.test', pathname: '/master/panel/vidaa/index.html', href: 'http://hosting.test/master/panel/vidaa/index.html' };
     assert.equal(pagePanelApi(), 'http://hosting.test/master/panel/api/');
-    // fuera de vidaa/ (otra app, una prueba en la computadora): la dirección guardada en la app
-    globalThis.location = { protocol: 'http:', hostname: 'localhost', pathname: '/index.html', href: 'http://localhost:8080/index.html' };
+    // MPX Station (Media Station X): la app en la raíz del dominio del Worker, la API en /api/ del mismo dominio
+    globalThis.location = { protocol: 'https:', hostname: 'tv.example', pathname: '/', href: 'https://tv.example/' };
+    assert.equal(pagePanelApi(), 'https://tv.example/api/');
+    globalThis.location = { protocol: 'https:', hostname: 'tv.example', pathname: '/index.html', href: 'https://tv.example/index.html' };
+    assert.equal(pagePanelApi(), 'https://tv.example/api/');
+    // ni vidaa/ ni la raíz (otra página, una prueba en la computadora): la dirección guardada en la app
+    globalThis.location = { protocol: 'http:', hostname: 'localhost', pathname: '/prueba/index.html', href: 'http://localhost:8080/prueba/index.html' };
     assert.equal(pagePanelApi(), '');
   } finally {
     globalThis.location = was;

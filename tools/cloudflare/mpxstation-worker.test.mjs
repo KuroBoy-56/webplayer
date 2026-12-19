@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { target, startObject } from './mpxstation-worker.mjs';
+const O = 'https://panel.example.com/master/';
+assert.equal(target(O, '/', ''), 'https://panel.example.com/master/mpxstation/');
+assert.equal(target(O, '/msx/start.json', ''), 'https://panel.example.com/master/mpxstation/msx/start.json');
+assert.equal(target(O, '/api/login.php', '?a=1'), 'https://panel.example.com/master/panel/api/login.php?a=1');
+assert.equal(target(O, '/../panel/x', ''), null);
+assert.equal(target('http://inseguro.com/master', '/', ''), null);
+assert.equal(target(undefined, '/', ''), null);
+const st = startObject('tv.example.com');
+assert.equal(st.name, 'MPX Player');
+const m = JSON.parse(Buffer.from(st.parameter.slice('menu:json:'.length), 'base64').toString());
+assert.equal(m.action, '[settings:validate_links:0|link:replace:https://tv.example.com/]');
+const sh = startObject('tv.example.com', 'http:');
+assert.ok(Buffer.from(sh.parameter.slice(10), 'base64').toString().includes('link:replace:http://tv.example.com/]'));
+console.log('mpxstation-worker: ok');

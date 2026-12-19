@@ -1,5 +1,13 @@
-# MPX Player para VIDAA: el televisor vuelve a preguntar por index.html y app.js en cada apertura (así toma la versión
-# nueva apenas se sube); las imágenes llevan su huella en el nombre y se guardan.
+# MPX Station (Media Station X) · master/mpxstation/.htaccess
+# 1) SECRETO: cambia SOLO_LETRAS_Y_NUMEROS_32_O_MAS (línea de abajo) por tu secreto, solo letras y números, 32 o más.
+#    El mismo va en el Worker como ORIGIN_SECRET. Sin él (entrar directo por el dominio del panel) responde 403 Forbidden.
+RewriteEngine On
+RewriteCond %{HTTP:X-Origin-Secret} !^SOLO_LETRAS_Y_NUMEROS_32_O_MAS$
+RewriteRule ^ - [F,L]
+Options -Indexes
+
+# 2) El equipo vuelve a preguntar por index.html y app.js en cada apertura (así toma la versión nueva apenas se
+#    sube); las imágenes llevan su huella en el nombre y se guardan.
 <IfModule mod_headers.c>
     <FilesMatch "\.(html|js)$">
         Header set Cache-Control "no-cache"

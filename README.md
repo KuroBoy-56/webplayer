@@ -1,4 +1,4 @@
-# MPX Player para Hisense Smart TV (VIDAA OS)
+# MPX Player · MPX Station (Media Station X: Hisense VIDAA y cualquier equipo con MSX)
 
 **Es la misma app de Vega OS, Tizen OS y webOS** (`src/`, React Native) corriendo en el navegador del televisor
 Hisense con [react-native-web](https://necolas.github.io/react-native-web/). Salió de la rama `webOS` (1.4.6): mismo
@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.5.0) **MPX Station (Media Station X):** la app se abre desde Media Station X en cualquier equipo con la misma interfaz de MPX Player. El panel la reconoce como «Media Station X (MSX)» (id `msx`, antes `vidaa`; se enciende por distribuidor y sin ella el código da «no vinculado a esta app»). Worker `tools/cloudflare/mpxstation-worker.mjs`: arma `/msx/start.json` (MSX abre la app al instante, sin «Link Validation»), `/api/` al panel y lo demás a `master/mpxstation/` con secreto; el `.htaccess` del zip trae el bloqueo 403. La app en la raíz del Worker pide el panel en `/api/` (`pagePanelApi`), motor de audio `api/media_msx.php`. Descarga `msx-latest` (`MPXStation.zip`).
 - (1.4.6) **Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección que da el servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan como respaldo si esa falla o no hay. Así casi ninguna carátula pasa por el hosting del panel. Las de TMDB y los logos de canales siguen directo, como antes.
 - (1.4.5) **Menos pedidos al panel (para que el hosting no bloquee la IP del cliente):** los géneros de Explorar (`api/genres.php`) y el filtro del perfil infantil (`api/kids_rate.php`) se piden de a un lote de 400 por vuelta, nunca los dos a la vez y nada con la app en segundo plano; la vuelta siguiente va a los 15 s si el panel contestó todo y, con títulos «wait», error o sin respuesta, a los 60 s (o el `retry` del panel), el doble en cada vuelta sin nada nuevo, hasta 10 min (`src/data/ratequeue.ts`). «En vivo ahora» sigue el `ttl` del panel, como mínimo 60 s (antes 20–30 s), y no pregunta con la app en segundo plano; el progreso mientras se reproduce se guarda como mucho cada 60 s por título (antes 30; al pausar, salir, terminar o cambiar de episodio, como siempre); el mismo GET al panel ya en curso (progreso, `sports_live`, `alerts`) se comparte en vez de mandarse otra vez (`cloud()` en `src/api/panel.ts`). Lo que se ve no cambia. Pruebas en `tools/genres.test.js`.
 - (1.4.4) **El panel solo por su dominio:** la app ya no usa la puerta pública de Cloudflare (`mpxplayer.work`, un Worker solo para que los revendedores entren al panel, que puede cambiar o desaparecer) como entrada a la API: dentro de la carpeta `vidaa/` pide la `api/` de al lado (como siempre) y fuera de ella únicamente el dominio original del panel (guardado cifrado en la app), https y, si no contesta, http; se recuerda en el equipo el esquema que respondió (una puerta pública recordada de antes se ignora) y la misma dirección no se pide dos veces. Con un DNS elegido el panel también va por su dominio. Un POST por http que la redirección http→https del hosting reenvía sin cuerpo (400 `{"error":"Missing parameters"}`) ya no se toma como respuesta del panel: se sigue con el otro intento y no se recuerda ese esquema (`panel()` en `src/api/panel.ts`, pruebas en `tools/door.test.js`).
@@ -65,7 +66,7 @@ Lo propio de VIDAA (todo en `web/` y `src/lib/`):
 | Datos del televisor | `src/lib/platform.ts` | `Hisense_GetDeviceID` (id fijo del equipo, de ahí sale la MAC del panel), `Hisense_GetModelName`, `Hisense_GetOSVersion` |
 | Control remoto | `web/remote.ts` | Flechas, OK, Atrás (8, 461 o 10009 según el modelo), canal +/- (427/428), rojo y verde = audio y subtítulos |
 | Salir | `web/back.ts` | `Hisense_Exit()` (en VIDAA `window.close()` no siempre hace nada) |
-| Reproductor | `web/shims/w3cmedia.tsx` | El `<video>` del televisor abre todo primero (HLS, MP4, MKV); el motor de audio del panel (`api/media_vidaa.php`) para lo que no decodifica |
+| Reproductor | `web/shims/w3cmedia.tsx` | El `<video>` del televisor abre todo primero (HLS, MP4, MKV); el motor de audio del panel (`api/media_msx.php`) para lo que no decodifica |
 | Datos del servidor IPTV | `src/lib/http.ts` | Ver «CORS» abajo |
 | Pantalla | `src/theme.ts` | La interfaz se escala sola: algunos VIDAA dan una página de 1280x720 y otros de 1920x1080 |
 
@@ -77,8 +78,8 @@ app como en el simulador de LG.
 Al ser una página, el navegador del televisor no deja leer las respuestas de otros servidores que no lo permiten
 (CORS). Por eso:
 
-- **El panel**: la app se sube a la carpeta `vidaa/` del mismo panel (junto a `api/`) y le pide al panel en la misma
-  dirección que la página. Así `login.php`, `progress.php`, perfiles, guía, deportes, etc. funcionan sin cambiar nada.
+- **El panel**: la app está detrás de su Worker (MPX Station) y le pide al panel en la misma dirección que la página
+  (`/api/` del Worker; antes, la carpeta `vidaa/` junto a `api/`). Así `login.php`, `progress.php`, perfiles, guía, deportes, etc. funcionan sin cambiar nada.
 - **El servidor IPTV** (`player_api.php`: cuenta, categorías, listas, guía corta): la app lo pide primero directo y, si
   el navegador no lo deja, por **`api/xtream_relay.php`** del panel. El relevo solo pasa `player_api.php` de servidores
   que están en **Servidores DNS** del panel (nunca otra dirección) y **nunca video ni audio**.
@@ -87,42 +88,35 @@ Al ser una página, el navegador del televisor no deja leer las respuestas de ot
 
 ## Descarga
 
-Pestaña **Releases › vidaa-latest** de este repositorio: `MPXPlayer-VIDAA.zip`. GitHub Actions la compila sola en cada
-cambio de la rama `vidaaOS` (workflow `App VIDAA (Hisense)`), con la llave del panel del secreto `PANEL_KEY` (la misma
-de webOS, Tizen, Vega OS e iOS; ver `config/README.md`).
+Pestaña **Releases › msx-latest** de este repositorio: `MPXStation.zip`. GitHub Actions la compila sola en cada cambio
+de la rama `vidaaOS` (workflow `App VIDAA (Hisense)`), con la llave del panel del secreto `PANEL_KEY` (la misma de
+webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la descarga vieja `vidaa-latest`.
 
-## Publicarla (una vez por versión)
+## Publicarla (MPX Station, una vez por versión)
 
-1. Descomprime `MPXPlayer-VIDAA.zip` en una carpeta **`vidaa/` dentro del panel**, al lado de `api/`
-   (por ejemplo `public_html/vidaa/` si el panel está en `public_html/`). Quedan `vidaa/index.html`, `vidaa/app.js`,
-   `vidaa/img/`, `vidaa/instalar.html`, los iconos y `vidaa/.htaccess` (hace que el televisor tome la versión nueva
-   apenas se sube).
-2. En el panel deben estar `api/xtream_relay.php` y `api/media_vidaa.php` (vienen con el panel).
-3. Prueba en una computadora: `http://TU-PANEL/vidaa/` debe mostrar el inicio de sesión de MPX Player. Con el panel detrás de su
-   Worker de Cloudflare la dirección es la del Worker (por ejemplo `http://mpxplayer.work/vidaa/`; ver `tools/cloudflare/README.md` del panel).
-4. Distribuidores: VIDAA es una app más del panel. Un distribuidor que ya existía la recibe **apagada**; el dueño la
-   enciende en **Distribuidores** (y su motor de audio, si corresponde). Sin ella el distribuidor recibe
-   «Error: código no vinculado a esta app».
+1. Descomprime `MPXStation.zip` en **`master/mpxstation/`** del hosting (al lado de `master/panel/`). Quedan
+   `index.html`, `app.js`, `img/`, `fonts/`, los iconos y `.htaccess`.
+2. **Secreto:** en `master/mpxstation/.htaccess` cambia `SOLO_LETRAS_Y_NUMEROS_32_O_MAS` por tu secreto (solo letras y
+   números, 32 o más). Entrando directo por el dominio del panel, esa carpeta responde **403 Forbidden**.
+3. **Worker** (Cloudflare › Workers & Pages › Create › pega `tools/cloudflare/mpxstation-worker.mjs` › Deploy) en un
+   dominio propio para MSX. En **Settings › Variables and Secrets**: `ORIGIN` (Text) = `https://<dominio del
+   panel>/master` y `ORIGIN_SECRET` (Secret) = el mismo secreto del paso 2. En ese dominio deja **apagado** «Always Use
+   HTTPS» (la app se abre por http para poder abrir el video http de los servidores IPTV).
+   - `/msx/start.json` lo arma el Worker: MSX abre al instante la app MPX Player del mismo dominio.
+   - `/api/…` va a `master/panel/api/…` (la app pide el panel en su misma dirección, sin CORS).
+   - Todo lo demás va a `master/mpxstation/…` con el secreto.
+4. En el panel deben estar `api/xtream_relay.php` y `api/media_msx.php`.
+5. **Distribuidores:** «Media Station X (MSX)» es una app más del panel (id `msx`). Un distribuidor que ya existía la
+   recibe **apagada**; el dueño la enciende en **Distribuidores**. Sin ella el distribuidor recibe «Error: código no
+   vinculado a esta app». Con «Omitir» o el ID del dueño entra siempre.
 
-**Usa `http://`** para abrir la app en el televisor (no `https://`): casi todos los servidores IPTV dan el video por
-`http`, y una página `https` no puede abrir video `http`. Si el hosting obliga a `https`, usa un subdominio sin esa
-regla para la carpeta `vidaa/`.
+## Abrirla (cualquier equipo con Media Station X)
 
-## Instalarla en el televisor
-
-VIDAA no tiene una tienda abierta: la **VIDAA Store** oficial solo recibe apps de socios de Hisense (portal de
-desarrolladores con acceso). Mientras tanto, hay tres formas:
-
-1. **Navegador (todos los modelos):** abre el navegador del televisor, entra a `http://TU-PANEL/vidaa/` y guárdala en
-   favoritos. Se abre desde ahí.
-2. **Como app en el inicio (modelos que lo permiten):** el televisor solo deja instalar una app desde páginas de su
-   confianza. La comunidad lo hace cambiando el DNS del televisor para que una de esas páginas responda desde una
-   computadora de la casa, con una página que llama a `Hisense_installApp(...)`. `instalar.html` es esa página: cópiala
-   en esa computadora y pon `APP_URL = 'http://TU-PANEL/vidaa/'` al principio de su script (los iconos se toman de
-   ahí), o ábrela directo desde el panel (`http://TU-PANEL/vidaa/instalar.html`) en los modelos que permiten instalar
-   desde cualquier página. Pasos y herramientas de la comunidad: [vidaa-appstore](https://github.com/trialuser/vidaa-appstore),
-   [hisense_vidaa](https://github.com/ztomer/hisense_vidaa). Depende del modelo y del firmware de VIDAA.
-3. **VIDAA Store oficial:** pedir el alta como socio a Hisense (VIDAA Partner) y subir la dirección de la app.
+En **Media Station X › Settings › Start Parameter › Setup** se escribe solo el dominio del Worker (sin `http://` y
+**sin** el candado de seguridad) y se acepta. Desde ahí, cada vez que se abre MSX entra directo a MPX Player: número de
+distribuidor, inicio de sesión y el servicio con el logo, nombre y colores del distribuidor, como las otras apps. Sirve
+igual en Hisense (VIDAA), Samsung, LG, Android TV, Fire TV y navegadores: es la misma configuración para todos.
+Se probó en Chromium con el MSX real (`msx.benzac.de`): abre la app sin preguntar «Link Validation».
 
 ## Limitaciones conocidas
 

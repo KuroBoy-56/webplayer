@@ -36,11 +36,15 @@ export function samePage(url: string): string {
 // la app dentro de la carpeta vidaa/ del panel (en el hosting o detrás del Worker del panel, en la dirección
 // del Worker): la carpeta api/ de al lado, en la misma dirección que la página. Así el panel se pide
 // sin CORS (login.php no lo da) aunque la dirección guardada en la app sea la del hosting. '' = fuera de vidaa/.
+// MPX Station (Media Station X): la app está en la raíz del dominio del Worker y la API en /api/ del mismo dominio.
 export function pagePanelApi(): string {
   const loc = (globalThis as any).location;
-  if (!loc || !/^https?:$/i.test(String(loc.protocol)) || !/\/vidaa\/[^/]*$/i.test(String(loc.pathname || ''))) return '';
+  if (!loc || !/^https?:$/i.test(String(loc.protocol))) return '';
+  const path = String(loc.pathname || '');
+  const at = /\/vidaa\/[^/]*$/i.test(path) ? '../api/' : /^\/(?:index\.html)?$/i.test(path) ? '/api/' : '';
+  if (!at) return '';
   try {
-    return new URL('../api/', loc.href).href;
+    return new URL(at, loc.href).href;
   } catch {
     return '';
   }

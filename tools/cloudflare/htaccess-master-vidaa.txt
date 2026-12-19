@@ -1,7 +1,0 @@
-# Copia este contenido en el archivo  master/vidaa/.htaccess  del hosting (la carpeta de VIDAA, al lado de panel/).
-# Cambia SOLO_LETRAS_Y_NUMEROS_32_O_MAS por tu secreto (solo letras y números, 32 o más); el mismo va en el Worker
-# como ORIGIN_SECRET. Sin el secreto (entrar directo por el dominio del panel) responde 403 Forbidden.
-RewriteEngine On
-RewriteCond %{HTTP:X-Origin-Secret} !^SOLO_LETRAS_Y_NUMEROS_32_O_MAS$
-RewriteRule ^ - [F,L]
-Options -Indexes
