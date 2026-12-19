@@ -19,15 +19,22 @@ export function target(origin, pathname, search) {
   return base + (/^\/api\//i.test(pathname) ? '/panel' : '/mpxstation') + pathname + search;
 }
 
-// Lo que pide MSX al configurar el «Start Parameter» (solo se escribe este dominio). La acción de arranque apaga la
-// confirmación de enlaces de MSX (si no, pregunta «Link Validation» cada vez) y abre la app en la misma ventana, con
-// el mismo http/https con que MSX pidió este archivo: casi todo el video IPTV es http y una página https no lo abre.
+// Lo que pide MSX al configurar el «Start Parameter» (solo se escribe este dominio): su menú con «MPX Player»; OK abre
+// la app en la misma ventana (Atrás / Salir vuelve a este menú, con los ajustes de MSX siempre a mano). La acción apaga
+// la confirmación de enlaces de MSX (si no, pregunta «Link Validation» cada vez) y usa el mismo http/https con que MSX
+// pidió este archivo: casi todo el video IPTV es http y una página https no lo abre.
 export function startObject(host, proto = 'https:') {
-  const app = (proto === 'http:' ? 'http://' : 'https://') + host + '/';
+  const app = (proto === 'http:' ? 'http://' : 'https://') + host + '/?msx=1';
+  const open = '[settings:validate_links:0|link:' + app + ']';
   const menu = {
     headline: 'MPX Player',
-    action: '[settings:validate_links:0|link:replace:' + app + ']',
-    menu: [{ icon: 'play-circle-outline', label: 'MPX Player', action: 'link:replace:' + app, data: { type: 'list', items: [] } }],
+    menu: [{
+      icon: 'play-circle-outline',
+      label: 'MPX Player',
+      data: { type: 'pages', headline: 'MPX Player', pages: [{ items: [
+        { type: 'button', layout: '0,0,12,6', icon: 'play-circle-outline', title: 'Abrir MPX Player', titleFooter: 'OK para entrar', action: open },
+      ] }] },
+    }],
   };
   return {
     name: 'MPX Player',
