@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { target } from './vidaa-worker.mjs';
+const O = 'https://panel.example.com/master/';
+assert.equal(target(O, '/', ''), 'https://panel.example.com/master/vidaa/');
+assert.equal(target(O, '/msx/start.json', ''), 'https://panel.example.com/master/vidaa/msx/start.json');
+assert.equal(target(O, '/api/login.php', '?a=1'), 'https://panel.example.com/master/panel/api/login.php?a=1');
+assert.equal(target(O, '/../panel/x', ''), null);
+assert.equal(target('http://inseguro.com/master', '/', ''), null);
+assert.equal(target(undefined, '/', ''), null);
+console.log('vidaa-worker: ok');
