@@ -932,7 +932,8 @@ class Catalog {
     const d = this.k.live;
     const out = [{ id: 'fav', name: t('Favoritos'), count: 0, locked: false }];
     if (!d) return out;
-    out.push({ id: 'all', name: t('Todos los canales'), count: d.index.size, locked: false });
+    // los mismos que lista «Todos los canales» (sin adultos ni bloqueadas mientras están bloqueados)
+    out.push({ id: 'all', name: t('Todos los canales'), count: this.allIdx('live').length, locked: false });
     for (const c of d.cats) {
       const n = (d.byCat.get(c.id) || []).length;
       if (n) out.push({ id: c.id, name: c.name, count: n, locked: !this.unlocked && this.isCatLocked('live', c.name, c.id) });
@@ -943,11 +944,13 @@ class Catalog {
   liveChannels(cat: string, favIds: string[] = []): Item[] {
     const d = this.k.live;
     if (!d) return [];
+    // un favorito de una categoría para adultos o bloqueada no sale (ni se abre) sin el PIN, igual que su categoría
+    const vis = new Set(this.visibleCats('live').map(c => c.id));
     if (cat === 'fav') {
-      return favIds.map(id => d.index.get(id)).filter((i): i is number => i !== undefined).map(i => toItem('live', d.items[i]));
+      return favIds.map(id => d.index.get(id)).filter((i): i is number => i !== undefined && vis.has(str(d.items[i]?.category_id))).map(i => toItem('live', d.items[i]));
     }
     if (cat === 'all') return this.items('live', this.allIdx('live'), 6000);
-    return this.items('live', d.byCat.get(cat) || []);
+    return vis.has(cat) ? this.items('live', d.byCat.get(cat) || []) : [];
   }
 
   allCategories(kind: Kind) {
