@@ -3,7 +3,7 @@
 // a las filas, la portada muestra el título enfocado (fondo, nombre, año y sinopsis) y la fila enfocada queda
 // siempre en el mismo lugar, con las de abajo asomando. Arriba desde la primera fila vuelve a los botones.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { openItem, openSpecial, playMovie } from '../actions';
 import { Button, Message, Spinner } from '../components/ui';
 import { LiveMenu } from '../components/LiveMenu';
@@ -71,7 +71,9 @@ const Billboard = memo(function Billboard({ hero, compact, bind }: { hero: Item 
           enfocado, que no tenía nada que ver); el último fondo solo para plataformas, géneros y «Ver todo» */}
       {/* el destacado de un género sin imagen horizontal todavía: el último fondo, nunca su carátula estirada y borrosa */}
       {under && under !== art && (!ref || (info.feat && !art)) ? <Image source={{ uri: under }} style={s.heroImg} resizeMode="cover" /> : null}
-      {!art && sideSrc.length && !info.feat ? (
+      {/* MPX Station (web): sin la carátula desenfocada a pantalla completa: el desenfoque CSS de 1920 x 1080 era lo más
+          caro de dibujar en la tele y se repetía en cada cambio de fila; queda el fondo del tema y la carátula a la derecha */}
+      {!art && sideSrc.length && !info.feat && Platform.OS !== 'web' ? (
         <View style={s.heroDim}>
           <ChainImage sources={sideSrc} style={s.heroImg} resizeMode="cover" blurRadius={18} />
         </View>
