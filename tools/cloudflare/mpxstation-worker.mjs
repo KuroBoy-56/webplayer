@@ -45,6 +45,21 @@ export function startObject(host, proto = 'https:') {
   };
 }
 
+// La página de la app solo se entrega a Media Station X: la abre con ?msx=1 desde msx.benzac.de (Referer). Si el
+// equipo no manda Referer (MSX empaquetado en algunos televisores) basta con que sea un televisor. Un navegador que
+// escribe la dirección recibe el aviso. shortcut: se puede imitar a mano (no es seguridad, la línea y el panel siguen
+// pidiendo usuario y contraseña); si hiciera falta más, un token firmado en start.json.
+const TV_UA = /VIDAA|Hisense|SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|AFT[A-Z]|BRAVIA|Android TV|GoogleTV|CrKey|AppleTV|HbbTV|Roku|PhilipsTV|Opera TV/i;
+export function fromMsx(url, referer, ua) {
+  if (!/[?&]msx=1(?:&|$)/.test(url.search)) return false;
+  if (referer) return /^https?:\/\/msx\.benzac\.de\//i.test(referer);
+  return TV_UA.test(ua || '');
+}
+const ONLY_MSX = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+  '<title>MPX Player</title></head><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;' +
+  'background:#141414;color:#fff;font:20px system-ui,sans-serif;text-align:center"><p>MPX Player solo funciona dentro de ' +
+  '<b>Media Station X</b>.<br><span style="color:#aaa;font-size:16px">This page only works in Media Station X.</span></p></body></html>';
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -56,6 +71,9 @@ export default {
       return new Response(JSON.stringify(startObject(url.host, url.protocol)), {
         headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
       });
+    }
+    if (/^\/(?:index\.html)?$/i.test(url.pathname) && !fromMsx(url, request.headers.get('referer'), request.headers.get('user-agent'))) {
+      return new Response(ONLY_MSX, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
     const to = target(env.ORIGIN, url.pathname, url.search);
     if (!to || typeof env.ORIGIN_SECRET !== 'string' || env.ORIGIN_SECRET.length < 32) {

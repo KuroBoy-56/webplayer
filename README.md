@@ -103,6 +103,8 @@ webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la
    panel>/master` y `ORIGIN_SECRET` (Secret) = el mismo secreto del paso 2. En ese dominio deja **apagado** «Always Use
    HTTPS» (la app se abre por http para poder abrir el video http de los servidores IPTV).
    - `/msx/start.json` lo arma el Worker: al iniciar MSX se abre sola la app MPX Player del mismo dominio.
+   - La página de la app solo se entrega a Media Station X (`?msx=1` y Referer `msx.benzac.de`, o un televisor que no
+     manda Referer); un navegador que escribe la dirección recibe «MPX Player solo funciona dentro de Media Station X».
    - `/api/…` va a `master/panel/api/…` (la app pide el panel en su misma dirección, sin CORS).
    - Todo lo demás va a `master/mpxstation/…` con el secreto.
 4. En el panel deben estar `api/xtream_relay.php` y `api/media_msx.php`.

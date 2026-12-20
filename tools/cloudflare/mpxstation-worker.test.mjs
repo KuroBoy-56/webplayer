@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { target, startObject } from './mpxstation-worker.mjs';
+import { target, startObject, fromMsx } from './mpxstation-worker.mjs';
 const O = 'https://panel.example.com/master/';
 assert.equal(target(O, '/', ''), 'https://panel.example.com/master/mpxstation/');
 assert.equal(target(O, '/msx/start.json', ''), 'https://panel.example.com/master/mpxstation/msx/start.json');
@@ -14,4 +14,10 @@ assert.equal(m.action, '[settings:validate_links:0|link:https://tv.example.com/?
 assert.equal(m.menu[0].data.pages[0].items[0].action, '[settings:validate_links:0|link:https://tv.example.com/?msx=1]');
 const sh = startObject('tv.example.com', 'http:');
 assert.ok(Buffer.from(sh.parameter.slice(10), 'base64').toString().includes('link:http://tv.example.com/?msx=1]'));
+const U = q => new URL('https://tv.example.com/' + q);
+assert.equal(fromMsx(U('?msx=1'), 'http://msx.benzac.de/', 'Mozilla/5.0 Chrome'), true);
+assert.equal(fromMsx(U('?msx=1'), '', 'Mozilla/5.0 (VIDAA 7.0) Hisense'), true);
+assert.equal(fromMsx(U('?msx=1'), '', 'Mozilla/5.0 (Windows NT 10.0) Chrome/120'), false);
+assert.equal(fromMsx(U(''), 'http://msx.benzac.de/', 'Mozilla/5.0'), false);
+assert.equal(fromMsx(U('?msx=1'), 'https://google.com/', 'Hisense'), false);
 console.log('mpxstation-worker: ok');
