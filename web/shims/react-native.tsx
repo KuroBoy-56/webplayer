@@ -1,7 +1,7 @@
 // 'react-native' en el televisor: react-native-web con lo que la app usa del TV de React Native
 // (botón Atrás del control y hasTVPreferredFocus: el foco empieza en ese botón).
 import React, { forwardRef, useEffect, useRef } from 'react';
-import { Image as WebImage, Pressable as WebPressable, TextInput as WebTextInput } from 'react-native-web';
+import { Image as WebImage, Pressable as WebPressable, StyleSheet as WebStyleSheet, TextInput as WebTextInput, View as WebView } from 'react-native-web';
 import { preferFocus } from '../spatial';
 
 export * from 'react-native-web';
@@ -41,10 +41,26 @@ if (RO) {
   };
 }
 
+// Imagen simple: una caja (View) con un <img> del navegador adentro. El Image de react-native-web lleva su propio
+// estado de carga y se volvía a dibujar solo: con la flecha sostenida eran unas 40 imágenes por cada redibujo en la tele.
+// Lo que necesita el de react-native-web (tintColor, blurRadius, onLayout, center / repeat) sigue yendo por él.
+const FIT: Record<string, string> = { cover: 'cover', contain: 'contain', stretch: 'fill' };
+const FILL = { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', border: 0 } as const;
+const BOX = { overflow: 'hidden' } as const;
 export const Image: typeof WebImage = Object.assign(
   forwardRef<any, any>((props, ref) => {
-    const needs = props.onLayout || props.resizeMode === 'center' || props.resizeMode === 'repeat';
-    return <WebImage ref={ref} {...props} dataSet={needs ? props.dataSet : { ...props.dataSet, nl: '1' }} />;
+    const { source, style, resizeMode = 'cover', onLoad, onError, blurRadius, onLayout, pointerEvents } = props;
+    const uri = typeof source === 'string' ? source : source && !Array.isArray(source) && typeof source === 'object' ? source.uri : '';
+    const fit = FIT[resizeMode];
+    if (!uri || !fit || blurRadius || onLayout || (WebStyleSheet.flatten(style) || {}).tintColor) {
+      const needs = onLayout || resizeMode === 'center' || resizeMode === 'repeat';
+      return <WebImage ref={ref} {...props} dataSet={needs ? props.dataSet : { ...props.dataSet, nl: '1' }} />;
+    }
+    return (
+      <WebView ref={ref} style={[BOX, style]} pointerEvents={pointerEvents}>
+        <img src={uri} alt="" draggable={false} onLoad={onLoad && (() => onLoad())} onError={onError && (() => onError())} style={{ ...FILL, objectFit: fit } as any} />
+      </WebView>
+    );
   }),
   { getSize: WebImage.getSize, prefetch: WebImage.prefetch, queryCache: WebImage.queryCache },
 ) as any;

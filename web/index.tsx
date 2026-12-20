@@ -6,6 +6,7 @@ import App from '../src/App';
 import { initTv } from '../src/lib/platform';
 import { installRemote } from './remote';
 import { installDiag } from './diag';
+import { installTouch } from './touch';
 import { openedByMsx } from '../src/lib/msx';
 
 if (!openedByMsx(location.search, document.referrer, navigator.userAgent, location.hostname)) {
@@ -16,6 +17,7 @@ if (!openedByMsx(location.search, document.referrer, navigator.userAgent, locati
 } else {
   installDiag();
   installRemote();
+  installTouch();
   // el id del televisor (Hisense_GetDeviceID) tiene que estar antes del primer check_mac
   initTv().finally(() => {
     AppRegistry.registerComponent('mpx', () => App);

@@ -304,7 +304,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
           if (f && !f.backdrop && !known) artTimer.current = setTimeout(() => heroArt(f, a => a && focused.current === f && setInfo({ item: null, title: x.label, plot, feat: withArt(f, a) })), 350);
         }
         else setInfo({ item: null, title: rows[i]?.title || x.label, plot: t('Ver todo el contenido de esta fila.') });
-      }, 120);
+      }, 400);
     },
     [offsets, rows, setInfo],
   );
