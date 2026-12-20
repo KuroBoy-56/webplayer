@@ -54,7 +54,9 @@ const MSX = { origin: 'http://msx.benzac.de', 'user-agent': 'Chrome' };
 
 assert.equal((await req('/', PC)).status, 403, 'navegador sin llave: 403');
 assert.equal((await req('/app.js', PC)).status, 403, 'app.js sin permiso: 403');
-assert.equal((await req('/msx/start.json', PC)).status, 403, 'start.json desde un navegador: 403');
+assert.equal((await req('/msx/start.json', PC)).status, 200, 'start.json siempre (no tiene llave)');
+assert.equal((await req('/msx/menu.json', PC)).status, 403, 'menu.json desde un navegador: 403');
+assert.equal((await req('/msx/menu.json?v=0.1.169&t=1', PC)).status, 200, 'menu.json con la consulta de MSX: 200');
 assert.equal((await req('/?msx=1&k=123.falsa', PC)).status, 403, 'llave falsa: 403');
 assert.equal((await req('/msx/start.json', MSX)).status, 200);
 const menu = await (await req('/msx/menu.json', MSX)).json();

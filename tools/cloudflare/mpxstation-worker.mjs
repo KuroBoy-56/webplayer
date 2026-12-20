@@ -129,7 +129,7 @@ const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Conten
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
-const WORKER_VERSION = '1.5.4';
+const WORKER_VERSION = '1.5.5';
 // http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
 // (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
 async function checkSetup(env) {
@@ -164,9 +164,13 @@ export default {
     }
     if (url.pathname === '/msx/check') return checkSetup(env);
     const fromMsxApp = msxRequest(request.headers.get('origin'), request.headers.get('user-agent'));
-    if (url.pathname === '/msx/start.json') return fromMsxApp ? json(startObject(url.host, url.protocol)) : forbidden();
+    // start.json solo dice dónde está menu.json (nada secreto): se entrega siempre, así el Setup de MSX nunca falla
+    // por cómo el televisor manda sus cabeceras. menu.json trae la llave: MSX (Origin o televisor) o su pedido con
+    // ?v=<versión de MSX>&t=… (el MSX de algunos televisores no manda Origin ni un nombre de televisor).
+    if (url.pathname === '/msx/start.json') return json(startObject(url.host, url.protocol));
     if (url.pathname === '/msx/menu.json') {
-      return fromMsxApp ? json(menuObject(url.host, url.protocol, await makeToken(secret, 'k'))) : forbidden();
+      const msxQuery = /^\d+\.\d+\.\d+$/.test(url.searchParams.get('v') || '') && url.searchParams.has('t');
+      return fromMsxApp || msxQuery ? json(menuObject(url.host, url.protocol, await makeToken(secret, 'k'))) : forbidden();
     }
     // la página y app.js: con la llave del arranque o el permiso de 24 h. El permiso va en la dirección de app.js
     // (app.js?p=…, la página lo escribe) y también en una cookie: el MSX de algunos televisores no devuelve cookies.
