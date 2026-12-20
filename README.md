@@ -8,6 +8,7 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- (1.5.4) **«No se pudo continuar donde quedó» con el video sonando:** cuando el video se corta a mitad y la app lo vuelve a abrir en el segundo donde iba, se espera hasta 45 s (de a 5 s) a que llegue en vez de 15 s, y el aviso se quita apenas el video suena (el mismo arreglo de Tizen 1.8.2).
 - (Worker 1.5.5) **Setup de MSX:** `start.json` se entrega siempre (solo dice dónde está `menu.json`) y `menu.json` también acepta el pedido de MSX con `?v=…&t=…`, para televisores que no mandan Origin.
 - (Worker 1.5.4) **Revisión de la instalación:** `http://<dominio del Worker>/msx/check` en cualquier navegador dice la versión del Worker y si el hosting entrega `index.html` y `app.js` (OK, 403 = secreto distinto, 404 = la carpeta no es `master/mpxstation/`). `/msx/start.json` y `/msx/menu.json` no son archivos: los arma el Worker.
 - (1.5.3) **Nada de VIDAA:** carpeta `msx/`, `tools/build.js`, workflow `App MPX Station`, rama `mpxstation`, MAC del panel armada con `msx:` y textos de error sin nombres viejos. La página y `app.js` llevan el permiso en la dirección (`app.js?p=…`): el MSX del Hisense no devuelve cookies. Atrás/OK en un aviso del Worker vuelve al panel Start Parameter de MSX.

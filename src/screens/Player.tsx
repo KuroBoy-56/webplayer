@@ -232,6 +232,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       startDog.current = setTimeout(() => {
         startDog.current = null;
         if (!ctl.current || ctl.current.hasPlayed()) return;
+        // yendo al segundo guardado con su propio plazo: ese plazo avisa si no llega
+        if (!live && ctl.current.resumeWaiting()) return;
         if (ctl.current.panelActive()) {
           // abierto por el panel (así se vio antes este archivo): 45 s más para empezar; si no, se deja y siguen los
           // pasos (antes no había plazo y quedaba cargando sin fin)
@@ -492,6 +494,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (!alive || zapTimer.current) return;
       if (startDog.current) clearTimeout(startDog.current);
       startDog.current = null;
+      // ya suena: un aviso que quedó de un paso anterior no se queda encima del video
+      setError('');
       setBuffering(false);
       setPaused(false);
       setStatus('');

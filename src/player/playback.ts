@@ -856,12 +856,31 @@ export class Playback {
   // panel desde ese segundo; Player)
   private resumeDog(): void {
     const g = this.gen;
-    this.seekTimer = setTimeout(() => {
+    const t0 = Date.now();
+    let last = -1;
+    // el reproductor del equipo, después del salto, junta otra vez su margen antes de seguir: en un servidor lento eso pasaba de
+    // 15 s y salía «No se pudo continuar donde quedó» con el video sonando después. Ahora: si ya avanza cerca del segundo
+    // guardado (puede caer unos segundos antes), llegó; si no, se espera de a 5 s hasta 45 s
+    const check = () => {
       this.seekTimer = null;
       if (g !== this.gen || this.played || !this.seekTo) return;
+      const now = this.v.currentTime || 0;
+      if (!this.v.paused && last >= 0 && now > last + 0.5 && now >= this.seekTo - 30) return this.arrived();
+      if (Date.now() - t0 < 45000) {
+        last = now;
+        this.seekTimer = setTimeout(check, 5000);
+        return;
+      }
       this.v.pause();
       this.hooks.resumeFailed?.();
-    }, 15000);
+    };
+    this.seekTimer = setTimeout(check, 15000);
+  }
+
+  // Continuar viendo esperando llegar al segundo guardado con su propio plazo (resumeDog / salto tras sonar): el plazo
+  // general de arranque de Player no lo corta antes
+  resumeWaiting(): boolean {
+    return !this.played && this.seekTo > 0 && !!this.seekTimer;
   }
 
   // "playing": se aplican los idiomas ya sabidos y, apenas suena, se mira cuántos audios hay (langCheck)
