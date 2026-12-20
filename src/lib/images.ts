@@ -98,5 +98,7 @@ export function backdropSources(url: string): string[] {
   const b = apiBase();
   if (!b || !isTmdb(url)) return [url];
   const orig = url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1original/');
-  return [b + 'img.php?w=1920&token=' + encodeURIComponent(read(scoped('cloud_token2'))) + '&u=' + b64u(orig), url];
+  // MPX Station: primero TMDB directo (en Media Station X el fondo del panel no llegaba: Inicio y la ficha quedaban
+  // sin fondo); el del panel en Full HD solo de respaldo
+  return [url, b + 'img.php?w=1920&token=' + encodeURIComponent(read(scoped('cloud_token2'))) + '&u=' + b64u(orig)];
 }

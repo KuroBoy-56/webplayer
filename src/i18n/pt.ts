@@ -147,6 +147,7 @@ const pt: Record<Key, string> = {
   "Este número de distribuidor no está habilitado para esta aplicación.": "Este número de distribuidor não está habilitado para este app.",
   "Este servidor no tiene películas ni series de {x}.": "Este servidor não tem filmes nem séries de {x}.",
   "Este subtítulo es de imagen y no se puede mostrar en este equipo.": "Esta legenda é de imagem e não pode ser exibida neste aparelho.",
+  "Este subtítulo no se puede mostrar en este equipo.": "Esta legenda não pode ser exibida neste aparelho.",
   "Este subtítulo está vacío.": "Esta legenda está vazia.",
   "Este subtítulo no se puede mostrar (es de imagen o el servidor no respondió).": "Esta legenda não pode ser exibida (é de imagem ou o servidor não respondeu).",
   "Fantasía": "Fantasia",

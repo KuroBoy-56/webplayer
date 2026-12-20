@@ -9,6 +9,7 @@ import { APP_ID, Brand, parseConfig, reportTenantProblem, scoped, TENANT_ERRORS,
 import { lang, t } from '../lib/i18n';
 import { normalizeBase, str } from '../lib/util';
 import { currentId, deviceFresh, hwKeys, syncDone, syncNeeded } from '../lib/deviceid';
+import { tvBrand } from '../lib/platform';
 
 export type Session = {
   dns: string;
@@ -387,7 +388,7 @@ async function panelLogin(action: string, payload: Record<string, any>): Promise
   for (let attempt = 0; attempt < 2; attempt++) {
     const ts = Math.floor(Date.now() / 1000) + clockSkew;
     // platform: en qué equipo está esta MAC (Clientes MAC › Dispositivo) y la pantalla falsa de esta app
-    const data = panelEncrypt(JSON.stringify({ ...payload, ...tenantFields(), platform: APP_ID, ts, lang: lang() }));
+    const data = panelEncrypt(JSON.stringify({ ...payload, ...tenantFields(), platform: APP_ID, brand: tvBrand(), ts, lang: lang() }));
     if (!data) return { code: -1, body: '', ok: false, error: t('Esta versión no tiene la llave del panel.') };
     r = await panel('login.php', 'POST', formBody({ action, data }), 'application/x-www-form-urlencoded');
     const j = r.code === 401 ? json<any>(r) : null;

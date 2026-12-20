@@ -1730,6 +1730,8 @@ export class Playback {
     if (g !== this.gen) return;
     if (!e) {
       this.subKey = 'off';
+      // el reproductor del equipo no muestra ese subtítulo y el panel no tiene el motor para convertirlo: se dice
+      this.hooks.toast(t('Este subtítulo no se puede mostrar en este equipo.'));
       this.hooks.changed();
       return;
     }

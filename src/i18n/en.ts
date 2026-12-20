@@ -146,6 +146,7 @@ const en = {
   "Este número de distribuidor no está habilitado para esta aplicación.": "This distributor number isn't enabled for this app.",
   "Este servidor no tiene películas ni series de {x}.": "This server has no movies or series with {x}.",
   "Este subtítulo es de imagen y no se puede mostrar en este equipo.": "This is an image subtitle and can't be shown on this device.",
+  "Este subtítulo no se puede mostrar en este equipo.": "This subtitle can't be shown on this device.",
   "Este subtítulo está vacío.": "This subtitle is empty.",
   "Este subtítulo no se puede mostrar (es de imagen o el servidor no respondió).": "This subtitle can't be shown (it's an image subtitle or the server didn't respond).",
   "Fantasía": "Fantasy",

@@ -32,3 +32,25 @@ test('la app solo arranca abierta por Media Station X', () => {
   assert.equal(openedByMsx('?msx=1', 'https://google.com/', 'Hisense', 'tv.example'), false);
   assert.equal(openedByMsx('', '', 'Chrome', 'localhost'), true);
 });
+
+test('marca del equipo para el panel (msx_<marca>) y el modelo de los reportes', () => {
+  const p = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../src/lib/platform.ts')], bundle: true, format: 'cjs', platform: 'node', write: false }).outputFiles[0].text;
+  const pm = { exports: {} };
+  new Function('module', 'exports', 'require', p)(pm, pm.exports, require);
+  const ua = u => Object.defineProperty(globalThis, 'navigator', { value: { userAgent: u }, configurable: true });
+  const cases = [
+    ['Mozilla/5.0 (Linux; VIDAA 7) Hisense', 'hisense'],
+    ['Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) SamsungBrowser/4.0', 'samsung'],
+    ['Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79', 'lg'],
+    ['Mozilla/5.0 (Linux; Android 9; AFTKA) Chrome/120', 'fire'],
+    ['Mozilla/5.0 (Linux; Android 11; BRAVIA 4K) Chrome/110', 'sony'],
+    ['Mozilla/5.0 (Linux; Android 12; Chromecast) Chrome/115', 'android'],
+    ['Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'web'],
+  ];
+  for (const [u, b] of cases) {
+    ua(u);
+    assert.equal(pm.exports.tvBrand(), b, u);
+  }
+  ua('Mozilla/5.0 (Web0S; Linux/SmartTV)');
+  assert.equal(pm.exports.tvModel(), 'MSX LG');
+});

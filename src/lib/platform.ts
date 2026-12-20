@@ -75,11 +75,35 @@ export function tvMac(): string {
   return Array.from(h.slice(0, 6), b => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
 }
 
-// lo que ve el panel en Clientes: siempre Media Station X; el modelo del equipo solo si el equipo lo da
+// marca del equipo donde corre Media Station X (por su navegador): el panel guarda la línea como msx_<marca>
+// («MSX Hisense», «MSX LG»…, includes/device_types.php). 'web' = un navegador o un equipo que no se reconoce
+const BRANDS: [RegExp, string, string][] = [
+  [/VIDAA|Hisense/i, 'hisense', 'Hisense'],
+  [/Tizen|SMART-TV.*Samsung|SamsungBrowser/i, 'samsung', 'Samsung'],
+  [/Web0S|webOS|NetCast|LGE|\bLG\b/i, 'lg', 'LG'],
+  [/BRAVIA|Sony/i, 'sony', 'Sony'],
+  [/Philips|NETTV/i, 'philips', 'Philips'],
+  [/Panasonic|Viera/i, 'panasonic', 'Panasonic'],
+  [/\bTCL\b/i, 'tcl', 'TCL'],
+  [/AFT[A-Z]|Fire ?TV|Silk/i, 'fire', 'Fire TV'],
+  [/AppleTV|tvOS/i, 'apple', 'Apple TV'],
+  [/Android/i, 'android', 'Android TV'],
+];
+
+function brand(): [string, string] {
+  if (onTvBrowser()) return ['hisense', 'Hisense'];
+  const ua = String(g.navigator?.userAgent || '');
+  for (const [re, id, name] of BRANDS) if (re.test(ua)) return [id, name];
+  return ['web', 'navegador'];
+}
+
+export const tvBrand = (): string => brand()[0];
+
+// lo que ve el panel en los reportes: MSX y la marca; el modelo del equipo solo si el equipo lo da
 export function tvModel(): string {
-  return model ? 'Media Station X · ' + model : 'Media Station X';
+  return 'MSX ' + brand()[1] + (model ? ' · ' + model : '');
 }
 
 export function tvOs(): string {
-  return os ? 'Media Station X · ' + os : 'Media Station X';
+  return 'MSX ' + brand()[1] + (os ? ' · ' + os : '');
 }

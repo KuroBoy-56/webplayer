@@ -458,31 +458,17 @@ const s = themed(() =>
 );
 
 /**
- * Carrusel del login: el mosaico de carátulas sube despacio sin fin. Tres copias iguales apiladas; al
- * subir una copia entera vuelve a 0 y la imagen es la misma (sin salto ni hueco abajo).
+ * Fondo del login: el mosaico de carátulas quieto. En el navegador del televisor (Media Station X) la animación se
+ * movía a saltos y trababa el teclado del usuario y la contraseña; quieto no gasta nada.
  */
 function PosterDrift({ posters }: { posters: string[] }) {
-  const drift = useRef(new Animated.Value(0)).current;
-  const [blockH, setBlockH] = useState(0);
-  useEffect(() => {
-    if (!blockH) return;
-    drift.setValue(0);
-    const a = Animated.loop(Animated.timing(drift, { toValue: -blockH, duration: blockH * 45, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [blockH, drift]);
   if (!posters.length) return null;
-  // al menos 48 carátulas por copia: con pocas, la copia es más baja que la pantalla
+  // al menos 48 carátulas: con pocas, el mosaico es más bajo que la pantalla
   const list: string[] = [];
   while (list.length < 48) list.push(...posters.slice(0, 40));
-  const block = (k: number) => (
-    <View key={k} style={s.mosaicBlock} onLayout={k === 0 ? e => setBlockH(Math.round(e.nativeEvent.layout.height)) : undefined}>
-      {list.map((u, i) => <Image key={i} source={{ uri: u }} style={s.mosaicImg} />)}
-    </View>
-  );
   return (
     <View style={s.mosaic} pointerEvents="none">
-      <Animated.View style={{ transform: [{ translateY: drift }] }}>{[0, 1, 2].map(block)}</Animated.View>
+      <View style={s.mosaicBlock}>{list.map((u, i) => <Image key={i} source={{ uri: u }} style={s.mosaicImg} />)}</View>
     </View>
   );
 }

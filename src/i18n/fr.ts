@@ -147,6 +147,7 @@ const fr: Record<Key, string> = {
   "Este número de distribuidor no está habilitado para esta aplicación.": "Ce numéro de distributeur n'est pas activé pour cette application.",
   "Este servidor no tiene películas ni series de {x}.": "Ce serveur n'a ni films ni séries avec {x}.",
   "Este subtítulo es de imagen y no se puede mostrar en este equipo.": "Ce sous-titre est en image et ne peut pas être affiché sur cet appareil.",
+  "Este subtítulo no se puede mostrar en este equipo.": "Ce sous-titre ne peut pas être affiché sur cet appareil.",
   "Este subtítulo está vacío.": "Ce sous-titre est vide.",
   "Este subtítulo no se puede mostrar (es de imagen o el servidor no respondió).": "Ce sous-titre ne peut pas être affiché (sous-titre en image ou serveur sans réponse).",
   "Fantasía": "Fantastique",

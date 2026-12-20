@@ -8,6 +8,7 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- (1.5.5) **Más liviana y con la marca del equipo:** el fondo de carátulas del login queda quieto (la animación trababa el teclado en el televisor); los fondos de Inicio, Series, Películas y la ficha piden primero la imagen de TMDB directo y el panel solo de respaldo; si un subtítulo no lo muestra el equipo ni lo puede convertir el panel, la app lo dice en vez de quedar sin nada. La app manda al panel la marca del equipo (`brand`: hisense, samsung, lg, sony, philips, panasonic, tcl, fire, apple, android o web; `tvBrand` en `src/lib/platform.ts`) y el panel guarda la línea como «MSX Hisense», «MSX LG»… (`msx_<marca>`).
 - (1.5.4) **«No se pudo continuar donde quedó» con el video sonando:** cuando el video se corta a mitad y la app lo vuelve a abrir en el segundo donde iba, se espera hasta 45 s (de a 5 s) a que llegue en vez de 15 s, y el aviso se quita apenas el video suena (el mismo arreglo de Tizen 1.8.2).
 - (Worker 1.5.5) **Setup de MSX:** `start.json` se entrega siempre (solo dice dónde está `menu.json`) y `menu.json` también acepta el pedido de MSX con `?v=…&t=…`, para televisores que no mandan Origin.
 - (Worker 1.5.4) **Revisión de la instalación:** `http://<dominio del Worker>/msx/check` en cualquier navegador dice la versión del Worker y si el hosting entrega `index.html` y `app.js` (OK, 403 = secreto distinto, 404 = la carpeta no es `master/mpxstation/`). `/msx/start.json` y `/msx/menu.json` no son archivos: los arma el Worker.
