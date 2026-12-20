@@ -4,12 +4,6 @@ type Handler = () => boolean | null | undefined;
 const handlers: Handler[] = [];
 
 export function exitApp(): void {
-  // MPX Station: abierta desde Media Station X (?msx=1, la pone el Worker) vuelve a su menú, donde están sus ajustes
-  try {
-    if (/[?&]msx=1(?:&|$)/.test(String(location.search)) && history.length > 1) return void history.back();
-  } catch {
-    // sin historial
-  }
   // VIDAA: Hisense_Exit cierra la app y vuelve al inicio del televisor (ahí window.close no siempre hace nada); en un
   // navegador cierra la ventana
   try {

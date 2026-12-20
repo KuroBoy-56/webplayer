@@ -19,8 +19,8 @@ export function target(origin, pathname, search) {
   return base + (/^\/api\//i.test(pathname) ? '/panel' : '/mpxstation') + pathname + search;
 }
 
-// Lo que pide MSX al configurar el «Start Parameter» (solo se escribe este dominio): su menú con «MPX Player»; OK abre
-// la app en la misma ventana (Atrás / Salir vuelve a este menú, con los ajustes de MSX siempre a mano). La acción apaga
+// Lo que pide MSX al configurar el «Start Parameter» (solo se escribe este dominio): al iniciar MSX abre sola la app en
+// la misma ventana (Ajustes › «Cerrar parámetro» de la app lleva al panel Start Parameter de MSX para quitarla). Apaga
 // la confirmación de enlaces de MSX (si no, pregunta «Link Validation» cada vez) y usa el mismo http/https con que MSX
 // pidió este archivo: casi todo el video IPTV es http y una página https no lo abre.
 export function startObject(host, proto = 'https:') {
@@ -28,6 +28,7 @@ export function startObject(host, proto = 'https:') {
   const open = '[settings:validate_links:0|link:' + app + ']';
   const menu = {
     headline: 'MPX Player',
+    action: open,
     menu: [{
       icon: 'play-circle-outline',
       label: 'MPX Player',

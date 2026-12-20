@@ -531,6 +531,8 @@ const en = {
   "Hoy no juega ninguno de tus equipos.": "None of your teams plays today.",
   // Cuenta › Acerca de: términos y condiciones (igual en todas las apps)
   "Acerca de": "About",
+  "Cerrar parámetro": "Close parameter",
+  "Volver al menú de Media Station X": "Back to the Media Station X menu",
   "Términos y condiciones": "Terms and conditions",
   "Acerca de MPX Player": "About MPX Player",
   "Términos y condiciones de uso": "Terms and conditions of use",

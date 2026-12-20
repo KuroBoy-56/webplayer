@@ -532,6 +532,8 @@ const pt: Record<Key, string> = {
   "Hoy no juega ninguno de tus equipos.": "Nenhum dos seus times joga hoje.",
   // Cuenta › Acerca de: términos y condiciones (igual en todas las apps)
   "Acerca de": "Sobre",
+  "Cerrar parámetro": "Fechar parâmetro",
+  "Volver al menú de Media Station X": "Voltar ao menu do Media Station X",
   "Términos y condiciones": "Termos e condições",
   "Acerca de MPX Player": "Sobre o MPX Player",
   "Términos y condiciones de uso": "Termos e condições de uso",

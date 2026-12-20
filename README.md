@@ -9,7 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
-- (1.5.0) **MPX Station (Media Station X):** la app se abre desde Media Station X en cualquier equipo con la misma interfaz de MPX Player. El panel la reconoce como «Media Station X (MSX)» (id `msx`, antes `vidaa`; se enciende por distribuidor y sin ella el código da «no vinculado a esta app»). Worker `tools/cloudflare/mpxstation-worker.mjs`: arma `/msx/start.json` (menú de MSX con «MPX Player»; OK abre la app sin «Link Validation» y Salir vuelve a ese menú), `/api/` al panel y lo demás a `master/mpxstation/` con secreto; el `.htaccess` del zip trae el bloqueo 403. La app en la raíz del Worker pide el panel en `/api/` (`pagePanelApi`), motor de audio `api/media_msx.php`. Descarga `msx-latest` (`MPXStation.zip`).
+- (1.5.0) **MPX Station (Media Station X):** la app se abre desde Media Station X en cualquier equipo con la misma interfaz de MPX Player. El panel la reconoce como «Media Station X (MSX)» (id `msx`, antes `vidaa`; se enciende por distribuidor y sin ella el código da «no vinculado a esta app»). Worker `tools/cloudflare/mpxstation-worker.mjs`: arma `/msx/start.json` (MSX abre sola la app, sin «Link Validation»; **Cuenta › Cerrar parámetro** vuelve al panel Start Parameter de MSX para quitarla), `/api/` al panel y lo demás a `master/mpxstation/` con secreto; el `.htaccess` del zip trae el bloqueo 403. La app en la raíz del Worker pide el panel en `/api/` (`pagePanelApi`), motor de audio `api/media_msx.php`. Descarga `msx-latest` (`MPXStation.zip`).
 - (1.4.6) **Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección que da el servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan como respaldo si esa falla o no hay. Así casi ninguna carátula pasa por el hosting del panel. Las de TMDB y los logos de canales siguen directo, como antes.
 - (1.4.5) **Menos pedidos al panel (para que el hosting no bloquee la IP del cliente):** los géneros de Explorar (`api/genres.php`) y el filtro del perfil infantil (`api/kids_rate.php`) se piden de a un lote de 400 por vuelta, nunca los dos a la vez y nada con la app en segundo plano; la vuelta siguiente va a los 15 s si el panel contestó todo y, con títulos «wait», error o sin respuesta, a los 60 s (o el `retry` del panel), el doble en cada vuelta sin nada nuevo, hasta 10 min (`src/data/ratequeue.ts`). «En vivo ahora» sigue el `ttl` del panel, como mínimo 60 s (antes 20–30 s), y no pregunta con la app en segundo plano; el progreso mientras se reproduce se guarda como mucho cada 60 s por título (antes 30; al pausar, salir, terminar o cambiar de episodio, como siempre); el mismo GET al panel ya en curso (progreso, `sports_live`, `alerts`) se comparte en vez de mandarse otra vez (`cloud()` en `src/api/panel.ts`). Lo que se ve no cambia. Pruebas en `tools/genres.test.js`.
 - (1.4.4) **El panel solo por su dominio:** la app ya no usa la puerta pública de Cloudflare (`mpxplayer.work`, un Worker solo para que los revendedores entren al panel, que puede cambiar o desaparecer) como entrada a la API: dentro de la carpeta `vidaa/` pide la `api/` de al lado (como siempre) y fuera de ella únicamente el dominio original del panel (guardado cifrado en la app), https y, si no contesta, http; se recuerda en el equipo el esquema que respondió (una puerta pública recordada de antes se ignora) y la misma dirección no se pide dos veces. Con un DNS elegido el panel también va por su dominio. Un POST por http que la redirección http→https del hosting reenvía sin cuerpo (400 `{"error":"Missing parameters"}`) ya no se toma como respuesta del panel: se sigue con el otro intento y no se recuerda ese esquema (`panel()` en `src/api/panel.ts`, pruebas en `tools/door.test.js`).
@@ -102,7 +102,7 @@ webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la
    dominio propio para MSX. En **Settings › Variables and Secrets**: `ORIGIN` (Text) = `https://<dominio del
    panel>/master` y `ORIGIN_SECRET` (Secret) = el mismo secreto del paso 2. En ese dominio deja **apagado** «Always Use
    HTTPS» (la app se abre por http para poder abrir el video http de los servidores IPTV).
-   - `/msx/start.json` lo arma el Worker: el menú de MSX con «MPX Player»; OK abre la app del mismo dominio.
+   - `/msx/start.json` lo arma el Worker: al iniciar MSX se abre sola la app MPX Player del mismo dominio.
    - `/api/…` va a `master/panel/api/…` (la app pide el panel en su misma dirección, sin CORS).
    - Todo lo demás va a `master/mpxstation/…` con el secreto.
 4. En el panel deben estar `api/xtream_relay.php` y `api/media_msx.php`.
@@ -112,14 +112,16 @@ webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la
 
 ## Abrirla (cualquier equipo con Media Station X)
 
-En **Media Station X › Settings › Start Parameter › Setup** se escribe solo el dominio del Worker (sin `http://` y
-**sin** el candado de seguridad) y se acepta. Desde ahí, cada vez que se abre MSX sale su menú con **MPX Player**: OK y
-entra a la app (número de distribuidor, inicio de sesión y el servicio con el logo, nombre y colores del distribuidor,
-como las otras apps). Atrás / Salir en la app vuelve a ese menú, así los ajustes de MSX (cambiar o reiniciar el
-Start Parameter) siempre quedan a mano. No se abre sola a propósito: una app que se abre sola al iniciar MSX no deja
-volver a sus ajustes. Sirve
-igual en Hisense (VIDAA), Samsung, LG, Android TV, Fire TV y navegadores: es la misma configuración para todos.
-Se probó en Chromium con el MSX real (`msx.benzac.de`): abre la app sin preguntar «Link Validation» y Atrás vuelve al menú de MSX.
+En **Media Station X › Settings › Start Parameter › Setup** se escribe solo el dominio del Worker (por ejemplo
+`mpxtv.com`, sin `http://` y **sin** el candado de seguridad) y se acepta. Desde ahí, cada vez que se abre MSX entra
+sola a MPX Player, con todo lo guardado: número de distribuidor, inicio de sesión y el servicio con el logo, nombre y
+colores del distribuidor, como las otras apps. Es la misma configuración en Hisense (VIDAA), Samsung, LG, Android TV,
+Fire TV y navegadores.
+
+Para quitarla: en la app, **Cuenta › Cerrar parámetro** (solo aparece abierta desde MSX) vuelve a MSX con su panel
+**Start Parameter** abierto; ahí **Reset** la quita del inicio de MSX (`src/lib/msx.ts`, `tools/msx.test.js`).
+Se probó en Chromium con el MSX real (`msx.benzac.de`): se abre sola sin preguntar «Link Validation» y «Cerrar
+parámetro» llega al panel Start Parameter con Reset.
 
 ## Limitaciones conocidas
 
