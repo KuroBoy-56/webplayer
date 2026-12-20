@@ -9,6 +9,7 @@ se trae aquí con un `git merge`.
 
 ## Cómo es una app de VIDAA
 
+- (1.5.1) **Solo dentro de Media Station X:** la app misma no arranca si no la abrió MSX (`?msx=1` y venida de `msx.benzac.de`, o un televisor cuyo MSX no manda el origen; `openedByMsx` en `src/lib/msx.ts`): en un navegador o en otra dirección muestra «MPX Player solo funciona dentro de Media Station X», igual que el Worker. En `localhost` (pruebas) arranca siempre. **Cuenta › Cerrar parámetro** vuelve al panel Start Parameter de MSX. El Worker entrega la app solo con una llave firmada que MSX recibe en cada arranque (`/msx/menu.json`, 5 min) y un permiso de 24 h; quien ya configuró MSX con la versión anterior vuelve a hacer **Setup** con el dominio.
 - (1.5.0) **MPX Station (Media Station X):** la app se abre desde Media Station X en cualquier equipo con la misma interfaz de MPX Player. El panel la reconoce como «Media Station X (MSX)» (id `msx`, antes `vidaa`; se enciende por distribuidor y sin ella el código da «no vinculado a esta app»). Worker `tools/cloudflare/mpxstation-worker.mjs`: arma `/msx/start.json` (MSX abre sola la app, sin «Link Validation»; **Cuenta › Cerrar parámetro** vuelve al panel Start Parameter de MSX para quitarla), `/api/` al panel y lo demás a `master/mpxstation/` con secreto; el `.htaccess` del zip trae el bloqueo 403. La app en la raíz del Worker pide el panel en `/api/` (`pagePanelApi`), motor de audio `api/media_msx.php`. Descarga `msx-latest` (`MPXStation.zip`).
 - (1.4.6) **Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección que da el servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan como respaldo si esa falla o no hay. Así casi ninguna carátula pasa por el hosting del panel. Las de TMDB y los logos de canales siguen directo, como antes.
 - (1.4.5) **Menos pedidos al panel (para que el hosting no bloquee la IP del cliente):** los géneros de Explorar (`api/genres.php`) y el filtro del perfil infantil (`api/kids_rate.php`) se piden de a un lote de 400 por vuelta, nunca los dos a la vez y nada con la app en segundo plano; la vuelta siguiente va a los 15 s si el panel contestó todo y, con títulos «wait», error o sin respuesta, a los 60 s (o el `retry` del panel), el doble en cada vuelta sin nada nuevo, hasta 10 min (`src/data/ratequeue.ts`). «En vivo ahora» sigue el `ttl` del panel, como mínimo 60 s (antes 20–30 s), y no pregunta con la app en segundo plano; el progreso mientras se reproduce se guarda como mucho cada 60 s por título (antes 30; al pausar, salir, terminar o cambiar de episodio, como siempre); el mismo GET al panel ya en curso (progreso, `sports_live`, `alerts`) se comparte en vez de mandarse otra vez (`cloud()` en `src/api/panel.ts`). Lo que se ve no cambia. Pruebas en `tools/genres.test.js`.
@@ -102,9 +103,12 @@ webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la
    dominio propio para MSX. En **Settings › Variables and Secrets**: `ORIGIN` (Text) = `https://<dominio del
    panel>/master` y `ORIGIN_SECRET` (Secret) = el mismo secreto del paso 2. En ese dominio deja **apagado** «Always Use
    HTTPS» (la app se abre por http para poder abrir el video http de los servidores IPTV).
-   - `/msx/start.json` lo arma el Worker: al iniciar MSX se abre sola la app MPX Player del mismo dominio.
-   - La página de la app solo se entrega a Media Station X (`?msx=1` y Referer `msx.benzac.de`, o un televisor que no
-     manda Referer); un navegador que escribe la dirección recibe «MPX Player solo funciona dentro de Media Station X».
+   - `/msx/start.json` y `/msx/menu.json` los arma el Worker, solo para Media Station X (Origin `msx.benzac.de`, `null`
+     o un televisor sin Origin). MSX guarda `start.json` al configurar y pide `menu.json` en cada arranque: trae una
+     **llave firmada con `ORIGIN_SECRET` que vence en 5 minutos** y abre sola la app con ella.
+   - La página, `app.js`, imágenes y fuentes solo se entregan con esa llave (que da un permiso de 24 h, cookie
+     `HttpOnly`) o con el permiso. Sin ellos (navegador, `*.workers.dev`, un enlace copiado): **403** «MPX Player solo
+     funciona dentro de Media Station X». La API del panel (`/api/`) sigue abierta como para las otras apps.
    - `/api/…` va a `master/panel/api/…` (la app pide el panel en su misma dirección, sin CORS).
    - Todo lo demás va a `master/mpxstation/…` con el secreto.
 4. En el panel deben estar `api/xtream_relay.php` y `api/media_msx.php`.
