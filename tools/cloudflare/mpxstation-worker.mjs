@@ -44,7 +44,9 @@ export function maskText(text, origin, here) {
   return text.split(o.host).join(h.host);
 }
 // cabeceras que delatan el hosting
-const HIDE = ['server', 'x-powered-by', 'platform', 'panel', 'x-litespeed-cache', 'x-litespeed-tag', 'x-turbo-charged-by', 'alt-svc', 'link', 'content-location'];
+// content-security-policy: el hosting manda «upgrade-insecure-requests», que en la página http pasaba a https todo lo
+// http (pósters, fondos y miniaturas del servidor IPTV, que no tiene https, y en el iPhone el login del panel)
+const HIDE = ['content-security-policy', 'server', 'x-powered-by', 'platform', 'panel', 'x-litespeed-cache', 'x-litespeed-tag', 'x-turbo-charged-by', 'alt-svc', 'link', 'content-location'];
 const TEXTUAL = /json|text\/|javascript|xml/i;
 // Aviso a pantalla completa (sin el dominio ni el hosting): Atrás u OK vuelve a Media Station X con su panel Start
 // Parameter abierto (como «Cerrar parámetro» de la app), así nunca queda atrapado en el aviso.
@@ -129,7 +131,7 @@ const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Conten
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
-const WORKER_VERSION = '1.5.5';
+const WORKER_VERSION = '1.5.6';
 // http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
 // (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
 async function checkSetup(env) {

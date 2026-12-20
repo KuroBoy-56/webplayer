@@ -42,7 +42,7 @@ const env = { ORIGIN: O, ORIGIN_SECRET: S };
 const up = [];
 globalThis.fetch = async (u, init) => {
   up.push([u, init.headers.get('X-Origin-Secret')]);
-  if (u.includes('/api/alerta.php')) return new Response('{"images":["https:\\/\\/panel.example.com\\/master\\/panel\\/api\\/alert\\/1.jpg"]}', { headers: { 'content-type': 'application/json', server: 'LiteSpeed', platform: 'hostinger' } });
+  if (u.includes('/api/alerta.php')) return new Response('{"images":["https:\\/\\/panel.example.com\\/master\\/panel\\/api\\/alert\\/1.jpg"]}', { headers: { 'content-type': 'application/json', server: 'LiteSpeed', platform: 'hostinger', 'content-security-policy': 'upgrade-insecure-requests' } });
   if (u.includes('/api/go.php')) return new Response(null, { status: 302, headers: { location: 'https://panel.example.com/master/panel/api/x.php' } });
   if (u.includes('/no-hay')) return new Response('<html>Apache at panel.example.com</html>', { status: 404, headers: { 'content-type': 'text/html' } });
   if (u.includes('/caido')) throw new TypeError('connect failed');
@@ -78,6 +78,7 @@ const alText = await al.text();
 assert.ok(!alText.includes('panel.example.com') && alText.includes('tv.example.com\\/api\\/alert'), alText);
 assert.equal(al.headers.get('server'), null);
 assert.equal(al.headers.get('platform'), null);
+assert.equal(al.headers.get('content-security-policy'), null);
 assert.equal((await req('/api/go.php', PC)).headers.get('location'), 'http://tv.example.com/api/x.php');
 const nf = await req('/no-hay.js', { cookie });
 assert.ok(!(await nf.text()).includes('panel.example.com'), 'página de error del hosting oculta');
