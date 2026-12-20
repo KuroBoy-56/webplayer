@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import worker, { target, startObject, menuObject, makeToken, validToken, msxRequest } from './mpxstation-worker.mjs';
+import worker, { target, startObject, menuObject, makeToken, validToken, msxRequest, maskText } from './mpxstation-worker.mjs';
 
 const O = 'https://panel.example.com/master/';
 assert.equal(target(O, '/', ''), 'https://panel.example.com/master/mpxstation/');
 assert.equal(target(O, '/api/login.php', '?a=1'), 'https://panel.example.com/master/panel/api/login.php?a=1');
 assert.equal(target(O, '/../panel/x', ''), null);
 assert.equal(target('http://inseguro.com/master', '/', ''), null);
+assert.equal(target(O, '/p/uploads/logo.png', ''), 'https://panel.example.com/master/panel/uploads/logo.png');
+assert.equal(target(O, '/p/login.php', ''), null, '/p/ solo imágenes y fuentes del panel');
+
+// el dominio original nunca sale: JSON con barras escapadas y sin escapar, texto suelto
+const H = 'http://tv.example.com';
+assert.equal(maskText('{"img":"https:\\/\\/panel.example.com\\/master\\/panel\\/api\\/imgc\\/a.jpg"}', O, H), '{"img":"http:\\/\\/tv.example.com\\/api\\/imgc\\/a.jpg"}');
+assert.equal(maskText('https://panel.example.com/master/panel/uploads/l.png', O, H), 'http://tv.example.com/p/uploads/l.png');
+assert.equal(maskText('https://panel.example.com/master/mpxstation/x.js', O, H), 'http://tv.example.com/x.js');
+assert.equal(maskText('error en panel.example.com', O, H), 'error en tv.example.com');
 
 // start.json: el inicio es menu.json del mismo dominio (MSX lo vuelve a pedir en cada arranque)
 assert.equal(startObject('tv.example.com', 'http:').parameter, 'menu:http://tv.example.com/msx/menu.json');
@@ -31,7 +40,14 @@ assert.equal(msxRequest('https://evil.example', 'Hisense'), false);
 // recorrido completo con un hosting simulado
 const env = { ORIGIN: O, ORIGIN_SECRET: S };
 const up = [];
-globalThis.fetch = async (u, init) => { up.push([u, init.headers.get('X-Origin-Secret')]); return new Response('<html>app</html>', { status: 200 }); };
+globalThis.fetch = async (u, init) => {
+  up.push([u, init.headers.get('X-Origin-Secret')]);
+  if (u.includes('/api/alerta.php')) return new Response('{"images":["https:\\/\\/panel.example.com\\/master\\/panel\\/api\\/alert\\/1.jpg"]}', { headers: { 'content-type': 'application/json', server: 'LiteSpeed', platform: 'hostinger' } });
+  if (u.includes('/api/go.php')) return new Response(null, { status: 302, headers: { location: 'https://panel.example.com/master/panel/api/x.php' } });
+  if (u.includes('/no-hay')) return new Response('<html>Apache at panel.example.com</html>', { status: 404, headers: { 'content-type': 'text/html' } });
+  if (u.includes('/caido')) throw new TypeError('connect failed');
+  return new Response('<html>app</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+};
 const req = (path, h = {}) => worker.fetch(new Request('http://tv.example.com' + path, { headers: h }), env);
 const PC = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120' };
 const MSX = { origin: 'http://msx.benzac.de', 'user-agent': 'Chrome' };
@@ -51,4 +67,15 @@ assert.equal((await req('/app.js', { cookie })).status, 200, 'app.js con el perm
 assert.equal((await req('/', { cookie })).status, 200, 'volver a cargar con el permiso');
 assert.equal(up.at(-1)[1], S, 'al hosting con el secreto');
 assert.equal((await req('/api/login.php', PC)).status, 200, 'la API del panel no pide permiso');
+const al = await req('/api/alerta.php', PC);
+const alText = await al.text();
+assert.ok(!alText.includes('panel.example.com') && alText.includes('tv.example.com\\/api\\/alert'), alText);
+assert.equal(al.headers.get('server'), null);
+assert.equal(al.headers.get('platform'), null);
+assert.equal((await req('/api/go.php', PC)).headers.get('location'), 'http://tv.example.com/api/x.php');
+const nf = await req('/no-hay.html', { cookie });
+assert.ok(!(await nf.text()).includes('panel.example.com'), 'página de error del hosting oculta');
+const down = await req('/caido.js', { cookie });
+assert.equal(down.status, 502);
+assert.ok(!(await down.text()).includes('panel.example.com'));
 console.log('mpxstation-worker: ok');

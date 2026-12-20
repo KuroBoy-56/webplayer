@@ -14,11 +14,41 @@ const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
+// /p/… = imágenes y fuentes del panel (logos, avisos) que el panel nombra con su propia dirección; nada más de él
+const PANEL_FILE = /^\/p\/[\w./-]+\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf)$/i;
 export function target(origin, pathname, search) {
   const base = String(origin || '').replace(/\/+$/, '');
   if (!/^https:\/\/[^/]+/i.test(base) || pathname.includes('..')) return null;
+  if (/^\/p\//i.test(pathname)) return PANEL_FILE.test(pathname) ? base + '/panel' + pathname.slice(2) + search : null;
   return base + (/^\/api\//i.test(pathname) ? '/panel' : '/mpxstation') + pathname + search;
 }
+
+// El dominio original nunca sale del Worker: lo que el panel o el hosting devuelven con su dirección (en JSON con
+// las barras escapadas \/ o sin escapar) pasa a la dirección del Worker: …/master/panel/api/ → /api/,
+// …/master/mpxstation/ → /, …/master/panel/<archivo> → /p/<archivo>; y cualquier otra mención del host, al host del Worker.
+export function maskText(text, origin, here) {
+  const o = new URL(origin);
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const segs = o.pathname.split('/').filter(Boolean);
+  const h = new URL(here);
+  for (const sep of ['\\/', '/']) {
+    const S = esc(sep);
+    const H = 'https?:' + S + S + esc(o.host) + segs.map(x => S + esc(x)).join('');
+    const me = h.protocol + sep + sep + h.host;
+    text = text
+      .replace(new RegExp(H + S + 'panel' + S + 'api' + S, 'gi'), me + sep + 'api' + sep)
+      .replace(new RegExp(H + S + 'mpxstation' + S, 'gi'), me + sep)
+      .replace(new RegExp(H + S + 'panel' + S, 'gi'), me + sep + 'p' + sep)
+      .replace(new RegExp(H, 'gi'), me);
+  }
+  return text.split(o.host).join(h.host);
+}
+// cabeceras que delatan el hosting
+const HIDE = ['server', 'x-powered-by', 'platform', 'panel', 'x-litespeed-cache', 'x-litespeed-tag', 'x-turbo-charged-by', 'alt-svc', 'link', 'content-location'];
+const TEXTUAL = /json|text\/|javascript|xml/i;
+const DOWN = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>MPX Player</title></head><body style="margin:0;' +
+  'height:100vh;display:flex;align-items:center;justify-content:center;background:#141414;color:#fff;font:20px system-ui,sans-serif">' +
+  '<p>Servicio no disponible por el momento. Intenta de nuevo en unos minutos.</p></body></html>';
 
 // Llaves firmadas con ORIGIN_SECRET (HMAC-SHA256): MSX recibe una llave nueva cada vez que arranca (menu.json, 5 min) y
 // con ella la app recibe un permiso de 24 h (cookie). Sin llave ni permiso, ni la página ni app.js se entregan.
@@ -122,13 +152,32 @@ export default {
     const headers = new Headers(request.headers);
     for (const h of ['host', 'cf-connecting-ip', 'cf-ipcountry', 'cf-ray', 'cf-visitor', 'x-forwarded-for', 'x-real-ip']) headers.delete(h);
     headers.set('X-Origin-Secret', env.ORIGIN_SECRET);
-    const res = await fetch(to, {
-      method: request.method,
-      headers,
-      body: request.method === 'POST' ? request.body : undefined,
-      redirect: 'manual',
-    });
-    const out = new Response(res.body, res);
+    const here = url.protocol + '//' + url.host;
+    let res;
+    try {
+      res = await fetch(to, { method: request.method, headers, body: request.method === 'POST' ? request.body : undefined, redirect: 'manual' });
+    } catch {
+      // el hosting no contesta: un aviso genérico, nunca el error de Cloudflare con la dirección del panel
+      return new Response(DOWN, { status: 502, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
+    const type = res.headers.get('content-type') || '';
+    let body = res.body;
+    if (res.status >= 400 && /html/i.test(type) && !/^\/api\//i.test(url.pathname)) {
+      body = DOWN; // página de error del hosting (dice el servidor y el dominio)
+    } else if (TEXTUAL.test(type) && request.method !== 'HEAD') {
+      body = maskText(await res.text(), env.ORIGIN, here);
+    }
+    const out = new Response(body, res);
+    for (const h of HIDE) out.headers.delete(h);
+    out.headers.delete('content-length');
+    if (body !== res.body) out.headers.delete('content-encoding'); // el texto reescrito ya va sin comprimir
+    const loc = res.headers.get('location');
+    if (loc) out.headers.set('Location', maskText(loc, env.ORIGIN, here));
+    const cookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+    if (cookies.length) {
+      out.headers.delete('set-cookie');
+      for (const c of cookies) out.headers.append('Set-Cookie', maskText(c, env.ORIGIN, here).replace(/;\s*domain=[^;]*/i, ''));
+    }
     for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
     if (setPass) out.headers.append('Set-Cookie', setPass);
     return out;

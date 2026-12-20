@@ -44,6 +44,13 @@ esbuild
     logLevel: 'info',
   })
   .then(() => {
+    // MPX Station: la app siempre pide el panel al Worker (/api/ de su misma dirección); el dominio original (cifrado
+    // en src/api/panel.ts) no va en app.js
+    const hex = (fs.readFileSync(path.join(root, 'src/api/panel.ts'), 'utf8').match(/const PANEL_HEX =\s*'([0-9a-f]+)'/) || [])[1];
+    const app = path.join(dist, 'app.js');
+    if (!hex) throw new Error('PANEL_HEX no encontrado en src/api/panel.ts');
+    fs.writeFileSync(app, fs.readFileSync(app, 'utf8').split(hex).join(''));
+    if (fs.readFileSync(app, 'utf8').includes(hex.slice(0, 40))) throw new Error('el dominio del panel sigue en app.js');
     for (const f of ['index.html', 'instalar.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'vidaa', f), path.join(dist, f));
     // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
     fs.cpSync(path.join(root, 'vidaa', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
