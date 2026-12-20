@@ -47,7 +47,7 @@ function knownDoor(): Door | null {
 let apiBase = '';
 function panelOriginBase(): string {
   if (apiBase) return apiBase;
-  // en la carpeta vidaa/ del panel: su api/, en la misma dirección que la página
+  // MPX Station: /api/ del mismo dominio que la página (el Worker)
   const here = pagePanelApi();
   if (here) {
     apiBase = here;
@@ -78,7 +78,7 @@ function fromPanel(r: HttpResult): boolean {
 function lostBody(r: HttpResult, method: string, scheme: string): boolean {
   return scheme === 'http' && method !== 'GET' && r.code === 400 && json(r)?.error === 'Missing parameters';
 }
-// Llama al panel solo por su dominio (dentro de la carpeta vidaa/, por la api/ de al lado): https y, si falla, http (el certificado del hosting puede fallar). Primero el
+// Llama al panel solo por su dominio (en MPX Station, por /api/ del Worker): https y, si falla, http (el certificado del hosting puede fallar). Primero el
 // esquema recordado con 8 s; si no contesta el panel, el otro enseguida. Mientras un pedido busca el esquema, los
 // demás esperan y usan el que encontró. Siempre lleva ?lang= (idioma de la app): el panel traduce sus mensajes
 // (progress, epg, sports, tmdb, alerta, media…); los códigos de error no cambian.

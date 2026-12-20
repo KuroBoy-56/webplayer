@@ -127,7 +127,7 @@ test('«Missing parameters» por http con https caído: no se da como respuesta 
   assert.strictEqual(q.read('panel_door', ''), '');
 });
 
-test('VIDAA dentro de la carpeta vidaa/ del panel: solo la api/ de al lado (página http), una vez aunque falle', async () => {
+test('MPX Station: el panel solo por /api/ del mismo dominio que la página (http), una vez aunque falle', async () => {
   globalThis.__page = 'http://panel.example/api/';
   try {
     const q = await fresh();

@@ -4,7 +4,7 @@ type Handler = () => boolean | null | undefined;
 const handlers: Handler[] = [];
 
 export function exitApp(): void {
-  // VIDAA: Hisense_Exit cierra la app y vuelve al inicio del televisor (ahí window.close no siempre hace nada); en un
+  // Hisense: Hisense_Exit cierra la app y vuelve al inicio del televisor (ahí window.close no siempre hace nada); en un
   // navegador cierra la ventana
   try {
     const exit = (globalThis as any).Hisense_Exit;

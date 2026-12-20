@@ -10,8 +10,8 @@ const { msxSettingsUrl, fromMsx, openedByMsx } = m.exports;
 const menuOf = u => JSON.parse(Buffer.from(u.split('start=menu:json:')[1], 'base64').toString());
 
 test('vuelve a la misma dirección de MSX (con sus datos) y abre Start Parameter', () => {
-  const u = msxSettingsUrl('http://msx.benzac.de/?platform=vidaa&start=menu:json:abc');
-  assert.ok(u.startsWith('http://msx.benzac.de/?platform=vidaa&start=menu:json:'));
+  const u = msxSettingsUrl('http://msx.benzac.de/?platform=tizen&start=menu:json:abc');
+  assert.ok(u.startsWith('http://msx.benzac.de/?platform=tizen&start=menu:json:'));
   assert.equal(menuOf(u).action, 'settings:start');
   assert.ok(msxSettingsUrl('').startsWith('http://msx.benzac.de/?start=menu:json:'));
   assert.ok(msxSettingsUrl('https://otro.example/').startsWith('http://msx.benzac.de/?start='));

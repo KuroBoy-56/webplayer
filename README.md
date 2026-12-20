@@ -1,15 +1,16 @@
-# MPX Player · MPX Station (Media Station X: Hisense VIDAA y cualquier equipo con MSX)
+# MPX Player · MPX Station (Media Station X, cualquier equipo con MSX)
 
-**Es la misma app de Vega OS, Tizen OS y webOS** (`src/`, React Native) corriendo en el navegador del televisor
-Hisense con [react-native-web](https://necolas.github.io/react-native-web/). Salió de la rama `webOS` (1.4.6): mismo
+**Es la misma app de Vega OS, Tizen OS y webOS** (`src/`, React Native) corriendo dentro de Media Station X con [react-native-web](https://necolas.github.io/react-native-web/). Salió de la rama `webOS` (1.4.6): mismo
 panel, mismo diseño Netflix y mismas funciones (inicio de sesión con el panel, Verificar activación, Autodemo, perfiles,
 control parental, TV en vivo con guía, películas, series, Continuar viendo, Mi lista, Deportes, distribuidores). Solo
 cambian las piezas propias del equipo y la forma de publicarla. Un cambio en `src/` de `webOS` / `tizenOS` / `vega-os`
 se trae aquí con un `git merge`.
 
-## Cómo es una app de VIDAA
+## Cambios
 
-- (1.5.2) **El dominio original nunca se ve:** `app.js` ya no lleva el dominio del panel (ni cifrado; `tools/build-vidaa.js` lo quita y la compilación falla si quedara): la app siempre pide el panel al Worker. El Worker reescribe toda mención del dominio original en las respuestas (JSON con `\/` o sin escapar, texto, `Location`, cookies): `…/master/panel/api/` → `/api/`, `…/master/mpxstation/` → `/`, imágenes del panel → `/p/…`; quita las cabeceras que delatan el hosting (`server`, `platform`, `panel`, `x-powered-by`…), cambia las páginas de error del hosting y el «no contesta» por un aviso genérico (`maskText` en `tools/cloudflare/mpxstation-worker.mjs`, pruebas en su `.test.mjs`).
+- (1.5.3) **Nada de VIDAA:** carpeta `msx/`, `tools/build.js`, workflow `App MPX Station`, rama `mpxstation`, MAC del panel armada con `msx:` y textos de error sin nombres viejos. La página y `app.js` llevan el permiso en la dirección (`app.js?p=…`): el MSX del Hisense no devuelve cookies. Atrás/OK en un aviso del Worker vuelve al panel Start Parameter de MSX.
+
+- (1.5.2) **El dominio original nunca se ve:** `app.js` ya no lleva el dominio del panel (ni cifrado; `tools/build.js` lo quita y la compilación falla si quedara): la app siempre pide el panel al Worker. El Worker reescribe toda mención del dominio original en las respuestas (JSON con `\/` o sin escapar, texto, `Location`, cookies): `…/master/panel/api/` → `/api/`, `…/master/mpxstation/` → `/`, imágenes del panel → `/p/…`; quita las cabeceras que delatan el hosting (`server`, `platform`, `panel`, `x-powered-by`…), cambia las páginas de error del hosting y el «no contesta» por un aviso genérico (`maskText` en `tools/cloudflare/mpxstation-worker.mjs`, pruebas en su `.test.mjs`).
 - (1.5.1) **Solo dentro de Media Station X:** la app misma no arranca si no la abrió MSX (`?msx=1` y venida de `msx.benzac.de`, o un televisor cuyo MSX no manda el origen; `openedByMsx` en `src/lib/msx.ts`): en un navegador o en otra dirección muestra «MPX Player solo funciona dentro de Media Station X», igual que el Worker. En `localhost` (pruebas) arranca siempre. **Cuenta › Cerrar parámetro** vuelve al panel Start Parameter de MSX. El Worker entrega la app solo con una llave firmada que MSX recibe en cada arranque (`/msx/menu.json`, 5 min) y un permiso de 24 h; quien ya configuró MSX con la versión anterior vuelve a hacer **Setup** con el dominio.
 - (1.5.0) **MPX Station (Media Station X):** la app se abre desde Media Station X en cualquier equipo con la misma interfaz de MPX Player. El panel la reconoce como «Media Station X (MSX)» (id `msx`, antes `vidaa`; se enciende por distribuidor y sin ella el código da «no vinculado a esta app»). Worker `tools/cloudflare/mpxstation-worker.mjs`: arma `/msx/start.json` (MSX abre sola la app, sin «Link Validation»; **Cuenta › Cerrar parámetro** vuelve al panel Start Parameter de MSX para quitarla), `/api/` al panel y lo demás a `master/mpxstation/` con secreto; el `.htaccess` del zip trae el bloqueo 403. La app en la raíz del Worker pide el panel en `/api/` (`pagePanelApi`), motor de audio `api/media_msx.php`. Descarga `msx-latest` (`MPXStation.zip`).
 - (1.4.6) **Carátulas primero del servidor IPTV:** la carátula de películas y series se pide primero a la dirección que da el servidor IPTV; la copia del panel (`api/imgc`) y `api/img.php` (que la busca en TMDB por el título) quedan como respaldo si esa falla o no hay. Así casi ninguna carátula pasa por el hosting del panel. Las de TMDB y los logos de canales siguen directo, como antes.
@@ -57,31 +58,30 @@ se trae aquí con un `git merge`.
 - (1.0.5) **Deportes con perfiles (todo solo con los perfiles activos):** fila **«En vivo ahora»** en Inicio (en el lugar de las plataformas) con los partidos que se juegan y los que empiezan en 5 minutos o menos (`api/sports_live.php?soon=1`), y con equipos favoritos (los que se eligen en el celular o la computadora) todos los de hoy de esos equipos; cada tarjeta con la cancha del deporte, escudos, marcador, minuto y el canal exacto del cliente (OK lo abre). Con el foco en un partido la portada muestra su imagen o la cancha con los dos escudos lado a lado (sin nada de eso, el último fondo). **Recordatorio en la nube:** en Deportes, al elegir un partido, «🔔 Recordarme este partido» (también para los de otro día) lo guarda en el panel (`api/alerts.php`, por línea y perfil) y avisa que hay que tener la app de la marca (la del distribuidor o la del dueño) en el celular, que es la que notifica. **Cuenta › Habilitar tarjetas de plataformas** (si el distribuidor las tiene): vuelven debajo de «En vivo ahora». **Fondo de Deportes:** estadio de noche en 4K sin personas (`assets/image/sports_bg.jpg`) bajo el color de la app. Código: `src/data/liveTv.ts`, `src/components/LiveTile.tsx`.
 - (1.0.4) **Elegir perfil:** al elegir un perfil su avatar va al centro de la pantalla con el nombre y el circulito girando, y recién entonces se arma lo de ese perfil (en el infantil, el filtro del catálogo, lo que más tarda): la pantalla ya no queda trabada un par de segundos (`src/components/ProfileEnter.tsx`, `src/screens/Profiles.tsx`).
 
-VIDAA OS (Linux de Hisense) no instala paquetes como LG (`.ipk`) o Samsung (`.wgt`): sus apps son **páginas web que el
-televisor abre desde una dirección**, en su propio navegador y a pantalla completa. Por eso esta app se publica como
-una carpeta de archivos (`index.html`, `app.js`, imágenes) en un servidor web, y el televisor la abre desde ahí.
+Media Station X abre **páginas web desde una dirección**, a pantalla completa. Por eso esta app se publica como una
+carpeta de archivos (`index.html`, `app.js`, imágenes) detrás de un Worker de Cloudflare, y MSX la abre desde ahí.
 
-Lo propio de VIDAA (todo en `web/` y `src/lib/`):
+Lo propio de MPX Station (todo en `web/` y `src/lib/`):
 
 | Pieza | Archivo | Qué hace |
 |---|---|---|
-| Datos del televisor | `src/lib/platform.ts` | `Hisense_GetDeviceID` (id fijo del equipo, de ahí sale la MAC del panel), `Hisense_GetModelName`, `Hisense_GetOSVersion` |
+| Datos del televisor | `src/lib/platform.ts` | En un Hisense: `Hisense_GetDeviceID` (id fijo del equipo, de ahí sale la MAC del panel), `Hisense_GetModelName`, `Hisense_GetOSVersion` |
 | Control remoto | `web/remote.ts` | Flechas, OK, Atrás (8, 461 o 10009 según el modelo), canal +/- (427/428), rojo y verde = audio y subtítulos |
-| Salir | `web/back.ts` | `Hisense_Exit()` (en VIDAA `window.close()` no siempre hace nada) |
+| Salir | `web/back.ts` | `Hisense_Exit()` en un Hisense, si no `window.close()` |
 | Reproductor | `web/shims/w3cmedia.tsx` | El `<video>` del televisor abre todo primero (HLS, MP4, MKV); el motor de audio del panel (`api/media_msx.php`) para lo que no decodifica |
 | Datos del servidor IPTV | `src/lib/http.ts` | Ver «CORS» abajo |
-| Pantalla | `src/theme.ts` | La interfaz se escala sola: algunos VIDAA dan una página de 1280x720 y otros de 1920x1080 |
+| Pantalla | `src/theme.ts` | La interfaz se escala sola: algunos equipos dan una página de 1280x720 y otros de 1920x1080 |
 
 Fuera de un televisor (un navegador de computadora) la app funciona igual para probar, con los lectores de video de la
 app como en el simulador de LG.
 
-### CORS: por qué la app va dentro del panel
+### CORS: por qué la app va detrás del Worker
 
 Al ser una página, el navegador del televisor no deja leer las respuestas de otros servidores que no lo permiten
 (CORS). Por eso:
 
 - **El panel**: la app está detrás de su Worker (MPX Station) y le pide al panel en la misma dirección que la página
-  (`/api/` del Worker; antes, la carpeta `vidaa/` junto a `api/`). Así `login.php`, `progress.php`, perfiles, guía, deportes, etc. funcionan sin cambiar nada.
+  (`/api/` del Worker). Así `login.php`, `progress.php`, perfiles, guía, deportes, etc. funcionan sin cambiar nada.
 - **El servidor IPTV** (`player_api.php`: cuenta, categorías, listas, guía corta): la app lo pide primero directo y, si
   el navegador no lo deja, por **`api/xtream_relay.php`** del panel. El relevo solo pasa `player_api.php` de servidores
   que están en **Servidores DNS** del panel (nunca otra dirección) y **nunca video ni audio**.
@@ -91,8 +91,8 @@ Al ser una página, el navegador del televisor no deja leer las respuestas de ot
 ## Descarga
 
 Pestaña **Releases › msx-latest** de este repositorio: `MPXStation.zip`. GitHub Actions la compila sola en cada cambio
-de la rama `vidaaOS` (workflow `App VIDAA (Hisense)`), con la llave del panel del secreto `PANEL_KEY` (la misma de
-webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la descarga vieja `vidaa-latest`.
+de la rama `mpxstation` (workflow `App MPX Station (Media Station X)`), con la llave del panel del secreto `PANEL_KEY` (la misma de
+webOS, Tizen, Vega OS e iOS; ver `config/README.md`). 
 
 ## Publicarla (MPX Station, una vez por versión)
 
@@ -122,7 +122,7 @@ webOS, Tizen, Vega OS e iOS; ver `config/README.md`). Cada compilación borra la
 En **Media Station X › Settings › Start Parameter › Setup** se escribe solo el dominio del Worker (por ejemplo
 `mpxtv.com`, sin `http://` y **sin** el candado de seguridad) y se acepta. Desde ahí, cada vez que se abre MSX entra
 sola a MPX Player, con todo lo guardado: número de distribuidor, inicio de sesión y el servicio con el logo, nombre y
-colores del distribuidor, como las otras apps. Es la misma configuración en Hisense (VIDAA), Samsung, LG, Android TV,
+colores del distribuidor, como las otras apps. Es la misma configuración en Hisense, Samsung, LG, Android TV,
 Fire TV y navegadores.
 
 Para quitarla: en la app, **Cuenta › Cerrar parámetro** (solo aparece abierta desde MSX) vuelve a MSX con su panel
@@ -132,12 +132,10 @@ parámetro» llega al panel Start Parameter con Reset.
 
 ## Limitaciones conocidas
 
-- **No se probó en un televisor Hisense real**: se probó en Chromium contra un panel de prueba con las funciones
-  `Hisense_*` simuladas (inicio de sesión, activación, catálogo por el relevo, Atrás, Salir, 1920x1080 y 1280x720).
+- **Pruebas:** en Chromium con el MSX real y contra un panel de prueba con las funciones `Hisense_*` simuladas (inicio de sesión, activación, catálogo por el relevo, Atrás, Salir, 1920x1080 y 1280x720).
   Qué formatos abre el `<video>` de cada modelo (MKV, audio AC-3 / E-AC-3, DTS) depende del televisor; lo que no
   abre lo prepara el motor del panel si el dueño lo tiene encendido.
-- **La llave del panel queda en `app.js`**, que cualquiera puede descargar desde `http://TU-PANEL/vidaa/app.js` (en
-  las otras apps también va dentro del paquete, pero aquí es una dirección pública).
+- **La llave del panel queda en `app.js`**; solo se entrega a Media Station X con el permiso del Worker.
 - **Servidores IPTV que bloquean la IP del hosting**: si el servidor no da permiso CORS y además bloquea al hosting del
   panel, el relevo no llega y la app no puede leer sus listas (el video no tiene ese problema).
 - El relevo pasa por el hosting del panel solo los datos de `player_api.php` (las listas de un proveedor grande pueden
@@ -151,11 +149,11 @@ parámetro» llega al panel Start Parameter con Reset.
 npm ci
 npm run typecheck      # TypeScript
 npm test               # pruebas (incluye tools/relay.test.js: panel en la misma dirección y relevo de player_api.php)
-npm run build          # dist/ (la carpeta que se sube a vidaa/ del panel)
+npm run build          # dist/ (la carpeta que se sube a master/mpxstation/)
 node tools/test-player.cjs && node tools/test-interface.cjs && node tools/test-deviceid.cjs
 ```
 
 Para probar en la computadora sirve cualquier servidor web sobre `dist/` (por ejemplo
-`python3 -m http.server -d dist 8080`); el panel y el relevo funcionan cuando la carpeta está dentro del panel.
+`python3 -m http.server -d dist 8080`); el panel y el relevo funcionan detrás del Worker.
 
 El historial de cambios de la base (1.3.x y 1.4.x) está en el README de la rama `webOS`.

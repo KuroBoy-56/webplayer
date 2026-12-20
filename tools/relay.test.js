@@ -1,4 +1,4 @@
-// VIDAA (src/lib/http.ts): la app es una página alojada en el panel. El panel se pide en la misma dirección que la
+// MPX Station (src/lib/http.ts): la app es una página servida por el Worker. El panel se pide en la misma dirección que la
 // página (sin CORS); player_api.php del servidor IPTV va primero directo y, si el navegador no lo deja (CORS), por
 // api/xtream_relay.php del panel, y ese servidor sigue por el relevo. El video y lo demás nunca van por el relevo.
 const { test } = require('node:test');
@@ -21,7 +21,7 @@ const code = esbuild.buildSync({
 
 const calls = [];
 let cors = new Set(); // servidores que el navegador deja leer directo
-globalThis.location = { protocol: 'http:', host: 'panel.test', hostname: 'panel.test', href: 'http://panel.test/vidaa/index.html' };
+globalThis.location = { protocol: 'http:', host: 'panel.test', hostname: 'panel.test', href: 'http://panel.test/index.html' };
 globalThis.fetch = async url => {
   calls.push(url);
   const host = url.match(/^https?:\/\/([^/?#]+)/)[1];
@@ -86,19 +86,15 @@ test('si el relevo no acepta el servidor, queda como sin conexión', async () =>
   assert.equal(r.ok, false);
 });
 
-test('dentro de vidaa/ el panel es la carpeta api/ de al lado (también detrás del Worker del panel)', () => {
+test('MPX Station: el panel es /api/ del mismo dominio que la página', () => {
   const was = globalThis.location;
   try {
-    globalThis.location = { protocol: 'http:', hostname: 'worker.example', pathname: '/vidaa/', href: 'http://worker.example/vidaa/' };
-    assert.equal(pagePanelApi(), 'http://worker.example/api/');
-    globalThis.location = { protocol: 'http:', hostname: 'hosting.test', pathname: '/master/panel/vidaa/index.html', href: 'http://hosting.test/master/panel/vidaa/index.html' };
-    assert.equal(pagePanelApi(), 'http://hosting.test/master/panel/api/');
     // MPX Station (Media Station X): la app en la raíz del dominio del Worker, la API en /api/ del mismo dominio
     globalThis.location = { protocol: 'https:', hostname: 'tv.example', pathname: '/', href: 'https://tv.example/' };
     assert.equal(pagePanelApi(), 'https://tv.example/api/');
     globalThis.location = { protocol: 'https:', hostname: 'tv.example', pathname: '/index.html', href: 'https://tv.example/index.html' };
     assert.equal(pagePanelApi(), 'https://tv.example/api/');
-    // ni vidaa/ ni la raíz (otra página, una prueba en la computadora): la dirección guardada en la app
+    // fuera de la raíz (otra página, una prueba en la computadora): la dirección guardada en la app
     globalThis.location = { protocol: 'http:', hostname: 'localhost', pathname: '/prueba/index.html', href: 'http://localhost:8080/prueba/index.html' };
     assert.equal(pagePanelApi(), '');
   } finally {

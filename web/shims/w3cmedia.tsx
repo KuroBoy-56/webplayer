@@ -1,9 +1,9 @@
 // @amazon-devices/react-native-w3cmedia en el televisor: el mismo VideoPlayer (forma de <video>) que usa
-// la app de Vega. En VIDAA el <video> es el reproductor del televisor Hisense (HLS, MP4 y lo que su equipo decodifica,
+// la app de Vega. En MPX Station el <video> es el reproductor del televisor (HLS, MP4 y lo que su equipo decodifica,
 // varias pistas de audio si las informa con audioTracks); en un navegador (pruebas) es el <video> de Chrome.
 import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native-web';
-import { onVidaa } from '../../src/lib/platform';
+import { onTvBrowser } from '../../src/lib/platform';
 
 type Listener = (e?: any) => void;
 
@@ -32,7 +32,7 @@ const g = globalThis as any;
 
 // ---------- <video> del televisor ----------
 
-// ¿el reproductor abre HLS solo? (VIDAA sí; Chrome de escritorio no: ahí el HLS del panel va por MSE)
+// ¿el reproductor abre HLS solo? (el televisor sí; Chrome de escritorio no: ahí el HLS del panel va por MSE)
 function hlsByItself(v: HTMLVideoElement): boolean {
   try {
     return !!v.canPlayType('application/vnd.apple.mpegurl') || !!v.canPlayType('application/x-mpegURL');
@@ -42,9 +42,9 @@ function hlsByItself(v: HTMLVideoElement): boolean {
 }
 
 // ¿el reproductor del televisor Hisense? (en un navegador de pruebas no: ahí los lectores de la app, como en Vega).
-// En VIDAA la app es una página: los lectores propios leen el video con fetch y casi ningún servidor IPTV lo permite
+// En MPX Station la app es una página: los lectores propios leen el video con fetch y casi ningún servidor IPTV lo permite
 // (CORS), así que el video lo abre siempre primero el <video> del televisor, que no tiene esa traba.
-const onTv = () => onVidaa();
+const onTv = () => onTvBrowser();
 
 // ---------- traspaso sin cortes (miniatura ↔ pantalla grande) ----------
 //

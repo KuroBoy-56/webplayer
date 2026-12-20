@@ -1,6 +1,6 @@
 // Cuenta › Acerca de: los términos y condiciones de MPX Player (solo un reproductor: no da listas ni contenido, cada
 // distribuidor responde por lo que transmite y las denuncias van a ese servidor). El mismo texto en Roku, Android, la
-// computadora, webOS, Tizen, VIDAA y Vega. Cada apartado toma el foco del control y la lista baja sola; Atrás cierra.
+// computadora, webOS, Tizen, Media Station X y Vega. Cada apartado toma el foco del control y la lista baja sola; Atrás cierra.
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './ui';

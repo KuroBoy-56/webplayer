@@ -1,8 +1,8 @@
-name: App VIDAA (Hisense)
+name: App MPX Station (Media Station X)
 
 on:
   push:
-    branches: [vidaaOS]
+    branches: [mpxstation]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
       - name: Empaquetar
         run: |
           mkdir -p out
-          test -f dist/index.html && test -f dist/app.js && test -f dist/instalar.html
+          test -f dist/index.html && test -f dist/app.js && test -f dist/.htaccess
           (cd dist && zip -qr ../out/MPXStation.zip .)
 
       - uses: actions/upload-artifact@v4
@@ -52,15 +52,14 @@ jobs:
           name: MPXStation
           path: out/*
 
-      # publica siempre la última versión en la misma dirección de descarga (Releases > msx-latest); borra la vieja vidaa-latest
+      # publica siempre la última versión en la misma dirección de descarga (Releases > msx-latest)
       - name: Publicar descarga
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out
           sha256sum MPXStation.zip > SHA256SUMS.txt
-          gh release delete vidaa-latest --yes --cleanup-tag || true
           gh release delete msx-latest --yes --cleanup-tag || true
           gh release create msx-latest MPXStation.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
             --title "MPX Player · MPX Station para Media Station X (última versión)" \
-            --notes "Compilado automáticamente desde la rama vidaaOS ($GITHUB_SHA). Se descomprime en master/mpxstation/ del hosting (al lado de panel/) con su .htaccess y su Worker; en Media Station X: Settings › Start Parameter › Setup con el dominio del Worker (ver el README de la rama vidaaOS)."
+            --notes "Compilado automáticamente desde la rama mpxstation ($GITHUB_SHA). Se descomprime en master/mpxstation/ del hosting (al lado de panel/) con su .htaccess y su Worker; en Media Station X: Settings › Start Parameter › Setup con el dominio del Worker (ver el README de la rama mpxstation)."

@@ -1,4 +1,4 @@
-// Entrada de la app de VIDAA OS (Hisense): la misma app de Vega OS (src/) con react-native-web.
+// Entrada de MPX Station (Media Station X): la misma app de Vega OS (src/) con react-native-web.
 // primero lo que les falta a los televisores viejos (antes de evaluar cualquier otro módulo)
 import './polyfills';
 import { AppRegistry } from 'react-native-web';

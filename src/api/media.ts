@@ -1,4 +1,4 @@
-// Motor del panel para VIDAA (api/media_msx.php): cuando el reproductor del equipo no puede cambiar
+// Motor del panel para MPX Station (api/media_msx.php): cuando el reproductor del equipo no puede cambiar
 // el audio de un archivo o no sabe decodificarlo (DTS, TrueHD…), el panel lo prepara con ffmpeg
 // (video sin cambios + ese audio en AAC, HLS desde el segundo pedido); los subtítulos del archivo
 // que el equipo no muestra llegan como WebVTT. Mismo contrato que media.php de Roku.

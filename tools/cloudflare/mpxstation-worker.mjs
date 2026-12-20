@@ -1,4 +1,4 @@
-// MPX Player · Worker de MPX Station (Media Station X, en cualquier equipo: VIDAA, Samsung, LG, Android TV…).
+// MPX Player · Worker de MPX Station (Media Station X, en cualquier equipo: Hisense, Samsung, LG, Android TV…).
 // Variables (Settings › Variables and Secrets), nada de esto va escrito en el código:
 //   ORIGIN        (Text)   https://<dominio del panel>/master   (la carpeta que tiene panel/ y mpxstation/)
 //   ORIGIN_SECRET (Secret) el mismo secreto que va en master/mpxstation/.htaccess (solo letras y números, 32 o más);
@@ -46,9 +46,19 @@ export function maskText(text, origin, here) {
 // cabeceras que delatan el hosting
 const HIDE = ['server', 'x-powered-by', 'platform', 'panel', 'x-litespeed-cache', 'x-litespeed-tag', 'x-turbo-charged-by', 'alt-svc', 'link', 'content-location'];
 const TEXTUAL = /json|text\/|javascript|xml/i;
-const DOWN = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>MPX Player</title></head><body style="margin:0;' +
-  'height:100vh;display:flex;align-items:center;justify-content:center;background:#141414;color:#fff;font:20px system-ui,sans-serif">' +
-  '<p>Servicio no disponible por el momento. Intenta de nuevo en unos minutos.</p></body></html>';
+// Aviso a pantalla completa (sin el dominio ni el hosting): Atrás u OK vuelve a Media Station X con su panel Start
+// Parameter abierto (como «Cerrar parámetro» de la app), así nunca queda atrapado en el aviso.
+const BACK_TO_MSX = "var r=document.referrer,b=/^https?:\\/\\/msx\\.benzac\\.de\\//i.test(r)?r.split('#')[0]:'http://msx.benzac.de/';" +
+  "b=b.replace(/([?&])start=[^&]*&?/,'$1').replace(/[?&]$/,'');var m=btoa(JSON.stringify({headline:'MPX Player',action:'settings:start'," +
+  "menu:[{label:'MPX Player',data:{type:'list',items:[]}}]}));function go(){location.href=b+(b.indexOf('?')>=0?'&':'?')+'start=menu:json:'+m}" +
+  "document.addEventListener('keydown',function(e){var k=e.keyCode;if(k===8||k===13||k===27||k===461||k===10009){e.preventDefault();go()}});";
+export function notice(text, code) {
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    '<title>MPX Player</title></head><body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;' +
+    'justify-content:center;background:#141414;color:#fff;font:24px system-ui,sans-serif;text-align:center"><p>' + text + '</p>' +
+    '<p style="color:#aaa;font-size:18px">Atrás u OK: volver a Media Station X · código ' + code + '</p><script>' + BACK_TO_MSX + '</script></body></html>';
+}
+const DOWN_TEXT = 'Servicio no disponible por el momento. Intenta de nuevo en unos minutos.';
 
 // Llaves firmadas con ORIGIN_SECRET (HMAC-SHA256): MSX recibe una llave nueva cada vez que arranca (menu.json, 5 min) y
 // con ella la app recibe un permiso de 24 h (cookie). Sin llave ni permiso, ni la página ni app.js se entregan.
@@ -114,10 +124,7 @@ export function menuObject(host, proto, key) {
   };
 }
 
-const ONLY_MSX = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
-  '<title>MPX Player</title></head><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;' +
-  'background:#141414;color:#fff;font:20px system-ui,sans-serif;text-align:center"><p>MPX Player solo funciona dentro de ' +
-  '<b>Media Station X</b>.<br><span style="color:#aaa;font-size:16px">This page only works in Media Station X.</span></p></body></html>';
+const ONLY_MSX = notice('MPX Player solo funciona dentro de <b>Media Station X</b>.', 'M1');
 const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
@@ -139,13 +146,22 @@ export default {
     if (url.pathname === '/msx/menu.json') {
       return fromMsxApp ? json(menuObject(url.host, url.protocol, await makeToken(secret, 'k'))) : forbidden();
     }
-    // la app (página, app.js, imágenes, fuentes): con la llave del arranque o el permiso de 24 h; la API del panel no
+    // la página y app.js: con la llave del arranque o el permiso de 24 h. El permiso va en la dirección de app.js
+    // (app.js?p=…, la página lo escribe) y también en una cookie: el MSX de algunos televisores no devuelve cookies.
+    // Imágenes, fuentes e iconos no llevan nada de la app y van sin permiso; la API del panel tampoco lo pide.
     let setPass = '';
-    if (!/^\/api\//i.test(url.pathname)) {
-      const page = /^\/(?:index\.html)?$/i.test(url.pathname);
+    let pass = '';
+    const page = /^\/(?:index\.html)?$/i.test(url.pathname);
+    if (page || /^\/app\.js$/i.test(url.pathname)) {
+      const cookiePass = passOf(request.headers.get('cookie'));
       if (page && (await validToken(secret, 'k', url.searchParams.get('k'), KEY_TTL))) {
-        setPass = 'mpxs=' + (await makeToken(secret, 'c')) + '; Max-Age=' + PASS_TTL + '; Path=/; HttpOnly; SameSite=Lax';
-      } else if (!(await validToken(secret, 'c', passOf(request.headers.get('cookie')), PASS_TTL))) {
+        pass = await makeToken(secret, 'c');
+        setPass = 'mpxs=' + pass + '; Max-Age=' + PASS_TTL + '; Path=/; HttpOnly; SameSite=Lax';
+      } else if (await validToken(secret, 'c', url.searchParams.get('p'), PASS_TTL)) {
+        pass = url.searchParams.get('p');
+      } else if (await validToken(secret, 'c', cookiePass, PASS_TTL)) {
+        pass = cookiePass;
+      } else {
         return forbidden();
       }
     }
@@ -158,14 +174,15 @@ export default {
       res = await fetch(to, { method: request.method, headers, body: request.method === 'POST' ? request.body : undefined, redirect: 'manual' });
     } catch {
       // el hosting no contesta: un aviso genérico, nunca el error de Cloudflare con la dirección del panel
-      return new Response(DOWN, { status: 502, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+      return new Response(notice(DOWN_TEXT, 'H000'), { status: 502, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
     const type = res.headers.get('content-type') || '';
     let body = res.body;
     if (res.status >= 400 && /html/i.test(type) && !/^\/api\//i.test(url.pathname)) {
-      body = DOWN; // página de error del hosting (dice el servidor y el dominio)
+      body = notice(DOWN_TEXT, 'H' + res.status); // página de error del hosting (dice el servidor y el dominio)
     } else if (TEXTUAL.test(type) && request.method !== 'HEAD') {
       body = maskText(await res.text(), env.ORIGIN, here);
+      if (page && res.ok) body = body.replace(/src="app\.js"/, 'src="app.js?p=' + pass + '"');
     }
     const out = new Response(body, res);
     for (const h of HIDE) out.headers.delete(h);

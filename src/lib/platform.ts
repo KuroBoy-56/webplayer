@@ -1,5 +1,5 @@
-// Datos del televisor Hisense (VIDAA OS): id del equipo, modelo y versión, con las funciones Hisense_* que el navegador
-// de VIDAA pone en la página (Hisense_GetDeviceID, Hisense_GetModelName, Hisense_GetFirmWareVersion,
+// Datos del televisor en Media Station X: en un Hisense, id del equipo, modelo y versión, con las funciones Hisense_* que su navegador
+// pone en la página (Hisense_GetDeviceID, Hisense_GetModelName, Hisense_GetFirmWareVersion,
 // Hisense_GetOSVersion). Se piden una vez al abrir. En un navegador común (pruebas) no existen y todo vuelve vacío.
 import { sha256 } from '@noble/hashes/sha256';
 
@@ -9,8 +9,8 @@ let udid = '';
 let model = '';
 let os = '';
 
-// ¿la app corre en un televisor VIDAA? (las funciones Hisense_* o el navegador del televisor)
-export function onVidaa(): boolean {
+// ¿la app corre en el navegador de un televisor? (las funciones Hisense_* o el navegador de un Hisense)
+export function onTvBrowser(): boolean {
   if (typeof g.Hisense_GetOSVersion === 'function' || typeof g.Hisense_GetDeviceID === 'function') return true;
   try {
     return /VIDAA|Hisense/i.test(String(g.navigator?.userAgent || ''));
@@ -69,16 +69,17 @@ function retryUdid(left: number): void {
 // MAC para el panel (AA:BB:CC:DD:EE:FF) armada con el id del televisor: la misma aunque se borren los datos de la app
 export function tvMac(): string {
   if (!udid) return '';
-  const h = sha256(new TextEncoder().encode('vidaa:' + udid));
+  const h = sha256(new TextEncoder().encode('msx:' + udid));
   // MAC "local" (bit 0x02) y no multicast: no choca con la de ningún fabricante
   h[0] = (h[0] & 0xfc) | 0x02;
   return Array.from(h.slice(0, 6), b => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
 }
 
+// lo que ve el panel en Clientes: siempre Media Station X; el modelo del equipo solo si el equipo lo da
 export function tvModel(): string {
-  return 'Hisense ' + (model || 'Smart TV');
+  return model ? 'Media Station X · ' + model : 'Media Station X';
 }
 
 export function tvOs(): string {
-  return ('VIDAA ' + os).trim();
+  return os ? 'Media Station X · ' + os : 'Media Station X';
 }

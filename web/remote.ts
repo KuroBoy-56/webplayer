@@ -1,5 +1,5 @@
-// Control remoto de Hisense (VIDAA): las teclas llegan como keydown. Se pasan a los useTVEventHandler (como en Vega),
-// las flechas mueven el foco (spatial.ts) y Atrás va al BackHandler. VIDAA entrega todas las teclas sin registrarlas;
+// Control remoto del televisor (Media Station X): las teclas llegan como keydown. Se pasan a los useTVEventHandler (como en Vega),
+// las flechas mueven el foco (spatial.ts) y Atrás va al BackHandler. El navegador del televisor entrega todas las teclas sin registrarlas;
 // Atrás llega como 8 (Retroceso) en la mayoría de los modelos, 461 o 10009 en otros (y Esc en un teclado).
 import { pressBack } from './back';
 import { keepFocus, move } from './spatial';

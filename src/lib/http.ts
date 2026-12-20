@@ -3,12 +3,12 @@ import { dnsChoice, viaDns } from './securedns';
 
 export type HttpResult = { code: number; body: string; ok: boolean };
 
-export const UA = 'LatMpxVidaa/1.0 (Hisense Smart TV; VIDAA)';
+export const UA = 'MPXStation/1.0 (Media Station X)';
 
 // noDns: el panel no usa el botón DNS (va por su dominio con el DNS de la red: con cualquier DNS da la misma IP)
 type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };
 
-// VIDAA: la app es una página alojada en el panel (carpeta vidaa/, junto a api/) y el navegador del televisor aplica
+// MPX Station: la app es una página servida por el Worker y el navegador de Media Station X aplica
 // CORS. El panel se pide en la misma dirección que la página (mismo esquema y puerto: sin CORS). player_api.php del
 // servidor IPTV (casi ninguno manda CORS) primero directo y, si el navegador no lo deja, por api/xtream_relay.php del
 // panel: solo esos datos, el video nunca (lo abre el <video> del televisor directo). El servidor que necesitó el
@@ -33,15 +33,13 @@ export function samePage(url: string): string {
   return host === String((globalThis as any).location.hostname).toLowerCase() ? o + m[2] : url;
 }
 
-// la app dentro de la carpeta vidaa/ del panel (en el hosting o detrás del Worker del panel, en la dirección
-// del Worker): la carpeta api/ de al lado, en la misma dirección que la página. Así el panel se pide
-// sin CORS (login.php no lo da) aunque la dirección guardada en la app sea la del hosting. '' = fuera de vidaa/.
-// MPX Station (Media Station X): la app está en la raíz del dominio del Worker y la API en /api/ del mismo dominio.
+// MPX Station (Media Station X): la app está en la raíz del dominio del Worker y la API en /api/ del mismo
+// dominio, así el panel se pide sin CORS (login.php no lo da). '' = la página no está en la raíz.
 export function pagePanelApi(): string {
   const loc = (globalThis as any).location;
   if (!loc || !/^https?:$/i.test(String(loc.protocol))) return '';
   const path = String(loc.pathname || '');
-  const at = /\/vidaa\/[^/]*$/i.test(path) ? '../api/' : /^\/(?:index\.html)?$/i.test(path) ? '/api/' : '';
+  const at = /^\/(?:index\.html)?$/i.test(path) ? '/api/' : '';
   if (!at) return '';
   try {
     return new URL(at, loc.href).href;

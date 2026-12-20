@@ -46,7 +46,7 @@ globalThis.fetch = async (u, init) => {
   if (u.includes('/api/go.php')) return new Response(null, { status: 302, headers: { location: 'https://panel.example.com/master/panel/api/x.php' } });
   if (u.includes('/no-hay')) return new Response('<html>Apache at panel.example.com</html>', { status: 404, headers: { 'content-type': 'text/html' } });
   if (u.includes('/caido')) throw new TypeError('connect failed');
-  return new Response('<html>app</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  return new Response('<html><script src="app.js" onerror="x"></script></html>', { status: 200, headers: { 'content-type': 'text/html' } });
 };
 const req = (path, h = {}) => worker.fetch(new Request('http://tv.example.com' + path, { headers: h }), env);
 const PC = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120' };
@@ -62,6 +62,10 @@ const link = menu.action.match(/link:(\S+)\]$/)[1];
 const page = await req(new URL(link).pathname + new URL(link).search, { referer: 'http://msx.benzac.de/' });
 assert.equal(page.status, 200, 'con la llave del arranque entra');
 const cookie = page.headers.get('set-cookie').split(';')[0];
+const appSrc = (await page.text()).match(/src="(app\.js\?p=[^"]+)"/)[1];
+assert.equal((await req('/' + appSrc, {})).status, 200, 'app.js con el permiso en la dirección (televisor sin cookies)');
+assert.equal((await req('/app.js?p=123.falso', PC)).status, 403, 'permiso falso: 403');
+assert.equal((await req('/img/logo.png', PC)).status, 200, 'imágenes sin permiso');
 assert.match(page.headers.get('set-cookie'), /HttpOnly/);
 assert.equal((await req('/app.js', { cookie })).status, 200, 'app.js con el permiso');
 assert.equal((await req('/', { cookie })).status, 200, 'volver a cargar con el permiso');
@@ -73,7 +77,7 @@ assert.ok(!alText.includes('panel.example.com') && alText.includes('tv.example.c
 assert.equal(al.headers.get('server'), null);
 assert.equal(al.headers.get('platform'), null);
 assert.equal((await req('/api/go.php', PC)).headers.get('location'), 'http://tv.example.com/api/x.php');
-const nf = await req('/no-hay.html', { cookie });
+const nf = await req('/no-hay.js', { cookie });
 assert.ok(!(await nf.text()).includes('panel.example.com'), 'página de error del hosting oculta');
 const down = await req('/caido.js', { cookie });
 assert.equal(down.status, 502);

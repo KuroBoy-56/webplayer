@@ -1,6 +1,5 @@
-// Compila la app de VIDAA OS (Hisense) en dist/: app.js (src/ de Vega + react-native-web + piezas del televisor),
-// imágenes, index.html, instalar.html e iconos. VIDAA abre las apps desde una dirección web: dist/ se sube tal cual a
-// la carpeta vidaa/ del panel (junto a api/), ver README.
+// Compila MPX Station (Media Station X) en dist/: app.js (src/ de Vega + react-native-web + piezas del televisor),
+// imágenes, index.html, .htaccess e iconos. dist/ se sube tal cual a master/mpxstation/ del hosting, ver README.
 require('./prepare-key.js');
 const esbuild = require('esbuild');
 const fs = require('fs');
@@ -18,7 +17,7 @@ esbuild
     bundle: true,
     minify: true,
     format: 'iife',
-    // los televisores VIDAA más viejos traen un Chromium antiguo; lo que les falta está en web/polyfills.ts
+    // los televisores más viejos traen un Chromium antiguo; lo que les falta está en web/polyfills.ts
     target: ['chrome53'],
     jsx: 'automatic',
     alias: {
@@ -28,7 +27,7 @@ esbuild
       '@react-native-async-storage/async-storage': './web/shims/async-storage.ts',
     },
     loader: { '.png': 'file', '.jpg': 'file' },
-    // Shaka (motor de Vega para HLS / DASH) no va en VIDAA: el <video> del televisor abre HLS solo.
+    // Shaka (motor de Vega para HLS / DASH) no va en MPX Station: el <video> del televisor abre HLS solo.
     // src/player/shaka.ts se cambia por web/shims/shaka.ts (sin Shaka ni sus dependencias en app.js)
     plugins: [
       {
@@ -51,9 +50,9 @@ esbuild
     if (!hex) throw new Error('PANEL_HEX no encontrado en src/api/panel.ts');
     fs.writeFileSync(app, fs.readFileSync(app, 'utf8').split(hex).join(''));
     if (fs.readFileSync(app, 'utf8').includes(hex.slice(0, 40))) throw new Error('el dominio del panel sigue en app.js');
-    for (const f of ['index.html', 'instalar.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'vidaa', f), path.join(dist, f));
+    for (const f of ['index.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'msx', f), path.join(dist, f));
     // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
-    fs.cpSync(path.join(root, 'vidaa', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
-    console.log('Listo: dist/ (súbela a la carpeta vidaa/ del panel; abre dist/index.html en un navegador para probar)');
+    fs.cpSync(path.join(root, 'msx', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
+    console.log('Listo: dist/ (súbela a master/mpxstation/ del hosting; abre dist/index.html en un navegador para probar)');
   })
   .catch(() => process.exit(1));

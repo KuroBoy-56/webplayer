@@ -1,15 +1,15 @@
 {
-  "name": "mpx-vidaa",
-  "version": "1.5.2",
+  "name": "mpx-station",
+  "version": "1.5.3",
   "private": true,
-  "description": "MPX Player para Hisense Smart TV (VIDAA OS): la app de Vega OS con react-native-web",
+  "description": "MPX Player · MPX Station para Media Station X: la app de Vega OS con react-native-web",
   "scripts": {
     "test:player": "node tools/test-player.cjs",
     "test:interface": "node tools/test-interface.cjs",
     "prepare:key": "node tools/prepare-key.js",
     "pretypecheck": "node tools/prepare-key.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "node tools/build-vidaa.js",
+    "build": "node tools/build.js",
     "test": "node --test tools/*.test.js"
   },
   "dependencies": {
