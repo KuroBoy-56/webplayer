@@ -65,6 +65,12 @@ const DOWN_TEXT = 'Servicio no disponible por el momento. Intenta de nuevo en un
 // Llaves firmadas con ORIGIN_SECRET (HMAC-SHA256): MSX recibe una llave nueva cada vez que arranca (menu.json, 5 min) y
 // con ella la app recibe un permiso de 24 h (cookie). Sin llave ni permiso, ni la página ni app.js se entregan.
 const KEY_TTL = 300;
+// segundos que Cloudflare guarda cada archivo de la app: index.html y app.js 5 min (una versión nueva llega en ≤5 min),
+// imágenes y fuentes de la app 30 días (llevan su huella en el nombre o no cambian), logos y avisos del panel (/p/) 1 h
+export function edgeTtl(path) {
+  if (/^\/p\//i.test(path)) return 3600;
+  return /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf)$/i.test(path) ? 2592000 : 300;
+}
 const PASS_TTL = 86400;
 const enc = new TextEncoder();
 async function sign(secret, msg) {
@@ -161,7 +167,7 @@ const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Conten
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
-const WORKER_VERSION = '1.5.7';
+const WORKER_VERSION = '1.5.8';
 // http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
 // (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
 async function checkSetup(env) {
@@ -228,9 +234,21 @@ export default {
     for (const h of ['host', 'cf-connecting-ip', 'cf-ipcountry', 'cf-ray', 'cf-visitor', 'x-forwarded-for', 'x-real-ip']) headers.delete(h);
     headers.set('X-Origin-Secret', env.ORIGIN_SECRET);
     const here = url.protocol + '//' + url.host;
-    let res;
+    // archivos de la app (no la API): Cloudflare los guarda, así cada apertura no vuelve a bajar app.js del hosting
+    // de la API solo /api/imgc/ (carátulas ya convertidas, archivos fijos): todo lo demás de la API va siempre al panel
+    const ttl = request.method === 'GET' && (!/^\/api\//i.test(url.pathname) || /^\/api\/imgc\/[\w-]+\.jpg$/i.test(url.pathname)) ? edgeTtl(url.pathname) : 0;
+    const store = ttl && typeof caches !== 'undefined' ? caches.default : null;
+    const key = store && new Request(here + url.pathname + (page || /^\/app\.js$/i.test(url.pathname) ? '' : url.search));
+    let res = store ? await store.match(key) : null;
     try {
-      res = await fetch(to, { method: request.method, headers, body: request.method === 'POST' ? request.body : undefined, redirect: 'manual' });
+      if (!res) {
+        res = await fetch(to, { method: request.method, headers, body: request.method === 'POST' ? request.body : undefined, redirect: 'manual' });
+        if (store && res.status === 200 && !res.headers.has('set-cookie')) {
+          const keep = new Response(res.clone().body, res);
+          keep.headers.set('Cache-Control', 'public, max-age=' + ttl);
+          await store.put(key, keep);
+        }
+      }
     } catch {
       // el hosting no contesta: un aviso genérico, nunca el error de Cloudflare con la dirección del panel
       return new Response(notice(DOWN_TEXT, 'H000'), { status: 502, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -239,7 +257,7 @@ export default {
     let body = res.body;
     if (res.status >= 400 && /html/i.test(type) && !/^\/api\//i.test(url.pathname)) {
       body = notice(DOWN_TEXT, 'H' + res.status); // página de error del hosting (dice el servidor y el dominio)
-    } else if (TEXTUAL.test(type) && request.method !== 'HEAD') {
+    } else if (TEXTUAL.test(type) && request.method !== 'HEAD' && !/\.js$|^\/api\/xtream_relay\.php$/i.test(url.pathname)) { // app.js (la compilación lo comprueba) y el catálogo IPTV del relevo no llevan el dominio
       body = maskText(await res.text(), env.ORIGIN, here);
       if (page && res.ok) body = body.replace(/src="app\.js"/, 'src="app.js?p=' + pass + '"');
     }
@@ -255,6 +273,7 @@ export default {
       for (const c of cookies) out.headers.append('Set-Cookie', maskText(c, env.ORIGIN, here).replace(/;\s*domain=[^;]*/i, ''));
     }
     for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
+    if (page || /^\/app\.js$/i.test(url.pathname)) out.headers.set('Cache-Control', 'no-cache'); // el equipo pregunta en cada apertura (la copia de Cloudflare responde)
     if (setPass) out.headers.append('Set-Cookie', setPass);
     return out;
   },

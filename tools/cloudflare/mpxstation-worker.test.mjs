@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker, { target, startObject, menuObject, makeToken, validToken, msxRequest, maskText } from './mpxstation-worker.mjs';
+import worker, { target, startObject, menuObject, makeToken, validToken, msxRequest, maskText, edgeTtl } from './mpxstation-worker.mjs';
 
 const O = 'https://panel.example.com/master/';
 assert.equal(target(O, '/', ''), 'https://panel.example.com/master/mpxstation/');
@@ -90,6 +90,22 @@ assert.ok(!(await nf.text()).includes('panel.example.com'), 'página de error de
 const down = await req('/caido.js', { cookie });
 assert.equal(down.status, 502);
 assert.ok(!(await down.text()).includes('panel.example.com'));
+// caché de Cloudflare: app.js e imágenes se piden al hosting una sola vez; la API siempre va al hosting
+const mem = new Map();
+globalThis.caches = { default: { match: async r => mem.get(r.url)?.clone(), put: async (r, res) => void mem.set(r.url, res) } };
+const n0 = up.length;
+for (let i = 0; i < 3; i++) assert.equal((await req('/' + appSrc, {})).status, 200);
+for (let i = 0; i < 3; i++) assert.equal((await req('/img/logo.png', PC)).status, 200);
+for (let i = 0; i < 2; i++) assert.equal((await req('/api/login.php', PC)).status, 200);
+for (let i = 0; i < 2; i++) assert.equal((await req('/api/imgc/' + 'a'.repeat(40) + '.jpg', PC)).status, 200);
+assert.equal(up.length - n0, 5, 'app.js 1 vez, imagen 1 vez, carátula del panel 1 vez, API 2 veces');
+const again = await req(new URL(link).pathname + new URL(link).search, {});
+assert.ok((await again.text()).includes('app.js?p='), 'la página guardada lleva el permiso de cada equipo');
+assert.equal(again.headers.get('cache-control'), 'no-cache');
+assert.equal(edgeTtl('/img/a-X1.png'), 2592000);
+assert.equal(edgeTtl('/p/logo.png'), 3600);
+assert.equal(edgeTtl('/app.js'), 300);
+delete globalThis.caches;
 const ck = await (await req('/msx/check')).text();
 assert.ok(ck.includes('index.html: OK') && ck.includes('app.js: OK') && ck.includes('Todo listo') && !ck.includes('panel.example.com'), ck);
 console.log('mpxstation-worker: ok');
