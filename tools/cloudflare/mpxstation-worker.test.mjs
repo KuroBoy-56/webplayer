@@ -19,7 +19,8 @@ assert.equal(maskText('error en panel.example.com', O, H), 'error en tv.example.
 // start.json: el inicio es menu.json del mismo dominio (MSX lo vuelve a pedir en cada arranque)
 assert.equal(startObject('tv.example.com', 'http:').parameter, 'menu:http://tv.example.com/msx/menu.json');
 const m = menuObject('tv.example.com', 'http:', '123.abc');
-assert.equal(m.action, '[settings:validate_links:0|link:http://tv.example.com/?msx=1&k=123.abc]');
+assert.equal(m.action, '[settings:validate_links:0|content:request:interaction:init@http://tv.example.com/msx/id.html?k=123.abc]');
+assert.ok(JSON.stringify(m.menu).includes('link:http://tv.example.com/?msx=1&k=123.abc'), 'el botón abre la app directo');
 assert.equal(m.cache, false);
 
 // llaves firmadas: vencen, no sirven con otro secreto ni de otro tipo
@@ -60,7 +61,11 @@ assert.equal((await req('/msx/menu.json?v=0.1.169&t=1', PC)).status, 200, 'menu.
 assert.equal((await req('/?msx=1&k=123.falsa', PC)).status, 403, 'llave falsa: 403');
 assert.equal((await req('/msx/start.json', MSX)).status, 200);
 const menu = await (await req('/msx/menu.json', MSX)).json();
-const link = menu.action.match(/link:(\S+)\]$/)[1];
+const idUrl = menu.action.match(/interaction:init@(\S+)\]$/)[1];
+const idPage = await req(new URL(idUrl).pathname + new URL(idUrl).search, PC);
+assert.equal(idPage.status, 200, 'el complemento del id se entrega');
+assert.ok((await idPage.text()).includes("requestData('info:extended'"), 'pide el id a MSX');
+const link = JSON.stringify(menu.menu).match(/link:([^\]"]+)\]/)[1];
 const page = await req(new URL(link).pathname + new URL(link).search, { referer: 'http://msx.benzac.de/' });
 assert.equal(page.status, 200, 'con la llave del arranque entra');
 const cookie = page.headers.get('set-cookie').split(';')[0];
@@ -88,3 +93,20 @@ assert.ok(!(await down.text()).includes('panel.example.com'));
 const ck = await (await req('/msx/check')).text();
 assert.ok(ck.includes('index.html: OK') && ck.includes('app.js: OK') && ck.includes('Todo listo') && !ck.includes('panel.example.com'), ck);
 console.log('mpxstation-worker: ok');
+
+// el complemento con un id del sistema (como en un LG): abre la app con &did=<plataforma>_<id>
+{
+  const html = await (await worker.fetch(new Request('http://tv.example.com/msx/id.html?k=9.zz'), { ORIGIN: 'https://panel.example.com/master', ORIGIN_SECRET: 'x'.repeat(40) })).text();
+  const script = html.match(/<body><script>([\s\S]+)<\/script>/)[1];
+  const run = system => {
+    const acts = [];
+    let h;
+    const TVXInteractionPlugin = { setupHandler: x => (h = x), init: () => h.ready(), executeAction: a => acts.push(a), requestData: (_id, cb) => cb({ info: { platform: 'webos', system } }) };
+    new Function('TVXInteractionPlugin', 'location', 'setTimeout', script)(TVXInteractionPlugin, { protocol: 'http:', host: 'tv.example.com', search: '?k=9.zz' }, () => {});
+    return acts;
+  };
+  assert.deepEqual(run({ deviceId: 'ABC-123', macAddress: 'aa:bb' }), ['[settings:validate_links:0|link:http://tv.example.com/?msx=1&k=9.zz&did=webos_ABC-123]']);
+  assert.deepEqual(run({ macAddress: 'aa:bb:cc' }), ['[settings:validate_links:0|link:http://tv.example.com/?msx=1&k=9.zz&did=webos_aa%3Abb%3Acc]']);
+  assert.deepEqual(run({}), ['[settings:validate_links:0|link:http://tv.example.com/?msx=1&k=9.zz]'], 'sin id: abre igual');
+  console.log('mpxstation-worker id: ok');
+}

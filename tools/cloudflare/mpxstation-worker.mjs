@@ -107,15 +107,19 @@ export function startObject(host, proto = 'https:') {
 // menu.json: abre sola la app en la misma ventana, con el mismo http/https con que MSX lo pidió (casi todo el video
 // IPTV es http y una página https no lo abre), sin la confirmación «Link Validation» de MSX y con la llave del arranque.
 // La app tiene Cuenta › «Cerrar parámetro» para volver al panel Start Parameter de MSX.
+// Al arrancar se abre primero /msx/id.html, un complemento de MSX sin pantalla: le pide a MSX el id real del equipo
+// (MSX lo lee en LG webOS, Samsung Tizen, HbbTV, Windows…) y abre la app con ?did=…, así la MAC del panel no cambia
+// aunque se borren los datos. El botón del menú abre la app directo (sin id) por si el complemento no arranca.
 export function menuObject(host, proto, key) {
-  const app = (proto === 'http:' ? 'http://' : 'https://') + host + '/?msx=1&k=' + encodeURIComponent(key);
+  const base = (proto === 'http:' ? 'http://' : 'https://') + host;
+  const app = base + '/?msx=1&k=' + encodeURIComponent(key);
   const open = '[settings:validate_links:0|link:' + app + ']';
   return {
     headline: 'MPX Player',
     cache: false,
     reuse: false,
     restore: false,
-    action: open,
+    action: '[settings:validate_links:0|content:request:interaction:init@' + base + '/msx/id.html?k=' + encodeURIComponent(key) + ']',
     menu: [{
       icon: 'play-circle-outline',
       label: 'MPX Player',
@@ -126,12 +130,38 @@ export function menuObject(host, proto, key) {
   };
 }
 
+// el complemento: pide info:extended (lo mismo que usa requestDeviceId de MSX) y abre la app con el id del equipo
+// (deviceId / serialNumber / macAddress, en ese orden: la MAC de red cambia entre Wi-Fi y cable); sin id o si MSX no
+// contesta en 6 s, abre la app igual (la app usa su número guardado)
+const ID_PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>MPX Player</title>
+<script src="//msx.benzac.de/js/tvx-plugin.min.js"></script></head><body><script>
+(function () {
+  var q = /[?&]k=([^&#]+)/.exec(location.search);
+  var app = location.protocol + '//' + location.host + '/?msx=1&k=' + (q ? q[1] : '');
+  var done = false;
+  function go(id) {
+    if (done) return;
+    done = true;
+    TVXInteractionPlugin.executeAction('[settings:validate_links:0|link:' + app + (id ? '&did=' + encodeURIComponent(id) : '') + ']');
+  }
+  TVXInteractionPlugin.setupHandler({ ready: function () {
+    TVXInteractionPlugin.requestData('info:extended', function (d) {
+      var i = (d && d.info) || {}, s = i.system || {};
+      var id = s.deviceId || s.serialNumber || s.macAddress || '';
+      go(id ? (i.platform || 'msx') + '_' + id : '');
+    });
+    setTimeout(function () { go(''); }, 6000);
+  } });
+  TVXInteractionPlugin.init();
+})();
+</script></body></html>`;
+
 const ONLY_MSX = notice('MPX Player solo funciona dentro de <b>Media Station X</b>.', 'M1');
 const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
-const WORKER_VERSION = '1.5.6';
+const WORKER_VERSION = '1.5.7';
 // http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
 // (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
 async function checkSetup(env) {
@@ -170,6 +200,7 @@ export default {
     // por cómo el televisor manda sus cabeceras. menu.json trae la llave: MSX (Origin o televisor) o su pedido con
     // ?v=<versión de MSX>&t=… (el MSX de algunos televisores no manda Origin ni un nombre de televisor).
     if (url.pathname === '/msx/start.json') return json(startObject(url.host, url.protocol));
+    if (url.pathname === '/msx/id.html') return new Response(ID_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (url.pathname === '/msx/menu.json') {
       const msxQuery = /^\d+\.\d+\.\d+$/.test(url.searchParams.get('v') || '') && url.searchParams.has('t');
       return fromMsxApp || msxQuery ? json(menuObject(url.host, url.protocol, await makeToken(secret, 'k'))) : forbidden();

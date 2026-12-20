@@ -55,4 +55,11 @@ test('marca del equipo para el panel (msx_<marca>) y el modelo de los reportes',
   assert.equal(pm.exports.tvModel(), 'MSX LG');
   ua('Mozilla/5.0 (Windows NT 10.0) Chrome/120');
   assert.equal(pm.exports.tvModel(), 'Media Station X');
+  // id del equipo que manda el complemento de MSX (?did=)
+  const d = pm.exports.msxDeviceId;
+  assert.equal(d('?msx=1&k=1.a&did=webos_ABC123DEF'), 'webos_ABC123DEF');
+  assert.equal(d('?msx=1&did=tizen_' + encodeURIComponent('A1:B2:C3:D4:E5:F6')), 'tizen_A1:B2:C3:D4:E5:F6');
+  assert.equal(d('?msx=1&k=1.a'), '', 'sin id');
+  assert.equal(d('?did=%3Cscript%3E'), '', 'caracteres raros: nada');
+  assert.equal(d('?did=abc'), '', 'muy corto: nada');
 });

@@ -50,12 +50,23 @@ export async function initTv(): Promise<void> {
     hisense('Hisense_GetFirmWareVersion'),
     hisense('Hisense_GetOSVersion'),
   ]);
-  udid = id;
+  // Hisense da su id; los demás equipos, el que MSX leyó del sistema (?did=, el complemento /msx/id.html del Worker)
+  udid = id || msxDeviceId(String(g.location?.search || ''));
   model = name;
   os = ver || fw;
   // el televisor no dio su id esta vez: se le pide otra vez sin demorar la app (3 intentos más, cada 4 s). Con él, el
   // número al azar de esta apertura se cambia por el fijo (lib/deviceid.ts)
   if (!udid && typeof g.Hisense_GetDeviceID === 'function') retryUdid(3);
+}
+
+// id del equipo que manda el complemento de MSX: plataforma_id (letras, números y . : - _), si no, ''
+export function msxDeviceId(search: string): string {
+  const m = /[?&]did=([^&#]+)/.exec(search);
+  let v = '';
+  try {
+    v = m ? decodeURIComponent(m[1]) : '';
+  } catch {}
+  return /^[\w.:-]{6,160}$/.test(v) ? v : '';
 }
 
 function retryUdid(left: number): void {
