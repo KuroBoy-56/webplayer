@@ -82,4 +82,6 @@ assert.ok(!(await nf.text()).includes('panel.example.com'), 'página de error de
 const down = await req('/caido.js', { cookie });
 assert.equal(down.status, 502);
 assert.ok(!(await down.text()).includes('panel.example.com'));
+const ck = await (await req('/msx/check')).text();
+assert.ok(ck.includes('index.html: OK') && ck.includes('app.js: OK') && ck.includes('Todo listo') && !ck.includes('panel.example.com'), ck);
 console.log('mpxstation-worker: ok');

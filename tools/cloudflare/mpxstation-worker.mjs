@@ -129,6 +129,27 @@ const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Conten
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
+const WORKER_VERSION = '1.5.4';
+// http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
+// (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
+async function checkSetup(env) {
+  const ask = async file => {
+    try {
+      const r = await fetch(env.ORIGIN.replace(/\/+$/, '') + '/mpxstation/' + file, { headers: new Headers({ 'X-Origin-Secret': env.ORIGIN_SECRET }), redirect: 'manual' });
+      return r.status;
+    } catch {
+      return 0;
+    }
+  };
+  const say = (file, code) => file + ': ' + (code === 200 ? 'OK' : code === 403 ? 'NO (403: el secreto del .htaccess no es el ORIGIN_SECRET del Worker)'
+    : code === 404 ? 'NO (404: no está en master/mpxstation/ del hosting; la carpeta se llama mpxstation)'
+    : code === 0 ? 'NO (el hosting no contesta)' : 'NO (' + code + ')');
+  const [idx, app] = await Promise.all([ask('index.html'), ask('app.js')]);
+  const text = ['MPX Station · Worker ' + WORKER_VERSION, say('index.html', idx), say('app.js', app),
+    idx === 200 && app === 200 ? 'Todo listo: abre Media Station X.' : 'Corrige lo que dice NO y vuelve a abrir esta página.'].join('\n');
+  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -141,6 +162,7 @@ export default {
     if (!to || typeof secret !== 'string' || secret.length < 32) {
       return new Response('Worker sin configurar (ORIGIN / ORIGIN_SECRET)', { status: 500, headers: { 'Cache-Control': 'no-store' } });
     }
+    if (url.pathname === '/msx/check') return checkSetup(env);
     const fromMsxApp = msxRequest(request.headers.get('origin'), request.headers.get('user-agent'));
     if (url.pathname === '/msx/start.json') return fromMsxApp ? json(startObject(url.host, url.protocol)) : forbidden();
     if (url.pathname === '/msx/menu.json') {

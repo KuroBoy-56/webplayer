@@ -8,6 +8,7 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- (Worker 1.5.4) **Revisión de la instalación:** `http://<dominio del Worker>/msx/check` en cualquier navegador dice la versión del Worker y si el hosting entrega `index.html` y `app.js` (OK, 403 = secreto distinto, 404 = la carpeta no es `master/mpxstation/`). `/msx/start.json` y `/msx/menu.json` no son archivos: los arma el Worker.
 - (1.5.3) **Nada de VIDAA:** carpeta `msx/`, `tools/build.js`, workflow `App MPX Station`, rama `mpxstation`, MAC del panel armada con `msx:` y textos de error sin nombres viejos. La página y `app.js` llevan el permiso en la dirección (`app.js?p=…`): el MSX del Hisense no devuelve cookies. Atrás/OK en un aviso del Worker vuelve al panel Start Parameter de MSX.
 
 - (1.5.2) **El dominio original nunca se ve:** `app.js` ya no lleva el dominio del panel (ni cifrado; `tools/build.js` lo quita y la compilación falla si quedara): la app siempre pide el panel al Worker. El Worker reescribe toda mención del dominio original en las respuestas (JSON con `\/` o sin escapar, texto, `Location`, cookies): `…/master/panel/api/` → `/api/`, `…/master/mpxstation/` → `/`, imágenes del panel → `/p/…`; quita las cabeceras que delatan el hosting (`server`, `platform`, `panel`, `x-powered-by`…), cambia las páginas de error del hosting y el «no contesta» por un aviso genérico (`maskText` en `tools/cloudflare/mpxstation-worker.mjs`, pruebas en su `.test.mjs`).
