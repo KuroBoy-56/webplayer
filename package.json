@@ -1,6 +1,6 @@
 {
   "name": "mpx-station",
-  "version": "1.5.6",
+  "version": "1.5.7",
   "private": true,
   "description": "MPX Player · MPX Station para Media Station X: la app de Vega OS con react-native-web",
   "scripts": {

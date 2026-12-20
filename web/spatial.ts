@@ -10,10 +10,14 @@ function visible(el: HTMLElement): boolean {
 }
 
 // con un Modal abierto (aria-modal) solo cuenta lo de adentro: lo de atrás no se ve pero está más cerca
-function candidates(): HTMLElement[] {
+function focusables(): HTMLElement[] {
   const modals = document.querySelectorAll<HTMLElement>('[aria-modal="true"]');
   const scope: ParentNode = modals.length ? modals[modals.length - 1] : document;
-  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(visible);
+  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
+}
+
+function candidates(): HTMLElement[] {
+  return focusables().filter(visible);
 }
 
 // lo último que tuvo el foco: al volver a una pantalla (cerrar el reproductor, Atrás) se vuelve ahí
@@ -103,10 +107,14 @@ export function move(dir: Dir): void {
   const from = cur.getBoundingClientRect();
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
-  for (const el of candidates()) {
-    if (el === cur || el.contains(cur) || cur.contains(el)) continue;
-    const s = score(dir, from, el.getBoundingClientRect());
-    if (s < bestScore) {
+  // un solo getBoundingClientRect por elemento y visible() solo si mejora al mejor: en la tele, con cientos de
+  // carátulas, revisar todos con getComputedStyle en cada tecla se notaba
+  for (const el of focusables()) {
+    if (el === cur) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const s = score(dir, from, r);
+    if (s < bestScore && !el.contains(cur) && !cur.contains(el) && visible(el)) {
       bestScore = s;
       best = el;
     }

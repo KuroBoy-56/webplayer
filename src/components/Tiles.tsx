@@ -7,7 +7,7 @@ import { alpha, C, px, SIDE, themed } from '../theme';
 import { Focusable } from './ui';
 import { ChainImage } from './ChainImage';
 import { posterSources } from '../lib/images';
-import { GoSportsTile, LIVE_H, LiveTile } from './LiveTile';
+import { GoSportsTile, LIVE_H, LIVE_W, LiveTile } from './LiveTile';
 
 // funciones: la escala se conoce al medir la pantalla (después de importar este archivo)
 export const posterW = () => px(210);
@@ -102,11 +102,32 @@ const GenreTile = memo(function GenreTile({ sp, onPress, onFocus }: { sp: Specia
   );
 });
 
+// una tarjeta de la fila con props estables: al desplazarse la lista vuelve a dibujar todas sus celdas y, con funciones
+// nuevas en cada vuelta, todas las carátulas se volvían a dibujar en cada tecla
+const RowCell = memo(function RowCell({ x, rank, progress, onItem, onSpecial, focus }: {
+  x: Item | Special;
+  rank?: number;
+  progress?: number;
+  onItem: (it: Item) => void;
+  onSpecial: (sp: Special) => void;
+  focus?: (x: Item | Special) => void;
+}) {
+  return isItem(x) ? (
+    <PosterTile item={x} rank={rank} progress={progress} onPress={() => onItem(x)} onFocus={focus ? () => focus(x) : undefined} />
+  ) : (
+    <SpecialTile sp={x} onPress={() => onSpecial(x)} onFocus={focus ? () => focus(x) : undefined} />
+  );
+});
+
 // alto de la fila de tarjetas y de la fila completa (título + tarjetas): fijo, así la lista del inicio sabe dónde
 // queda cada fila y deja la enfocada siempre arriba (como Roku y Netflix)
 export const cardsHeight = (row: Row) =>
   row.type === 'live' ? LIVE_H() + px(34) : row.type === 'platform' ? px(190) : row.type === 'genre' ? px(212) : posterH() + px(30);
 export const rowHeight = (row: Row) => cardsHeight(row) + (row.title ? px(46) : px(4)) + px(18);
+
+// ancho de cada tarjeta con su margen (los de los estilos de abajo y de LiveTile)
+const cardWidth = (x: Item | Special) =>
+  isItem(x) || x.kind === 'more' ? posterW() + px(16) : x.kind === 'platform' ? px(272) + px(22) : x.kind === 'genre' ? px(268) + px(18) : x.extra === 'sports' ? px(300) + px(20) : LIVE_W() + px(20);
 
 export const RowView = memo(function RowView({
   row,
@@ -134,6 +155,18 @@ export const RowView = memo(function RowView({
     onFocusAny?.(x);
     if (rowIndex !== undefined) onFocusRow?.(rowIndex, x);
   }, [onFocusItem, onFocusAny, rowIndex, onFocusRow]);
+  // posiciones fijas: la lista no mide cada tarjeta al aparecer (en la tele cada medida recalcula la página). El Top 10
+  // no: el ancho del número cambia
+  const layout = useMemo(() => {
+    if (row.type === 'top10') return undefined;
+    const offs: number[] = [];
+    let x = SIDE;
+    for (const it of row.items) {
+      offs.push(x);
+      x += cardWidth(it);
+    }
+    return (_: unknown, i: number) => ({ length: cardWidth(row.items[i]), offset: offs[i], index: i });
+  }, [row]);
   return (
     <View style={[s.row, { height: rowHeight(row) - px(18) }]}>
       {row.title ? <Text style={s.rowTitle} numberOfLines={1}>{row.title}</Text> : <View style={{ height: px(4) }} />}
@@ -145,20 +178,12 @@ export const RowView = memo(function RowView({
         keyExtractor={(x, i) => (isItem(x) ? x.kind + x.id : x.kind + x.key) + ':' + i}
         showsHorizontalScrollIndicator={false}
         initialNumToRender={8}
-        windowSize={5}
-        renderItem={({ item: x, index }) =>
-          isItem(x) ? (
-            <PosterTile
-              item={x}
-              rank={row.type === 'top10' ? index + 1 : undefined}
-              progress={progressOf?.(x)}
-              onPress={() => onItem(x)}
-              onFocus={onFocusItem || onFocusAny || onFocusRow ? () => focus(x) : undefined}
-            />
-          ) : (
-            <SpecialTile sp={x} onPress={() => onSpecial(x)} onFocus={onFocusAny || onFocusRow ? () => focus(x) : undefined} />
-          )
-        }
+        getItemLayout={layout}
+        // una pantalla a cada lado: con 5 se montaban unas 40 carátulas por fila mientras se navega
+        windowSize={3}
+        renderItem={({ item: x, index }) => (
+          <RowCell x={x} rank={row.type === 'top10' ? index + 1 : undefined} progress={isItem(x) ? progressOf?.(x) : undefined} onItem={onItem} onSpecial={onSpecial} focus={onFocusItem || onFocusAny || onFocusRow ? focus : undefined} />
+        )}
       />
     </View>
   );

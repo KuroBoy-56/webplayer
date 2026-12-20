@@ -2,7 +2,7 @@
 // Con el foco en los botones de la portada (Reproducir / Más información / Mi lista) las filas asoman abajo; al bajar
 // a las filas, la portada muestra el título enfocado (fondo, nombre, año y sinopsis) y la fila enfocada queda
 // siempre en el mismo lugar, con las de abajo asomando. Arriba desde la primera fila vuelve a los botones.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, StyleSheet, Text, View } from 'react-native';
 import { openItem, openSpecial, playMovie } from '../actions';
 import { Button, Message, Spinner } from '../components/ui';
@@ -45,7 +45,11 @@ const withArt = (x: Item, a: Art): Item => ({
   rating: x.rating || Number(a.rating) || 0,
 });
 
-function Billboard({ info, compact }: { info: Info; compact: boolean }) {
+// lo enfocado vive aquí (no en Browse): al cambiar de tarjeta solo se dibuja la portada, no los botones ni las filas
+const Billboard = memo(function Billboard({ hero, compact, bind }: { hero: Item | null; compact: boolean; bind: React.MutableRefObject<(i: Info) => void> }) {
+  const [focusInfo, setFocusInfo] = useState<Info>({ item: hero });
+  bind.current = setFocusInfo;
+  const info = compact ? focusInfo : { item: hero };
   const it = info.item;
   const ref = it || info.feat || null;
   const art = ref?.backdrop || '';
@@ -95,7 +99,7 @@ function Billboard({ info, compact }: { info: Info; compact: boolean }) {
       </View>
     </View>
   );
-}
+});
 
 export default function Browse({ section, active = true, back = 0 }: { section: 'home' | 'series' | 'movies'; active?: boolean; back?: number }) {
   const nav = useNav();
@@ -225,8 +229,10 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
     const id = setInterval(() => setHeroIdx(i => (i + 1) % heroes.length), 8000);
     return () => clearInterval(id);
   }, [active, inRows, heroes.length]);
-  const [rowIdx, setRowIdx] = useState(0);
-  const [info, setInfo] = useState<Info>({ item: hero });
+  // solo importa si es la primera fila (arriba vuelve a los botones): guardar el número volvía a dibujar Inicio en cada fila
+  const [firstRow, setFirstRow] = useState(true);
+  const infoSetter = useRef<(i: Info) => void>(() => {});
+  const setInfo = useCallback((i: Info) => infoSetter.current(i), []);
   // el fondo del destacado puede llegar con el foco ya en las filas: ahí la portada sigue mostrando lo enfocado
   const inRowsRef = useRef(false);
   inRowsRef.current = inRows;
@@ -258,7 +264,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
   const onFocusAt = useCallback(
     (i: number, x: Item | Special) => {
       setInRows(true);
-      setRowIdx(i);
+      setFirstRow(i === 0);
       // sin animación: al bajar o subir de fila el salto es inmediato (la animación hacía lenta la navegación)
       list.current?.scrollToOffset({ offset: offsets[i] || 0, animated: false });
       if (timer.current) clearTimeout(timer.current);
@@ -300,14 +306,14 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
         else setInfo({ item: null, title: rows[i]?.title || x.label, plot: t('Ver todo el contenido de esta fila.') });
       }, 120);
     },
-    [offsets, rows],
+    [offsets, rows, setInfo],
   );
 
   // los botones de la portada: vuelve el destacado y las filas bajan
   const toHero = () => {
     if (timer.current) clearTimeout(timer.current);
     setInRows(false);
-    setRowIdx(0);
+    setFirstRow(true);
     setInfo({ item: hero });
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
@@ -331,11 +337,11 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
 
   const fav = hero ? isFav(hero.kind, hero.id) : false;
   // arriba desde la primera fila vuelve a los botones; desde las demás, a la fila de arriba
-  const btnsFocusable = !inRows || rowIdx === 0;
+  const btnsFocusable = !inRows || firstRow;
 
   return (
     <View style={s.root}>
-      <Billboard info={inRows ? info : { item: hero }} compact={inRows} />
+      <Billboard hero={hero} compact={inRows} bind={infoSetter} />
       {!inRows && heroes.length > 1 ? (
         <View style={s.dots} pointerEvents="none">
           {heroes.map((h, i) => (

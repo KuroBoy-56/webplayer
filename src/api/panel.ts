@@ -2,7 +2,7 @@
 // (progress.php, epg.php, sports.php). Mismo contrato que la web, Android, Windows y Roku.
 import { decodePanelUrl, dnsDecode, mopeDecrypt, mopeEncrypt } from '../lib/crypto';
 import { hasMasterKey, panelDecrypt, panelEncrypt } from '../lib/aes';
-import { formBody, http, HttpResult, json, pagePanelApi } from '../lib/http';
+import { formBody, http, HttpResult, json, netError, pagePanelApi } from '../lib/http';
 import { read, readJson, remove, write, writeJson } from '../lib/storage';
 import { cacheSeen, takeCacheOrder } from '../lib/cacheclear';
 import { APP_ID, Brand, parseConfig, reportTenantProblem, scoped, TENANT_ERRORS, TENANT_FATAL, tenantCode, tenantFields } from '../lib/tenant';
@@ -619,7 +619,7 @@ export async function panelTenantConfig(code: string, device: string, now: numbe
   const data = panelEncrypt(JSON.stringify({ code, app: APP_ID, device, lang: lang() }));
   const r = await panel('login.php', 'POST', formBody({ action: 'tenant_config', data }), 'application/x-www-form-urlencoded');
   if (r.code === 0 || r.code >= 500) {
-    const cause = r.code === 0 ? 'sin respuesta' : 'HTTP ' + r.code;
+    const cause = r.code === 0 ? 'sin respuesta' + (netError() ? ': ' + netError() : '') : 'HTTP ' + r.code;
     return { ok: false, network: true, code: '', cause, message: t('No se pudo conectar con el panel. Revisa tu conexión a internet.') + ' (' + cause + ')' };
   }
   if (!r.ok) {

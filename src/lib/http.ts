@@ -1,4 +1,5 @@
 // Peticiones HTTP con tiempo límite.
+import { diagNote } from './diag';
 import { dnsChoice, viaDns } from './securedns';
 
 export type HttpResult = { code: number; body: string; ok: boolean };
@@ -85,6 +86,13 @@ export async function http(url: string, opts: HttpOpts = {}): Promise<HttpResult
   return alt ? send(alt, opts) : r;
 }
 
+let lastNetError = '';
+export const netError = (): string => lastNetError;
+const hostOf = (u: string): string => {
+  const m = /^[a-z]+:\/\/([^/?#]+)(\/[^?#]{0,24})?/i.exec(u);
+  return m ? m[1] + (m[2] || '') : u.slice(0, 40);
+};
+
 async function send(url: string, opts: HttpOpts): Promise<HttpResult> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeout || 15000);
@@ -96,7 +104,10 @@ async function send(url: string, opts: HttpOpts): Promise<HttpResult> {
     const r = await fetch(url, { method: opts.method || 'GET', body: opts.body, headers, signal: ctrl.signal });
     const body = await r.text();
     return { code: r.status, body, ok: r.status >= 200 && r.status < 300 };
-  } catch {
+  } catch (e: any) {
+    // para el aviso «sin respuesta» y el diagnóstico: servidor y motivo (el navegador del equipo dice cuál)
+    lastNetError = hostOf(url) + ' · ' + (ctrl.signal.aborted ? 'tiempo agotado' : String(e?.message || e?.name || 'error'));
+    diagNote('Red: ' + lastNetError);
     return { code: 0, body: '', ok: false };
   } finally {
     clearTimeout(timer);

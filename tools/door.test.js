@@ -26,7 +26,7 @@ async function load() {
         setup(b) {
           b.onResolve({ filter: /.*/ }, a => (STUBS[a.path] !== undefined ? { path: a.path, namespace: 'stub' } : /lib\/http$/.test(a.path) ? { path: 'http', namespace: 'stub' } : undefined));
           b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({
-            contents: a.path === 'http' ? 'export const UA = "test"; export const http = (...x) => globalThis.__http(...x); export const json = r => { try { return JSON.parse(r.body); } catch { return null; } }; export const formBody = f => new URLSearchParams(f).toString(); export const pagePanelApi = () => globalThis.__page || "";' : STUBS[a.path],
+            contents: a.path === 'http' ? 'export const UA = "test"; export const http = (...x) => globalThis.__http(...x); export const json = r => { try { return JSON.parse(r.body); } catch { return null; } }; export const formBody = f => new URLSearchParams(f).toString(); export const pagePanelApi = () => globalThis.__page || ""; export const netError = () => "";' : STUBS[a.path],
             loader: 'ts',
           }));
         },

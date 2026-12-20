@@ -3,6 +3,7 @@
 // una sola vez: lo encontrado se guarda en el equipo por línea (7 días, los 400 más recientes) y la próxima vez sale
 // al instante. Solo se atiende el último pedido (recorrer una fila no deja una cola de consultas al servidor).
 import { lineKey } from '../api/panel';
+import { diagNote } from '../lib/diag';
 import { searchArt } from '../api/tmdb';
 import { seriesInfo, vodInfo } from '../api/xtream';
 import { readJson, writeJson } from '../lib/storage';
@@ -57,6 +58,7 @@ async function ask(it: Item): Promise<Art | null> {
       if (!a.rating) a.rating = t.rating;
     }
   }
+  if (!a.backdrop) diagNote('Sin fondo: ' + it.name + (info ? '' : ' (el servidor no contestó)'));
   // sin respuesta (sin red) no se guarda: se vuelve a preguntar la próxima vez
   if (answered) remember(it, a);
   return answered ? a : null;
