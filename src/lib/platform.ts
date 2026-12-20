@@ -76,7 +76,7 @@ export function tvMac(): string {
 }
 
 // marca del equipo donde corre Media Station X (por su navegador): el panel guarda la línea como msx_<marca>
-// («MSX Hisense», «MSX LG»…, includes/device_types.php). 'web' = un navegador o un equipo que no se reconoce
+// («MSX Hisense», «MSX LG»…, includes/device_types.php). '' = no se reconoce: el panel la deja como Media Station X
 const BRANDS: [RegExp, string, string][] = [
   [/VIDAA|Hisense/i, 'hisense', 'Hisense'],
   [/Tizen|SMART-TV.*Samsung|SamsungBrowser/i, 'samsung', 'Samsung'],
@@ -94,16 +94,18 @@ function brand(): [string, string] {
   if (onTvBrowser()) return ['hisense', 'Hisense'];
   const ua = String(g.navigator?.userAgent || '');
   for (const [re, id, name] of BRANDS) if (re.test(ua)) return [id, name];
-  return ['web', 'navegador'];
+  return ['', ''];
 }
 
 export const tvBrand = (): string => brand()[0];
 
 // lo que ve el panel en los reportes: MSX y la marca; el modelo del equipo solo si el equipo lo da
+const label = (): string => (brand()[1] ? 'MSX ' + brand()[1] : 'Media Station X');
+
 export function tvModel(): string {
-  return 'MSX ' + brand()[1] + (model ? ' · ' + model : '');
+  return label() + (model ? ' · ' + model : '');
 }
 
 export function tvOs(): string {
-  return 'MSX ' + brand()[1] + (os ? ' · ' + os : '');
+  return label() + (os ? ' · ' + os : '');
 }

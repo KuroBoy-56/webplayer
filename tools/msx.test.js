@@ -45,7 +45,7 @@ test('marca del equipo para el panel (msx_<marca>) y el modelo de los reportes',
     ['Mozilla/5.0 (Linux; Android 9; AFTKA) Chrome/120', 'fire'],
     ['Mozilla/5.0 (Linux; Android 11; BRAVIA 4K) Chrome/110', 'sony'],
     ['Mozilla/5.0 (Linux; Android 12; Chromecast) Chrome/115', 'android'],
-    ['Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'web'],
+    ['Mozilla/5.0 (Windows NT 10.0) Chrome/120', ''],
   ];
   for (const [u, b] of cases) {
     ua(u);
@@ -53,4 +53,6 @@ test('marca del equipo para el panel (msx_<marca>) y el modelo de los reportes',
   }
   ua('Mozilla/5.0 (Web0S; Linux/SmartTV)');
   assert.equal(pm.exports.tvModel(), 'MSX LG');
+  ua('Mozilla/5.0 (Windows NT 10.0) Chrome/120');
+  assert.equal(pm.exports.tvModel(), 'Media Station X');
 });
