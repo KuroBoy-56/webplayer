@@ -27,9 +27,9 @@ test('solo abierta desde MSX', () => {
 test('la app solo arranca abierta por Media Station X', () => {
   assert.equal(openedByMsx('?msx=1', 'http://msx.benzac.de/', 'Chrome', 'tv.example'), true);
   assert.equal(openedByMsx('?msx=1', '', 'Mozilla/5.0 (VIDAA 7) Hisense', 'tv.example'), true);
-  assert.equal(openedByMsx('?msx=1', '', 'Mozilla/5.0 (Windows NT 10.0) Chrome', 'x.workers.dev'), false);
+  // MSX de iPhone (WKWebView sin dirección de origen ni nombre de televisor)
+  assert.equal(openedByMsx('?msx=1&k=1.a', '', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', 'tv.example'), true);
   assert.equal(openedByMsx('', 'http://msx.benzac.de/', 'Chrome', 'tv.example'), false);
-  assert.equal(openedByMsx('?msx=1', 'https://google.com/', 'Hisense', 'tv.example'), false);
   assert.equal(openedByMsx('', '', 'Chrome', 'localhost'), true);
 });
 

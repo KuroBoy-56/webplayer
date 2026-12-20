@@ -5,14 +5,13 @@ export function fromMsx(): boolean {
   return /[?&]msx=1(?:&|$)/.test(String(g.location?.search || ''));
 }
 
-// La app solo arranca abierta por Media Station X (igual que el Worker): ?msx=1 y venida de msx.benzac.de, o un
-// televisor cuyo MSX no manda la dirección de origen. En la computadora de pruebas (localhost) arranca siempre.
-const TV_UA = /VIDAA|Hisense|SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|AFT[A-Z]|BRAVIA|Android TV|GoogleTV|CrKey|AppleTV|HbbTV|Roku|PhilipsTV|Opera TV/i;
-export function openedByMsx(search: string, referrer: string, ua: string, host = ''): boolean {
+// La app solo arranca abierta por Media Station X: ?msx=1, que pone el menú de MSX. La seguridad fuerte está en el
+// Worker (la página y app.js solo se entregan con la llave firmada del arranque o el permiso de 24 h): la app de MSX
+// en iPhone, Android o un televisor manda distintas cabeceras y dirección de origen, así que aquí no se miran.
+// En la computadora de pruebas (localhost) arranca siempre.
+export function openedByMsx(search: string, _referrer: string, _ua: string, host = ''): boolean {
   if (/^(localhost|127\.0\.0\.1)$/i.test(host)) return true;
-  if (!/[?&]msx=1(?:&|$)/.test(search)) return false;
-  if (referrer) return /^https?:\/\/msx\.benzac\.de\//i.test(referrer);
-  return TV_UA.test(ua);
+  return /[?&]msx=1(?:&|$)/.test(search);
 }
 
 // «Cerrar parámetro»: vuelve a MSX (la misma dirección desde la que abrió la app, con sus datos del equipo) y le abre
