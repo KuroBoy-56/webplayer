@@ -8,6 +8,8 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.6.3:** el reproductor del televisor en cualquier televisor con Media Station X, no solo Hisense, LG y Samsung: Titan OS (Philips, JVC…), Sony, Panasonic, TCL, Vewd / HbbTV, Fire TV, Android TV, Google TV… (`onSmartTv` en `src/lib/platform.ts`, por el nombre del navegador), siempre que su `<video>` abra HLS solo. Celulares y computadoras siguen con los lectores de la app.
+
 - **1.6.2:** televisores viejos (Samsung Tizen 3, LG webOS 3 / 4: Chromium 38–53). Ahí salía «Uncaught SyntaxError: Unexpected token {»: su navegador no entiende parte del JavaScript moderno. `tools/build.js` pasa `app.js` a ES5 con Babel (`@babel/preset-env`, Chromium 38) y agrega solo los polyfills de core-js que usa la app; `web/polyfills.ts` trae `fetch` (whatwg-fetch). El filtro de ResizeObserver de `web/shims/react-native.tsx` cambia `observe` en el prototipo (una clase ES5 no puede heredar de una del navegador). `app.js` pasa de 1,1 a 1,4 MB.
 
 - **1.6.1:** LG (webOS) y Samsung (Tizen) con Media Station X usan el reproductor del televisor como el Hisense (`onTv` en `web/shims/w3cmedia.tsx`: marca LG/Samsung y el `<video>` abre HLS solo). Antes en un LG los canales iban solo por el lector de la app, que pide el video con CORS, y con casi todos los servidores IPTV (con o sin https) no abría ninguno; las películas y series iban por el lector MP4 de la app, que guarda mucho video en la memoria del navegador. El lector de la app queda de respaldo si el televisor no abre el canal.

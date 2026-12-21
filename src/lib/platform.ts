@@ -19,6 +19,18 @@ export function onTvBrowser(): boolean {
   }
 }
 
+// ¿el navegador es el de un televisor o un aparato de TV (no un celular ni una computadora)? Por su nombre (userAgent):
+// LG webOS, Samsung Tizen, Titan OS (Philips, JVC…), Sony, Panasonic, TCL, Vewd / HbbTV, Fire TV, Android TV, Google TV…
+const TV_UA = /SmartTV|SMART-TV|Smart-TV|HbbTV|Titan ?OS|Tizen|Web0S|webOS|NetCast|NETTV|Philips|BRAVIA|Panasonic|Viera|\bTCL\b|Vewd|OPR\/.*TV|Opera TV|Foxxum|Zeasn|Whale|SmartHub|AFT[A-Z]|Fire ?TV|Android TV|GoogleTV|Google TV|\bTV\b|CrKey|AppleTV/i;
+export function onSmartTv(): boolean {
+  if (onTvBrowser()) return true;
+  try {
+    return TV_UA.test(String(g.navigator?.userAgent || ''));
+  } catch {
+    return false;
+  }
+}
+
 // una función Hisense_*: su texto ('' si no existe, falla o no contesta en 3 s). Algunas versiones devuelven una promesa
 function hisense(name: string): Promise<string> {
   return new Promise(resolve => {

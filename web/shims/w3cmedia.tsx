@@ -3,7 +3,7 @@
 // varias pistas de audio si las informa con audioTracks); en un navegador (pruebas) es el <video> de Chrome.
 import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native-web';
-import { onTvBrowser, tvBrand } from '../../src/lib/platform';
+import { onSmartTv, onTvBrowser } from '../../src/lib/platform';
 
 type Listener = (e?: any) => void;
 
@@ -44,9 +44,10 @@ function hlsByItself(v: HTMLVideoElement): boolean {
 // ¿el reproductor del televisor Hisense? (en un navegador de pruebas no: ahí los lectores de la app, como en Vega).
 // En MPX Station la app es una página: los lectores propios leen el video con fetch y casi ningún servidor IPTV lo permite
 // (CORS), así que el video lo abre siempre primero el <video> del televisor, que no tiene esa traba.
-// LG (webOS) y Samsung (Tizen) con MSX: su navegador también abre HLS y MP4 solo, como el Hisense. Antes allí los canales
-// iban solo por el lector de la app (fetch con CORS) y en un LG no abría ninguno.
-const onTv = () => onTvBrowser() || (/^(lg|samsung)$/.test(tvBrand()) && hlsByItself(document.createElement('video')));
+// Cualquier otro televisor con MSX (LG, Samsung, Titan OS, Sony, Fire TV…) cuyo navegador abre HLS solo: igual que el
+// Hisense. Antes allí los canales iban solo por el lector de la app (fetch con CORS) y en un LG no abría ninguno.
+// Celulares y computadoras siguen con los lectores de la app.
+const onTv = () => onTvBrowser() || (onSmartTv() && hlsByItself(document.createElement('video')));
 
 // ---------- traspaso sin cortes (miniatura ↔ pantalla grande) ----------
 //

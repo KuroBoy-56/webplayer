@@ -63,3 +63,18 @@ test('marca del equipo para el panel (msx_<marca>) y el modelo de los reportes',
   assert.equal(d('?did=%3Cscript%3E'), '', 'caracteres raros: nada');
   assert.equal(d('?did=abc'), '', 'muy corto: nada');
 });
+
+test('onSmartTv: televisores sí, celulares y computadoras no', () => {
+  const p = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../src/lib/platform.ts')], bundle: true, format: 'cjs', platform: 'node', write: false }).outputFiles[0].text;
+  const pm = { exports: {} };
+  new Function('module', 'exports', 'require', p)(pm, pm.exports, require);
+  const onSmartTv = pm.exports.onSmartTv;
+  const tv = ua => { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: ua }, configurable: true }); return onSmartTv(); };
+  assert.equal(tv('Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/79.0 Safari/537.36 WebAppManager'), true);
+  assert.equal(tv('Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 SamsungBrowser/3.0 TV Safari/537.36'), true);
+  assert.equal(tv('Mozilla/5.0 (Linux; TitanOS/2.0; Philips) AppleWebKit/537.36 Chrome/108 Safari/537.36'), true);
+  assert.equal(tv('Mozilla/5.0 (Linux; Android 9; AFTKA Build/PS7633) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'), true);
+  assert.equal(tv('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'), false);
+  assert.equal(tv('Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36'), false);
+  assert.equal(tv('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36'), false);
+});
