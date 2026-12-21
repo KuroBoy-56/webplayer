@@ -1,6 +1,8 @@
-// Lo mínimo que les falta a los televisores con un navegador viejo (Chromium 53 o parecido, como algunos televisores más
+// Lo mínimo que les falta a los televisores con un navegador viejo (Chromium 38 a 53, como algunos televisores más
 // antiguos): se carga antes que todo lo demás (web/index.tsx). En los más nuevos no hace nada.
 /* eslint-disable no-extend-native */
+// fetch (Chromium 42+): los televisores con Chromium 38 no lo tienen; en los demás no hace nada
+import 'whatwg-fetch';
 const w: any = typeof window !== 'undefined' ? window : {};
 
 if (typeof w.globalThis === 'undefined') w.globalThis = w;

@@ -9,6 +9,24 @@ const root = path.join(__dirname, '..');
 const dist = path.join(root, 'dist');
 fs.rmSync(dist, { recursive: true, force: true });
 
+// Televisores viejos (Samsung Tizen 3, LG webOS 3 / 4: Chromium 38–53): no entienden parte del JavaScript moderno
+// («Unexpected token {» con una desestructuración) y les faltan funciones. app.js se pasa a ES5 con Babel, que agrega
+// solo los polyfills de core-js que usa la app, y se vuelve a empaquetar y achicar con esbuild.
+async function old(app) {
+  const babel = require('@babel/core');
+  const out = await babel.transformAsync(fs.readFileSync(app, 'utf8'), {
+    babelrc: false,
+    configFile: false,
+    compact: true,
+    sourceType: 'unambiguous',
+    presets: [['@babel/preset-env', { targets: { chrome: '38' }, useBuiltIns: 'usage', corejs: '3.52', modules: false, loose: true, exclude: ['transform-typeof-symbol'] }]],
+  });
+  const tmp = path.join(dist, 'app.es5.js');
+  fs.writeFileSync(tmp, out.code);
+  await esbuild.build({ absWorkingDir: root, entryPoints: [tmp], outfile: app, allowOverwrite: true, bundle: true, minify: true, format: 'iife', target: ['es5'], legalComments: 'none', supported: { arrow: false, 'const-and-let': false, destructuring: false, 'template-literal': false, generator: false, class: false, 'object-extensions': false, 'for-of': false, 'default-argument': false, 'rest-argument': false, 'array-spread': false } });
+  fs.rmSync(tmp);
+}
+
 esbuild
   .build({
     absWorkingDir: root,
@@ -50,6 +68,9 @@ esbuild
     if (!hex) throw new Error('PANEL_HEX no encontrado en src/api/panel.ts');
     fs.writeFileSync(app, fs.readFileSync(app, 'utf8').split(hex).join(''));
     if (fs.readFileSync(app, 'utf8').includes(hex.slice(0, 40))) throw new Error('el dominio del panel sigue en app.js');
+    return old(app);
+  })
+  .then(() => {
     for (const f of ['index.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'msx', f), path.join(dist, f));
     // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
     fs.cpSync(path.join(root, 'msx', 'fonts'), path.join(dist, 'fonts'), { recursive: true });

@@ -8,6 +8,8 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.6.2:** televisores viejos (Samsung Tizen 3, LG webOS 3 / 4: Chromium 38–53). Ahí salía «Uncaught SyntaxError: Unexpected token {»: su navegador no entiende parte del JavaScript moderno. `tools/build.js` pasa `app.js` a ES5 con Babel (`@babel/preset-env`, Chromium 38) y agrega solo los polyfills de core-js que usa la app; `web/polyfills.ts` trae `fetch` (whatwg-fetch). El filtro de ResizeObserver de `web/shims/react-native.tsx` cambia `observe` en el prototipo (una clase ES5 no puede heredar de una del navegador). `app.js` pasa de 1,1 a 1,4 MB.
+
 - **1.6.1:** LG (webOS) y Samsung (Tizen) con Media Station X usan el reproductor del televisor como el Hisense (`onTv` en `web/shims/w3cmedia.tsx`: marca LG/Samsung y el `<video>` abre HLS solo). Antes en un LG los canales iban solo por el lector de la app, que pide el video con CORS, y con casi todos los servidores IPTV (con o sin https) no abría ninguno; las películas y series iban por el lector MP4 de la app, que guarda mucho video en la memoria del navegador. El lector de la app queda de respaldo si el televisor no abre el canal.
 
 - **Worker 1.5.8:** menos pedidos al hosting. Cloudflare guarda los archivos de la app (`index.html` y `app.js` 5 min, imágenes y fuentes 30 días, logos del panel `/p/` 1 h) y las carátulas ya convertidas del panel (`/api/imgc/*.jpg`, 30 días); antes cada apertura bajaba `app.js` (1,1 MB) del hosting. La página lleva el permiso de cada equipo igual que antes y el equipo sigue preguntando en cada apertura (`no-cache`). `app.js` y el catálogo que pasa por `xtream_relay.php` ya no se reescriben (no llevan el dominio): menos CPU del Worker. El resto de la API del panel va siempre al hosting, sin guardar.

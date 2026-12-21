@@ -32,12 +32,12 @@ export const TextInput = withPreferredFocus(WebTextInput);
 // react-native-web observa cada <Image> con ResizeObserver (solo lo usa con resizeMode center / repeat u onLayout) y mide
 // cada imagen nueva forzando el cálculo de la página: al bajar de fila eran unas 10 medidas por tecla en la tele.
 // Las imágenes que no lo necesitan llevan data-nl y no se observan
+// (se cambia observe en el prototipo y no con una clase hija: app.js va en ES5 y una clase ES5 no puede heredar de una del navegador)
 const RO = (window as any).ResizeObserver;
-if (RO) {
-  (window as any).ResizeObserver = class extends RO {
-    observe(el: HTMLElement, o?: any) {
-      if (!el.dataset || !el.dataset.nl) super.observe(el, o);
-    }
+if (RO && RO.prototype && RO.prototype.observe) {
+  const observe = RO.prototype.observe;
+  RO.prototype.observe = function (el: HTMLElement, o?: any) {
+    if (!el.dataset || !el.dataset.nl) observe.call(this, el, o);
   };
 }
 
