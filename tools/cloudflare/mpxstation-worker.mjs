@@ -167,7 +167,7 @@ const forbidden = () => new Response(ONLY_MSX, { status: 403, headers: { 'Conten
 const json = obj => new Response(JSON.stringify(obj), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const passOf = cookie => (/(?:^|;\s*)mpxs=([^;]+)/.exec(cookie || '') || [])[1] || '';
 
-const WORKER_VERSION = '1.5.8';
+const WORKER_VERSION = '1.5.9';
 // http://<dominio>/msx/check en cualquier navegador: dice si el Worker es el nuevo y si el hosting entrega la app
 // (sin mostrar el dominio del panel). Solo cuenta estados, nunca entrega archivos.
 async function checkSetup(env) {
@@ -217,7 +217,7 @@ export default {
     let setPass = '';
     let pass = '';
     const page = /^\/(?:index\.html)?$/i.test(url.pathname);
-    if (page || /^\/app\.js$/i.test(url.pathname)) {
+    if (page || /^\/app(?:-m|-es5)?\.js$/i.test(url.pathname)) {
       const cookiePass = passOf(request.headers.get('cookie'));
       if (page && (await validToken(secret, 'k', url.searchParams.get('k'), KEY_TTL))) {
         pass = await makeToken(secret, 'c');
@@ -238,7 +238,7 @@ export default {
     // de la API solo /api/imgc/ (carátulas ya convertidas, archivos fijos): todo lo demás de la API va siempre al panel
     const ttl = request.method === 'GET' && (!/^\/api\//i.test(url.pathname) || /^\/api\/imgc\/[\w-]+\.jpg$/i.test(url.pathname)) ? edgeTtl(url.pathname) : 0;
     const store = ttl && typeof caches !== 'undefined' ? caches.default : null;
-    const key = store && new Request(here + url.pathname + (page || /^\/app\.js$/i.test(url.pathname) ? '' : url.search));
+    const key = store && new Request(here + url.pathname + (page || /^\/app(?:-m|-es5)?\.js$/i.test(url.pathname) ? '' : url.search));
     let res = store ? await store.match(key) : null;
     try {
       if (!res) {
@@ -273,7 +273,7 @@ export default {
       for (const c of cookies) out.headers.append('Set-Cookie', maskText(c, env.ORIGIN, here).replace(/;\s*domain=[^;]*/i, ''));
     }
     for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
-    if (page || /^\/app\.js$/i.test(url.pathname)) out.headers.set('Cache-Control', 'no-cache'); // el equipo pregunta en cada apertura (la copia de Cloudflare responde)
+    if (page || /^\/app(?:-m|-es5)?\.js$/i.test(url.pathname)) out.headers.set('Cache-Control', 'no-cache'); // el equipo pregunta en cada apertura (la copia de Cloudflare responde)
     if (setPass) out.headers.append('Set-Cookie', setPass);
     return out;
   },

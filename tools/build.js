@@ -10,28 +10,33 @@ const dist = path.join(root, 'dist');
 fs.rmSync(dist, { recursive: true, force: true });
 
 // Televisores viejos (Samsung Tizen 3, LG webOS 3 / 4: Chromium 38–53): no entienden parte del JavaScript moderno
-// («Unexpected token {» con una desestructuración) y les faltan funciones. app.js se pasa a ES5 con Babel, que agrega
-// solo los polyfills de core-js que usa la app, y se vuelve a empaquetar y achicar con esbuild.
-async function old(app) {
+// («Unexpected token {» con una desestructuración) y les faltan funciones. Para ellos va también app-es5.js: la app pasada
+// a ES5 con Babel (modo exacto: el modo suelto convertía mal [...set]), con solo los polyfills de core-js que usa, y
+// vuelta a empaquetar y achicar con esbuild. Los demás siguen con app-m.js, la de siempre.
+async function old(app, es5) {
   const babel = require('@babel/core');
   const out = await babel.transformAsync(fs.readFileSync(app, 'utf8'), {
     babelrc: false,
     configFile: false,
     compact: true,
     sourceType: 'unambiguous',
-    presets: [['@babel/preset-env', { targets: { chrome: '38' }, useBuiltIns: 'usage', corejs: '3.52', modules: false, loose: true, exclude: ['transform-typeof-symbol'] }]],
+    presets: [['@babel/preset-env', { targets: { chrome: '38' }, useBuiltIns: 'usage', corejs: '3.52', modules: false, loose: false, exclude: ['transform-typeof-symbol'] }]],
   });
   const tmp = path.join(dist, 'app.es5.js');
   fs.writeFileSync(tmp, out.code);
-  await esbuild.build({ absWorkingDir: root, entryPoints: [tmp], outfile: app, allowOverwrite: true, bundle: true, minify: true, format: 'iife', target: ['es5'], legalComments: 'none', supported: { arrow: false, 'const-and-let': false, destructuring: false, 'template-literal': false, generator: false, class: false, 'object-extensions': false, 'for-of': false, 'default-argument': false, 'rest-argument': false, 'array-spread': false } });
+  await esbuild.build({ absWorkingDir: root, entryPoints: [tmp], outfile: es5, bundle: true, minify: true, format: 'iife', target: ['es5'], legalComments: 'none', supported: { arrow: false, 'const-and-let': false, destructuring: false, 'template-literal': false, generator: false, class: false, 'object-extensions': false, 'for-of': false, 'default-argument': false, 'rest-argument': false, 'array-spread': false } });
   fs.rmSync(tmp);
+  // app.js elige: app-m.js (la de siempre) donde el navegador entiende async y la desestructuración (Chromium 55+);
+  // si no, app-es5.js. La página la pide con el permiso del Worker (app.js?p=…) y app.js lo pasa al archivo que carga.
+  fs.writeFileSync(path.join(dist, 'app.js'), LOADER);
 }
+const LOADER = "(function(){var s=document.currentScript||document.scripts[document.scripts.length-1];var q=s&&s.src.indexOf('?')>=0?s.src.slice(s.src.indexOf('?')):'';var m=true;try{new Function('const {a}={a:1};let [b]=[a];async function f(){await b}')}catch(e){m=false}var t=document.createElement('script');t.src=(m?'app-m.js':'app-es5.js')+q;t.onerror=function(){window.onerror('No se pudo cargar la app. Vuelve a abrir Media Station X.','',0)};document.body.appendChild(t)})();";
 
 esbuild
   .build({
     absWorkingDir: root,
     entryPoints: ['web/index.tsx'],
-    outfile: path.join(dist, 'app.js'),
+    outfile: path.join(dist, 'app-m.js'),
     bundle: true,
     minify: true,
     format: 'iife',
@@ -64,11 +69,11 @@ esbuild
     // MPX Station: la app siempre pide el panel al Worker (/api/ de su misma dirección); el dominio original (cifrado
     // en src/api/panel.ts) no va en app.js
     const hex = (fs.readFileSync(path.join(root, 'src/api/panel.ts'), 'utf8').match(/const PANEL_HEX =\s*'([0-9a-f]+)'/) || [])[1];
-    const app = path.join(dist, 'app.js');
+    const app = path.join(dist, 'app-m.js');
     if (!hex) throw new Error('PANEL_HEX no encontrado en src/api/panel.ts');
     fs.writeFileSync(app, fs.readFileSync(app, 'utf8').split(hex).join(''));
     if (fs.readFileSync(app, 'utf8').includes(hex.slice(0, 40))) throw new Error('el dominio del panel sigue en app.js');
-    return old(app);
+    return old(app, path.join(dist, 'app-es5.js'));
   })
   .then(() => {
     for (const f of ['index.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'msx', f), path.join(dist, f));

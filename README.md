@@ -8,6 +8,8 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.6.4 + Worker 1.5.9:** arreglo de la 1.6.2, que daba «Cannot read properties of undefined» al abrir Inicio en todos los televisores: Babel en modo suelto convertía `[...set]` en `[set]`. Ahora va en modo exacto y hay dos versiones de la app: `app-m.js` (la de siempre, compilada como antes de la 1.6.2) y `app-es5.js` (la de los televisores viejos). `app.js` es un cargador de una línea que prueba si el navegador entiende `async` y la desestructuración (Chromium 55+) y carga la que corresponde, con el mismo permiso del Worker (`?p=`). El Worker 1.5.9 protege también `app-m.js` y `app-es5.js`.
+
 - **1.6.3:** el reproductor del televisor en cualquier televisor con Media Station X, no solo Hisense, LG y Samsung: Titan OS (Philips, JVC…), Sony, Panasonic, TCL, Vewd / HbbTV, Fire TV, Android TV, Google TV… (`onSmartTv` en `src/lib/platform.ts`, por el nombre del navegador), siempre que su `<video>` abra HLS solo. Celulares y computadoras siguen con los lectores de la app.
 
 - **1.6.2:** televisores viejos (Samsung Tizen 3, LG webOS 3 / 4: Chromium 38–53). Ahí salía «Uncaught SyntaxError: Unexpected token {»: su navegador no entiende parte del JavaScript moderno. `tools/build.js` pasa `app.js` a ES5 con Babel (`@babel/preset-env`, Chromium 38) y agrega solo los polyfills de core-js que usa la app; `web/polyfills.ts` trae `fetch` (whatwg-fetch). El filtro de ResizeObserver de `web/shims/react-native.tsx` cambia `observe` en el prototipo (una clase ES5 no puede heredar de una del navegador). `app.js` pasa de 1,1 a 1,4 MB.
