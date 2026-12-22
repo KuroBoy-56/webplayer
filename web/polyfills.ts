@@ -3,9 +3,13 @@
 /* eslint-disable no-extend-native */
 // fetch (Chromium 42+): los televisores con Chromium 38 no lo tienen; en los demás no hace nada
 import 'whatwg-fetch';
+
 const w: any = typeof window !== 'undefined' ? window : {};
 
 if (typeof w.globalThis === 'undefined') w.globalThis = w;
+// ShadowRoot (Samsung 2016, Tizen 2.4 con WebKit): react-native-web pregunta «instanceof ShadowRoot» al poner los estilos
+// y sin él se cae al abrir («Can't find variable: ShadowRoot»). Uno vacío: nada es ShadowRoot y los estilos van al <head>
+if (typeof w.ShadowRoot === 'undefined') w.ShadowRoot = function ShadowRoot() {};
 
 if (!String.prototype.padStart) {
   const pad = (s: string, n: number, f: string) => {
