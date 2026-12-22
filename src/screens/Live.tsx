@@ -22,7 +22,7 @@ const ChannelRow = memo(function ChannelRow({ channel: c, index, favorite, live,
   channel: Item; index: number; favorite: boolean; live: boolean; preferred: boolean; open: (channel: Item) => void; focus: (id: string) => void;
 }) {
   return (
-    <Focusable preferred={preferred} onPress={() => open(c)} onFocus={() => focus(c.id)} style={f => [s.ch, f && s.chF]}>
+    <Focusable preferred={preferred} onPress={() => open(c)} onFocus={() => focus(c.id)} nextRightId="live-fav" style={f => [s.ch, f && s.chF]}>
       {f => <>
         {/* el canal que está en la miniatura */}
         <View style={[s.dot, !live && s.dotOff]} />
@@ -228,6 +228,9 @@ export default function Live({ active = true }: { active?: boolean }) {
               <Button
                 label={isFav('live', focused.id) ? '★ ' + t('Quitar de favoritos') : '☆ ' + t('Agregar a favoritos')}
                 last
+                // la tele web (web/spatial.ts): ▶ desde cualquier canal de la lista llega aquí, también desde los de más
+                // abajo, que quedan en diagonal y fuera del alcance de la flecha
+                {...({ dataSet: { focusId: 'live-fav' } } as any)}
                 onPress={() => toggleFav('live', focused.id, focused.name, focused.poster, focused.cat)}
               />
             </View>
