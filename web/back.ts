@@ -1,5 +1,7 @@
 // BackHandler de React Native con el botón Atrás del control de Hisense: el último que se registró
 // contesta primero; si nadie lo usa, se sale de la app (como en Android TV).
+import { exitMsx, fromMsx } from '../src/lib/msx';
+
 type Handler = () => boolean | null | undefined;
 const handlers: Handler[] = [];
 
@@ -12,6 +14,7 @@ export function exitApp(): void {
   } catch {
     // sin Hisense_Exit
   }
+  if (fromMsx()) return exitMsx();
   window.close();
 }
 

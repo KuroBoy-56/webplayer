@@ -14,6 +14,7 @@ test('vuelve a la misma dirección de MSX (con sus datos) y abre Start Parameter
   assert.ok(u.startsWith('http://msx.benzac.de/?platform=tizen&start=menu:json:'));
   assert.equal(menuOf(u).action, 'settings:start');
   assert.ok(msxSettingsUrl('').startsWith('http://msx.benzac.de/?start=menu:json:'));
+  assert.equal(menuOf(msxSettingsUrl('http://msx.benzac.de/?platform=webos', 'exit')).action, 'exit');
   assert.ok(msxSettingsUrl('https://otro.example/').startsWith('http://msx.benzac.de/?start='));
 });
 

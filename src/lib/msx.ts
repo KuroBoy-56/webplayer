@@ -16,11 +16,17 @@ export function openedByMsx(search: string, _referrer: string, _ua: string, host
 
 // «Cerrar parámetro»: vuelve a MSX (la misma dirección desde la que abrió la app, con sus datos del equipo) y le abre
 // su panel Settings › Start Parameter, donde «Reset» quita MPX Player del inicio de MSX.
-export function msxSettingsUrl(referrer: string): string {
+export function msxSettingsUrl(referrer: string, action = 'settings:start'): string {
   const base = /^https?:\/\/msx\.benzac\.de\//i.test(referrer) ? referrer.split('#')[0] : 'http://msx.benzac.de/';
-  const menu = { headline: 'MPX Player', action: 'settings:start', menu: [{ label: 'MPX Player', data: { type: 'list', items: [] } }] };
+  const menu = { headline: 'MPX Player', action, menu: [{ label: 'MPX Player', data: { type: 'list', items: [] } }] };
   const clean = base.replace(/([?&])start=[^&]*&?/, '$1').replace(/[?&]$/, '');
   return clean + (clean.includes('?') ? '&' : '?') + 'start=menu:json:' + btoa(JSON.stringify(menu));
+}
+
+// «Salir»: vuelve a MSX con su acción «exit», que cierra Media Station X (LG, Samsung… no cierran la página con
+// window.close). Volver atrás a MSX no sirve: su menú abre MPX Player solo otra vez.
+export function exitMsx(): void {
+  g.location.href = msxSettingsUrl(String(g.document?.referrer || ''), 'exit');
 }
 
 export function closeMsxParam(): void {

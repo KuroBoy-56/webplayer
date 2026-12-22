@@ -8,6 +8,7 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.6.8:** «Salir» cierra la app en LG, Samsung y los demás televisores con Media Station X: `window.close()` no hace nada en esos navegadores. Ahora vuelve a MSX con su acción `exit` (`exitMsx` en `src/lib/msx.ts`), que cierra Media Station X. En Hisense sigue `Hisense_Exit`.
 - **1.6.7:** TV en vivo: ▶ desde cualquier canal de la lista llega a «Agregar a favoritos» de la miniatura. Desde los canales de más abajo el botón quedaba en diagonal, fuera del alcance de la flecha (`web/spatial.ts`), y el foco se quedaba en la lista; ahora cada canal apunta a ese botón (`nextRightId` / `focusId: 'live-fav'` en `src/screens/Live.tsx`). En Vega no cambia nada.
 - **1.6.6:** Samsung 2016 (Tizen 2.4, navegador WebKit) ya no se cae al abrir con «Can't find variable: ShadowRoot»: react-native-web lo usa al poner los estilos y ese navegador no lo tiene; `web/polyfills.ts` pone uno vacío.
 - **1.6.5:** en LG, Samsung y los demás televisores la tecla Atrás del reproductor ya no reinicia la app: el navegador volvía a la página de Media Station X, que abría la app de nuevo (perfiles). Una entrada de más en el historial (`web/remote.ts`, `trapHistory`) se queda con ese «atrás» y lo pasa como Atrás de la app. Al agrandar o achicar la miniatura de TV en vivo, en esos televisores (no en Hisense) el canal del reproductor del televisor se vuelve a abrir con la misma dirección (`setSurfaceHandle` en `web/shims/w3cmedia.tsx`): antes quedaba en negro hasta cambiar de canal.
