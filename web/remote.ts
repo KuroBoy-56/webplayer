@@ -30,8 +30,31 @@ function inText(el: Element | null): el is HTMLInputElement | HTMLTextAreaElemen
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
 }
 
+// Atrás que la app ya atendió (keydown): si el navegador igual va hacia atrás, no se cuenta dos veces
+let handledAt = 0;
+
+// LG, Samsung y otros: en el reproductor la tecla Atrás puede no llegar a la página (o el navegador no deja anularla) y
+// el navegador vuelve a la página anterior, la de Media Station X, que abre la app de nuevo: «se reinicia» y sale a
+// perfiles. Una entrada de más en el historial se queda con ese «atrás»: la página no se va y cuenta como Atrás.
+function trapHistory(): void {
+  try {
+    const h = window.history;
+    if (!h || typeof h.pushState !== 'function') return;
+    h.pushState({ mpx: 1 }, '');
+    window.addEventListener('popstate', () => {
+      try {
+        h.pushState({ mpx: 1 }, '');
+      } catch {}
+      if (Date.now() - handledAt > 800) pressBack();
+    });
+  } catch {
+    // sin historial
+  }
+}
+
 export function installRemote(): void {
   keepFocus();
+  trapHistory();
 
   // en captura: las casillas de texto no se quedan con las flechas
   document.addEventListener('keydown', e => {
@@ -40,6 +63,7 @@ export function installRemote(): void {
     // Atrás (en una casilla de texto, Borrar sigue borrando)
     if (BACK.has(e.keyCode) || (e.keyCode === 8 && !typing)) {
       e.preventDefault();
+      handledAt = Date.now();
       pressBack();
       return;
     }

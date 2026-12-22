@@ -119,6 +119,18 @@ function htmlPlayer(): VideoPlayer {
       if (v.parentElement !== el) el.appendChild(v);
       if (!parked) return;
       unpark();
+      // LG, Samsung y los demás televisores (no Hisense): el canal que abrió su propio reproductor queda en negro al mover
+      // el <video> a la otra superficie, hasta cambiar de canal. Se vuelve a abrir la misma dirección: un momento de carga
+      // en vez de la pantalla negra (no con los lectores de la app, blob:, que no se pueden volver a abrir así)
+      const src = v.getAttribute('src') || '';
+      if (onSmartTv() && !onTvBrowser() && /^https?:/i.test(src)) {
+        v.src = src;
+        try {
+          const p = v.play();
+          if (p && p.catch) p.catch(() => {});
+        } catch {}
+        return;
+      }
       // en televisores con un motor más viejo, mover el <video> lo pausa: sigue sonando
       if (v.mpxWasPlaying && v.paused) {
         try {
