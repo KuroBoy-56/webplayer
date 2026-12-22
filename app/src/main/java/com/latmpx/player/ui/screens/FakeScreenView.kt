@@ -103,7 +103,7 @@ private fun LoopVideo(url: String, hold: Boolean) {
             }
             // Android 9 o anterior: TextureView, como la miniatura de TV en vivo
             val pv = if (com.latmpx.player.ui.OLD_VIDEO_VIEWS) {
-                android.view.LayoutInflater.from(ctx).inflate(com.latmpx.player.R.layout.preview_player_texture, null) as PlayerView
+                (android.view.LayoutInflater.from(ctx).inflate(com.latmpx.player.R.layout.preview_player_texture, null) as PlayerView).also { (it.videoSurfaceView as? android.view.TextureView)?.isOpaque = true } // opaca: sin esto el video se mezclaba con el fondo de la página (miniatura con velo azul en Fire TV)
             } else PlayerView(ctx)
             pv.apply { useController = false; player = p }
         },

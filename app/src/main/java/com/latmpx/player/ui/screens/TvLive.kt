@@ -363,7 +363,7 @@ private fun PreviewBox(preview: LivePreview, ch: Item?, number: Int, modifier: M
         AndroidView(
             factory = { c ->
                 val pv = if (android.os.Build.VERSION.SDK_INT < 29) {
-                    android.view.LayoutInflater.from(c).inflate(R.layout.preview_player_texture, null) as PlayerView
+                    (android.view.LayoutInflater.from(c).inflate(R.layout.preview_player_texture, null) as PlayerView).also { (it.videoSurfaceView as? android.view.TextureView)?.isOpaque = true } // opaca: sin esto el video se mezclaba con el fondo de la página (miniatura con velo azul en Fire TV)
                 } else PlayerView(c)
                 pv.apply {
                     useController = false
