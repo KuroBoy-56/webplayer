@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.ArrowForwardIos
@@ -248,6 +249,11 @@ fun AccountScreen(state: AppState, onLogout: () -> Unit, onChangeDistributor: ()
             com.latmpx.player.data.Profiles.current?.let { p ->
                 SettingsItem(Icons.Filled.AccountCircle, stringResource(R.string.prof_switch), p.name) { state.openProfiles(false) }
                 SettingsItem(Icons.Filled.Settings, stringResource(R.string.prof_manage), "") { state.openProfiles(true) }
+            }
+            // multilistas del panel: solo si el dueño las encendió para esta app y el distribuidor tiene permiso
+            if (com.latmpx.player.data.Lists.max > 0 && !Store.demo) {
+                SettingsItem(Icons.Filled.PlaylistPlay, stringResource(R.string.lists_setting), stringResource(R.string.lists_upto, com.latmpx.player.data.Lists.max)) { state.listsOpen = true }
+                Divider(color = Color(0xFF333333), modifier = Modifier.padding(horizontal = 16.dp))
             }
             SettingsItem(Icons.Filled.Lock, stringResource(R.string.parental_control), stringResource(R.string.parental_control_desc)) {
                 pinValue = com.latmpx.player.data.Store.parentalPin

@@ -104,20 +104,18 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
     val cats: List<Category> = when (type) { ExType.MOVIE -> mCats; ExType.SERIES -> sCats; ExType.ALL -> mCats + sCats }
     val plat = remember(init.platform) { Platforms.list.find { it.key == init.platform } }
     val catName = remember(cat, mCats, sCats) { (if (catSeries) sCats else mCats).firstOrNull { it.id == cat }?.name.orEmpty() }
-    val pool = remember(type, movies, series, cats, plat, cat) {
-        val base = when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series }
-        when {
-            cat.isNotEmpty() -> base.filter { it.categoryId == cat }
-            plat != null -> Platforms.categoriesFor(cats, plat.kw).let { ids -> base.filter { it.categoryId in ids } }
-            else -> base
-        }
-    }
     // géneros de TMDB (api/genres.php) de todo el tipo visible, en segundo plano: primero la plataforma o carpeta abierta
     val typed = remember(type, movies, series) { when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series } }
+    /** lo que abarca la pantalla antes de filtrar: la carpeta, la plataforma o todo el tipo */
+    fun pool(): List<Item> = when {
+        cat.isNotEmpty() -> typed.filter { it.categoryId == cat }
+        plat != null -> Platforms.categoriesFor(cats, plat.kw).let { ids -> typed.filter { it.categoryId in ids } }
+        else -> typed
+    }
     // una vuelta por vez con la espera de PanelPace; nada con la app en segundo plano (sigue al volver)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.LaunchedEffect(typed, pool) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.want(if (cat.isEmpty() && plat == null) typed else pool + typed) }
+    androidx.compose.runtime.LaunchedEffect(typed, plat, cat) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Genres.want(if (cat.isEmpty() && plat == null) typed else pool() + typed) }
         var wait = 0L
         while (true) {
             lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
@@ -135,22 +133,29 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
         val gs = (movies.asSequence() + series.asSequence()).map { it.genre }.filter { it.isNotEmpty() }.toHashSet()
         Platforms.genres.filter { (_, kw) -> Platforms.genreAvailable(cats, gs, kw, tmdbGenres) }
     }
-    val shown = remember(pool, cats, sort, genre, query, movies, series, type, if (genre.isNotEmpty()) Genres.rev else 0) {
-        var l = pool
-        if (genre.isNotEmpty()) Platforms.genres.find { it.first == genre }?.let { (_, kw) ->
-            // género por título (carpeta, `genre`, mismo nombre en otra carpeta, anime), sobre todo el catálogo del tipo
-            val all = when (type) { ExType.MOVIE -> movies; ExType.SERIES -> series; ExType.ALL -> movies + series }
-            l = l.filter(Platforms.genreFilter(all, Platforms.categoriesFor(cats, kw), kw))
-        }
-        val q = Platforms.fold(query.trim())
-        if (q.isNotEmpty()) l = l.filter { Platforms.fold(it.name).contains(q) }
-        when (sort) {
-            ExSort.RECENT -> l.sortedByDescending { it.added }
-            ExSort.AZ -> l.sortedBy { Platforms.fold(it.name) }
-            ExSort.ZA -> l.sortedByDescending { Platforms.fold(it.name) }
-            ExSort.RATING -> l.sortedWith(compareByDescending<Item> { it.rating }.thenByDescending { it.added })
+    // filtrar y ordenar todo el catálogo fuera del hilo de la pantalla (con miles de títulos la trababa); el último resultado
+    // queda en memoria: al volver de una ficha la cuadrícula sale al momento en el mismo lugar
+    val key = listOf<Any?>(state.movies, state.series, mCats, sCats, type, cat, catSeries, plat?.key, genre, query.trim(), sort, if (genre.isNotEmpty()) Genres.rev else 0)
+    val ready by androidx.compose.runtime.produceState(ExploreLast.peek(key), key) {
+        value = ExploreLast.peek(key) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            var l = pool()
+            if (genre.isNotEmpty()) Platforms.genres.find { it.first == genre }?.let { (_, kw) ->
+                // género por título (carpeta, `genre`, mismo nombre en otra carpeta, anime), sobre todo el catálogo del tipo
+                l = l.filter(Platforms.genreFilter(typed, Platforms.categoriesFor(cats, kw), kw))
+            }
+            val q = Platforms.fold(query.trim())
+            if (q.isNotEmpty()) l = l.filter { Platforms.fold(it.name).contains(q) }
+            // el nombre sin acentos, una sola vez por título (al comparar se calculaba en cada paso)
+            fun byName() = l.map { Platforms.fold(it.name) to it }
+            when (sort) {
+                ExSort.RECENT -> l.sortedByDescending { it.added }
+                ExSort.AZ -> byName().sortedBy { it.first }.map { it.second }
+                ExSort.ZA -> byName().sortedByDescending { it.first }.map { it.second }
+                ExSort.RATING -> l.sortedWith(compareByDescending<Item> { it.rating }.thenByDescending { it.added })
+            }.also { ExploreLast.put(key, it) }
         }
     }
+    val shown = ready.orEmpty()
     val platforms = remember(mCats, sCats) {
         if (!Tenant.platformsEnabled) emptyList()
         else Platforms.list.filter { p -> Platforms.categoriesFor(mCats + sCats, p.kw).isNotEmpty() }
@@ -225,7 +230,7 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
                 }
             }
             item(key = "count", span = full) {
-                Text(stringResource(R.string.ex_count, shown.size), color = Color(0xFFA0A0A0), fontSize = 15.sp)
+                Text(if (ready == null) "…" else stringResource(R.string.ex_count, shown.size), color = Color(0xFFA0A0A0), fontSize = 15.sp)
             }
             if (cat.isEmpty() && genres.isNotEmpty()) item(key = "genres", span = full) {
                 LazyRow(Modifier.fullBleed(pad), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,7 +244,7 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
                 }
             }
             item(key = "line", span = full) { Box(Modifier.fullBleed(pad).padding(top = 4.dp, bottom = 10.dp).height(1.dp).background(Color(0xFF2A2A2A))) }
-            if (shown.isEmpty()) item(key = "empty", span = full) {
+            if (ready != null && shown.isEmpty()) item(key = "empty", span = full) {
                 Text(
                     if (query.isNotBlank()) stringResource(R.string.no_matches, query.trim()) else stringResource(R.string.empty_section),
                     color = Color(0xFFB3B3B3), fontSize = 15.sp, modifier = Modifier.padding(vertical = 40.dp),
@@ -252,6 +257,13 @@ fun ExploreScreen(state: AppState, init: Route.Explore = Route.Explore()) {
         }
         StatusScrim(scrolled, Modifier.align(Alignment.TopCenter))
     }
+}
+
+/** el último resultado de Explorar (una lista: nada de guardar varias en el celular) */
+private object ExploreLast {
+    private var last: Pair<List<Any?>, List<Item>>? = null
+    @Synchronized fun peek(k: List<Any?>): List<Item>? = last?.takeIf { it.first == k }?.second
+    @Synchronized fun put(k: List<Any?>, v: List<Item>) { last = k to v }
 }
 
 /** un elemento de la cuadrícula a todo el ancho de la pantalla (sin el margen de los lados) */

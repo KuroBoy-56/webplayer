@@ -137,7 +137,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                     fun key(b: String) = b.substringAfter("://").substringBefore('/').lowercase().removeSuffix(":80").removeSuffix(":443")
                     if (key(r2.session.base) != key(line.base)) {
                         val nb = r2.session.base
-                        scope.launch { runCatching { Panel.submitUrl(deviceId, line.user, line.pass, nb, validated = true, replace = true) } }
+                        scope.launch { runCatching { Panel.submitUrl(deviceId, line.user, line.pass, nb, validated = true, replace = true, moved = true) } }
                     }
                 }
             }
@@ -297,7 +297,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                                     runCatching { eyeFocus.requestFocus() }; true
                                 } else false
                             } else Modifier)
-                            .then(Modifier.tvTextInput { eyeOn }),
+                            .then(Modifier.tvTextInput { if (eyeOn) ({ showPass = !showPass }) else null }),
                     )
                     
                     if (!review) Column(Modifier.fillMaxWidth().background(Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {

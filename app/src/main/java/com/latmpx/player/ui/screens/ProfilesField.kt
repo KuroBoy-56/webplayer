@@ -54,6 +54,6 @@ fun ProfTextField(value: String, onChange: (String) -> Unit, label: String, pass
             .then(if (password) Modifier.onPreviewKeyEvent { e ->
                 if (e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && !eyeOn) { runCatching { eye.requestFocus() }; true } else false
             } else Modifier)
-            .tvTextInput { eyeOn },
+            .tvTextInput { if (eyeOn) ({ shown = !shown }) else null },
     )
 }

@@ -474,4 +474,24 @@
     <string name="prog_notify_off">Aviso removido</string>
     <string name="prog_notify_soon">Começa em menos de 5 minutos: já não dá para agendar</string>
     <string name="prog_hint">Toque num programa que ainda não começou e avisamos você (aqui, na TV e no computador).</string>
+    <string name="lists_setting">Adicionar / trocar de lista de reprodução</string>
+    <string name="lists_upto">Até %1$d listas neste dispositivo</string>
+    <string name="lists_title">Minhas listas de reprodução</string>
+    <string name="lists_count">%1$d de %2$d listas neste dispositivo</string>
+    <string name="lists_add">Adicionar lista</string>
+    <string name="lists_in_use">Em uso</string>
+    <string name="lists_back">Voltar</string>
+    <string name="lists_reload">Carregar de novo</string>
+    <string name="lists_load">Carregar esta lista</string>
+    <string name="lists_edit">Editar usuário e senha</string>
+    <string name="lists_del_q">Excluir a lista %1$s?</string>
+    <string name="lists_del_used">É a lista que você está vendo: o app vai carregar outra ou voltar ao login.</string>
+    <string name="lists_del_desc">É removida apenas deste dispositivo.</string>
+    <string name="lists_checking">Verificando a lista…</string>
+    <string name="lists_searching">Procurando sua conta nos servidores…</string>
+    <string name="lists_deleting">Excluindo…</string>
+    <string name="lists_have">Essa lista já está neste dispositivo.</string>
+    <string name="lists_added">Lista adicionada</string>
+    <string name="lists_updated">Lista atualizada</string>
+    <string name="lists_deleted">Lista excluída</string>
 </resources>
