@@ -125,6 +125,31 @@ function rateNeed(kind: Kind, it: any): RateNeed {
   return { t: kind === 'series' ? 's' : 'm', ...(tm ? { id: tm } : { n: str(it?.name), y: str(it?.year) || str(it?.releaseDate).slice(0, 4) }) };
 }
 
+// Explorar recorre todo el catálogo (más de 20 000 títulos): por partes, para que el control nunca se trabe. El mismo
+// recorrido sirve de una vez (drain) o en trozos de unos 8 ms (sliced; null = ya no hace falta, alive() dijo que no).
+type Steps<T> = Generator<void, T, void>;
+const STEP = 200;
+function drain<T>(g: Steps<T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+async function sliced<T>(g: Steps<T>, alive: () => boolean): Promise<T | null> {
+  let t0 = Date.now();
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+    if (Date.now() - t0 < 8) continue;
+    await new Promise<void>(res => setTimeout(res, 4));
+    if (!alive()) return null;
+    t0 = Date.now();
+  }
+}
+
+export type ExRef = { k: Kind; i: number };
+export type ExFilter = { type: 'all' | 'vod' | 'series'; sort: 'recent' | 'az' | 'za' | 'rating'; platform: string; genre: string; q: string; cat: string; catKind: string };
+
 class Catalog {
   k: Partial<Record<Kind, KindData>> = {};
   unlocked = false;
@@ -138,6 +163,7 @@ class Catalog {
     this.raw = {};
     this.tIdx = {};
     this.exCache.clear();
+    this.gKeys.clear();
   }
 
   setKids(on: boolean) {
@@ -150,6 +176,7 @@ class Catalog {
     for (const kind of Object.keys(this.raw) as Kind[]) this.k[kind] = this.kidsOn ? this.kidsView(kind, this.raw[kind]!) : this.raw[kind];
     this.tIdx = {};
     this.exCache.clear();
+    this.gKeys.clear();
   }
 
   // ¿este título se puede abrir? (en el perfil infantil, solo lo que pasa el filtro)
@@ -509,51 +536,95 @@ class Catalog {
   // Películas y/o series de las categorías visibles, por plataforma y/o género o una carpeta del servidor (cat, como
   // «Categorías» de Películas / Series del web player), filtradas por título y ordenadas; total = cuántas hay (se arman
   // como mucho «max» fichas). El orden de cada combinación queda en memoria hasta que cambie el catálogo: la lupa abre
-  // al momento (se prepara al entrar al perfil, warmExplore) y cambiar de filtro no vuelve a ordenar todo.
-  private exCache = new Map<string, { k: Kind; i: number }[]>();
-  private exRes: { key: string; list: { k: Kind; i: number }[]; r: { items: Item[]; total: number } } | null = null;
+  // al momento (se prepara al entrar al perfil, Profiles.tsx) y cambiar de filtro no vuelve a ordenar todo.
+  private exCache = new Map<string, ExRef[]>();
 
-  explore(type: 'all' | 'vod' | 'series', sort: 'recent' | 'az' | 'za' | 'rating', platform: string, genre: string, q: string, max = 2000, cat = '', catKind = ''): { items: Item[]; total: number } {
-    let kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
-    if (cat) kinds = [catKind === 'vod' || catKind === 'series' ? catKind : kinds[0]];
-    const p = cat ? undefined : PLATFORMS.find(x => x.key === platform);
-    const g = cat ? undefined : GENRES.find(x => x.key === genre);
-    const needle = fold(q.trim());
-    const sig = kinds.map(k => k + (this.k[k]?.items.length || 0) + ':' + this.visibleCats(k).length).join(',');
-    const key = [sig, sort, p?.key || '', g?.key || '', cat, this.kidsOn ? 1 : 0, this.unlocked ? 1 : 0, g ? genreRev() : 0].join('|');
+  private exKinds(f: ExFilter): Kind[] {
+    if (f.cat) return [f.catKind === 'vod' || f.catKind === 'series' ? f.catKind : f.type === 'series' ? 'series' : 'vod'];
+    return f.type === 'all' ? ['vod', 'series'] : [f.type];
+  }
+
+  private exKey(f: ExFilter): string {
+    const sig = this.exKinds(f).map(k => k + (this.k[k]?.items.length || 0) + ':' + this.visibleCats(k).length).join(',');
+    return [sig, f.sort, f.cat ? '' : f.platform, f.cat ? '' : f.genre, f.cat, this.kidsOn ? 1 : 0, this.unlocked ? 1 : 0, f.genre && !f.cat ? genreRev() : 0].join('|');
+  }
+
+  private *exSteps(f: ExFilter): Steps<ExRef[]> {
+    const key = this.exKey(f);
     let list = this.exCache.get(key);
     if (!list) {
+      const p = f.cat ? undefined : PLATFORMS.find(x => x.key === f.platform);
+      const g = f.cat ? undefined : GENRES.find(x => x.key === f.genre);
+      const abc = f.sort === 'az' || f.sort === 'za';
       const all: { k: Kind; i: number; v: number; n: string }[] = [];
-      for (const k of kinds) {
+      for (const k of this.exKinds(f)) {
         const d = this.k[k];
         if (!d) continue;
-        let idx = cat ? (this.visibleCats(k).some(c => c.id === cat) ? d.byCat.get(cat) || [] : []) : p ? this.idxForKw(k, p.kw) : this.allIdx(k);
-        if (g) idx = this.genreFilter(k, g, idx);
-        for (const i of idx) {
-          const it = d.items[i];
-          all.push({ k, i, n: sort === 'az' || sort === 'za' ? fold(str(it.name)) : '', v: sort === 'az' || sort === 'za' ? 0 : this.sortKey(k, it, sort === 'rating' ? 'rating' : 'added') });
+        let idx = f.cat ? (this.visibleCats(k).some(c => c.id === f.cat) ? d.byCat.get(f.cat) || [] : []) : p ? this.idxForKw(k, p.kw) : this.allIdx(k);
+        if (g) idx = yield* this.genreFilter(k, g, idx);
+        for (let n = 0; n < idx.length; n++) {
+          if (n % STEP === 0) yield;
+          const i = idx[n];
+          all.push({ k, i, n: abc ? this.foldName(k, i) : '', v: abc ? 0 : this.sortKey(k, d.items[i], f.sort === 'rating' ? 'rating' : 'added') });
         }
       }
-      all.sort(sort === 'az' ? (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0) : sort === 'za' ? (a, b) => (a.n > b.n ? -1 : a.n < b.n ? 1 : 0) : (a, b) => b.v - a.v);
+      yield;
+      all.sort(f.sort === 'az' ? (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0) : f.sort === 'za' ? (a, b) => (a.n > b.n ? -1 : a.n < b.n ? 1 : 0) : (a, b) => b.v - a.v);
       list = all.map(x => ({ k: x.k, i: x.i }));
-      if (this.exCache.size > 10) this.exCache.clear();
-      this.exCache.set(key, list);
+      // el catálogo cambió mientras se armaba por partes: no se guarda (la pantalla lo vuelve a pedir)
+      if (this.exKey(f) === key) {
+        if (this.exCache.size > 10) this.exCache.clear();
+        this.exCache.set(key, list);
+      }
     }
-    // el último resultado armado (las fichas ya convertidas): volver a abrir la lupa no rehace 2000 fichas
-    const rk = key + '|' + needle + '|' + max;
-    if (this.exRes?.key === rk && this.exRes.list === list) return this.exRes.r;
-    const hits = needle ? list.filter(x => fold(str(this.k[x.k]!.items[x.i].name)).includes(needle)) : list;
-    const r = { items: hits.slice(0, max).map(x => toItem(x.k, this.k[x.k]!.items[x.i])), total: hits.length };
-    this.exRes = { key: rk, list, r };
-    return r;
+    const needle = fold(f.q.trim());
+    if (!needle) return list;
+    const hits: ExRef[] = [];
+    for (let n = 0; n < list.length; n++) {
+      if (n % STEP === 0) yield;
+      if (this.foldName(list[n].k, list[n].i).includes(needle)) hits.push(list[n]);
+    }
+    return hits;
+  }
+
+  // la lista ya armada de ese filtro (sin esperar) o null
+  explorePeek(f: ExFilter): ExRef[] | null {
+    return f.q.trim() ? null : this.exCache.get(this.exKey(f)) || null;
+  }
+
+  exploreList(f: ExFilter, alive: () => boolean): Promise<ExRef[] | null> {
+    return sliced(this.exSteps(f), alive);
+  }
+
+  // las fichas de un tramo de la lista (se arman al bajar, no todas de una vez)
+  exploreItems(list: ExRef[], from: number, to: number): Item[] {
+    const out: Item[] = [];
+    for (const x of list.slice(from, to)) {
+      const it = this.k[x.k]?.items[x.i];
+      if (it) out.push(toItem(x.k, it));
+    }
+    return out;
+  }
+
+  explore(type: ExFilter['type'], sort: ExFilter['sort'], platform: string, genre: string, q: string, max = 2000, cat = '', catKind = ''): { items: Item[]; total: number } {
+    const list = drain(this.exSteps({ type, sort, platform, genre, q, cat, catKind }));
+    return { items: this.exploreItems(list, 0, max), total: list.length };
+  }
+
+  // nombre sin acentos ni mayúsculas de cada título, una vez por lista del servidor
+  private fn = new WeakMap<any[], string[]>();
+  private foldName(kind: Kind, i: number): string {
+    const items = this.k[kind]?.items || [];
+    let a = this.fn.get(items);
+    if (!a) this.fn.set(items, (a = []));
+    return a[i] ?? (a[i] = fold(str(items[i]?.name)));
   }
 
   // Género por título (regla del web player, includes/core.php wp_filter): carpeta del género (category_id / category_ids),
   // campo «genre» de Xtream, mismo título en una carpeta del género, o «anime» en el nombre. Los nombres de las carpetas
-  // se arman una vez por (tipo, género) y vista del catálogo. shortcut: síncrono (explore lo es); con catálogos enormes pasar a trozos con await.
-  // o TMDB le da ese género (api/genres.php, data/genrerate.ts).
+  // se arman una vez por (tipo, género) y vista del catálogo; o TMDB le da ese género (api/genres.php, data/genrerate.ts).
   private gNames = new Map<string, { d: object; names: Set<string> }>();
-  private genreFilter(kind: Kind, g: Platform, idx: number[]): number[] {
+  private *genreFilter(kind: Kind, g: Platform, idx: number[]): Steps<number[]> {
     const d = this.k[kind]!;
     const folders = new Set<string>();
     for (const c of this.visibleCats(kind)) if (matchesKw(c.name, g.kw)) folders.add(c.id);
@@ -561,14 +632,19 @@ class Catalog {
     let names = this.gNames.get(nk)?.d === d ? this.gNames.get(nk)!.names : undefined;
     if (!names) {
       names = new Set();
-      for (const id of folders) for (const i of d.byCat.get(id) || []) names.add(titleKeys(str(d.items[i]?.name)).base);
+      let n = 0;
+      for (const id of folders)
+        for (const i of d.byCat.get(id) || []) {
+          if (n++ % STEP === 0) yield;
+          names.add(titleKeys(str(d.items[i]?.name)).base);
+        }
       this.gNames.set(nk, { d, names });
     }
     const inFolder = (it: any) => {
       const ids = Array.isArray(it?.category_ids) && it.category_ids.length ? it.category_ids : [it?.category_id];
       return ids.some((id: any) => folders.has(str(id)));
     };
-    return idx.filter(i => {
+    const pass = (i: number) => {
       const it = d.items[i];
       if (inFolder(it)) return true;
       const gs = str(it?.genre).slice(0, 120);
@@ -576,7 +652,13 @@ class Catalog {
       if (g.key === 'anime' && fold(str(it?.name)).includes('anime')) return true;
       if ((',' + tmdbGenres(this.rateQ(kind, i)) + ',').includes(',' + g.key + ',')) return true;
       return names!.size > 0 && names!.has(titleKeys(str(it?.name)).base);
-    });
+    };
+    const out: number[] = [];
+    for (let n = 0; n < idx.length; n++) {
+      if (n % STEP === 0) yield;
+      if (pass(idx[n])) out.push(idx[n]);
+    }
+    return out;
   }
 
   // clave de TMDB de cada título (la misma de kids_rate), una vez por lista del servidor (el perfil infantil usa la misma)
@@ -594,52 +676,73 @@ class Catalog {
   }
 
   // Al abrir Explorar: los géneros de TMDB de todo el tipo visible, primero la plataforma / carpeta abierta (en segundo
-  // plano, data/genrerate.ts; lo ya sabido no se pide)
-  exploreGenres(type: 'all' | 'vod' | 'series', platform: string, cat = '', catKind = ''): void {
+  // plano, data/genrerate.ts; lo ya sabido no se pide). Por partes: se llama con la pantalla ya dibujada
+  async exploreGenres(type: 'all' | 'vod' | 'series', platform: string, cat = '', catKind = '', alive: () => boolean = () => true): Promise<void> {
+    const need = await sliced(this.genreNeeds(type, platform, cat, catKind), alive);
+    if (need?.size) askGenres(need);
+  }
+  private *genreNeeds(type: 'all' | 'vod' | 'series', platform: string, cat: string, catKind: string): Steps<Map<string, RateNeed>> {
     const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
     const p = PLATFORMS.find(x => x.key === platform);
     const need = new Map<string, RateNeed>();
-    const add = (k: Kind, idx: number[]) => {
-      const d = this.k[k];
-      if (!d) return;
-      for (const i of idx) {
-        const q = this.rateQ(k, i);
-        if (!need.has(q) && !genreKnown(q)) need.set(q, rateNeed(k, d.items[i]));
-      }
-    };
+    const lists: [Kind, number[]][] = [];
+    const add = (k: Kind, idx: number[]) => lists.push([k, idx]);
     if (cat) {
       const k: Kind = catKind === 'vod' || catKind === 'series' ? catKind : kinds[0];
       if (this.visibleCats(k).some(c => c.id === cat)) add(k, this.k[k]?.byCat.get(cat) || []);
     } else if (p) for (const k of kinds) add(k, this.idxForKw(k, p.kw));
     for (const k of kinds) add(k, this.allIdx(k));
-    if (need.size) askGenres(need);
+    for (const [k, idx] of lists) {
+      const d = this.k[k];
+      if (!d) continue;
+      for (let n = 0; n < idx.length; n++) {
+        if (n % STEP === 0) yield;
+        const i = idx[n];
+        const q = this.rateQ(k, i);
+        if (!need.has(q) && !genreKnown(q)) need.set(q, rateNeed(k, d.items[i]));
+      }
+    }
+    return need;
   }
 
-  // géneros y plataformas que tienen alguna categoría visible (géneros: del tipo elegido)
+  // géneros y plataformas de los botones de Explorar. Al momento, los que tienen una categoría visible con su nombre y lo
+  // ya calculado por exploreGenreKeys
   exploreTags(type: 'all' | 'vod' | 'series', platforms: boolean): { genres: Platform[]; platforms: Platform[] } {
     const has = (kinds: Kind[], kw: string[]) => kinds.some(k => this.visibleCats(k).some(c => matchesKw(c.name, kw)));
     const kinds: Kind[] = type === 'all' ? ['vod', 'series'] : [type];
-    // con carpeta del género o con algún título cuyo «genre» lo nombre (una pasada por tipo, en memoria)
-    const tagged = new Set<string>();
-    {
-      for (const k of kinds) {
-        for (const it of this.k[k]?.items || []) {
-          const gs = str(it?.genre).slice(0, 120);
-          if (!gs) continue;
-          for (const g of GENRES) if (!tagged.has(g.key) && matchesKw(gs, g.kw)) tagged.add(g.key);
-          if (tagged.size === GENRES.length) break;
-        }
-        // y los que TMDB dio a algún título visible del tipo
-        for (const i of this.allIdx(k)) {
-          const tg = tmdbGenres(this.rateQ(k, i));
-          if (tg) for (const x of tg.split(',')) tagged.add(x);
-        }
-      }
-    }
+    const known = this.gKeys.get(type);
     return {
-      genres: GENRES.filter(g => tagged.has(g.key) || has(kinds, g.kw)),
+      genres: GENRES.filter(g => known?.has(g.key) || has(kinds, g.kw)),
       platforms: platforms ? PLATFORMS.filter(x => has(['vod', 'series'], x.kw)) : [],
     };
+  }
+
+  // además, los géneros que algún título visible trae en su campo «genre» o que TMDB le dio (recorre todo: por partes);
+  // true = hay que volver a pedir exploreTags
+  private gKeys = new Map<string, Set<string>>();
+  async exploreGenreKeys(type: 'all' | 'vod' | 'series', alive: () => boolean): Promise<boolean> {
+    const got = await sliced(this.genreKeys(type), alive);
+    if (!got) return false;
+    const old = this.gKeys.get(type);
+    this.gKeys.set(type, got);
+    return !old || old.size !== got.size || [...got].some(x => !old.has(x));
+  }
+  private *genreKeys(type: 'all' | 'vod' | 'series'): Steps<Set<string>> {
+    const out = new Set<string>();
+    for (const k of (type === 'all' ? ['vod', 'series'] : [type]) as Kind[]) {
+      const d = this.k[k];
+      if (!d) continue;
+      const idx = this.allIdx(k);
+      for (let n = 0; n < idx.length; n++) {
+        if (n % STEP === 0) yield;
+        if (out.size === GENRES.length) return out;
+        const gs = str(d.items[idx[n]]?.genre).slice(0, 120);
+        if (gs) for (const g of GENRES) if (!out.has(g.key) && matchesKw(gs, g.kw)) out.add(g.key);
+        const tg = tmdbGenres(this.rateQ(k, idx[n]));
+        if (tg) for (const x of tg.split(',')) out.add(x);
+      }
+    }
+    return out;
   }
 
   // ---------- búsqueda ----------

@@ -19,6 +19,7 @@ export type Brand = {
   code: string;
   name: string;
   logoUrl: string;
+  own?: boolean; // el ID del dueño: la app se ve como con Omitir, con su logo
   logoRev: number;
   palette: Palette | null;
   expiresAt: number;
@@ -93,6 +94,7 @@ export function parseConfig(j: any, now: number): Brand | null {
     code: str(t.code),
     name: str(t.name).trim(),
     logoUrl: str(t.logo_url),
+    own: t.own === true,
     logoRev: Number(t.logo_rev) || 0,
     palette: validPalette(t.palette),
     expiresAt: Number(t.expires_at) || 0,

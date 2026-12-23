@@ -115,7 +115,8 @@ export function ProfileEnter({ name, avatar, leaving = false }: { name: string; 
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg }, bg]} />
       <View style={s.col} onLayout={e => { col.current = { x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y }; }}>
         <Animated.View style={move} onLayout={onAvLayout}>
-          <Image source={{ uri: avatar }} style={s.av} resizeMode="cover" />
+          {/* sin avatar: se está cargando una lista (Lists.tsx) */}
+          {avatar ? <Image source={{ uri: avatar }} style={s.av} resizeMode="cover" /> : null}
         </Animated.View>
         <Animated.View style={[s.below, below]}>
           <Text style={[s.name, { color: C.text }]} numberOfLines={1}>{name}</Text>

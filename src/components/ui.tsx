@@ -25,11 +25,12 @@ type FocusProps = {
   focusId?: string;
   nextLeftId?: string;
   nextRightId?: string;
+  nextDownId?: string;
 };
 
-export function Focusable({ onPress, onFocus, onBlur, style, children, preferred, disabled, nodeRef, nextLeft, nextRight, focusId, nextLeftId, nextRightId }: FocusProps) {
+export function Focusable({ onPress, onFocus, onBlur, style, children, preferred, disabled, nodeRef, nextLeft, nextRight, focusId, nextLeftId, nextRightId, nextDownId }: FocusProps) {
   const [focused, setFocused] = useState(false);
-  const dataSet = focusId || nextLeftId || nextRightId ? { focusId, nextLeft: nextLeftId, nextRight: nextRightId } : undefined;
+  const dataSet = focusId || nextLeftId || nextRightId || nextDownId ? { focusId, nextLeft: nextLeftId, nextRight: nextRightId, nextDown: nextDownId } : undefined;
   return (
     <Pressable
       ref={nodeRef}
@@ -200,7 +201,7 @@ export function ChannelLogo({ uri, style }: { uri?: string; style: any }) {
   useBrandRev();
   const [failed, setFailed] = useState('');
   if (uri && failed !== uri) return <Image source={{ uri }} style={style} resizeMode="contain" onError={() => setFailed(uri)} />;
-  if (brand()) {
+  if (brand() && !brand()?.own) {
     const logo = brandLogo();
     return logo ? <Image source={{ uri: logo }} style={style} resizeMode="contain" /> : <View style={style} />;
   }
@@ -215,7 +216,7 @@ export function Logo({ size = 120 }: { size?: number }) {
   const [failed, setFailed] = useState('');
   const style = { width: px(size), height: px(size * 0.946) };
   if (uri && failed !== uri) return <Image source={{ uri }} style={style} resizeMode="contain" onError={() => setFailed(uri)} />;
-  if (brand()) {
+  if (brand() && !brand()?.own) {
     return (
       <View style={[style, s.nameBox]}>
         <Text style={[s.name, { fontSize: px(Math.max(22, size / 4)) }]} numberOfLines={2} adjustsFontSizeToFit>
