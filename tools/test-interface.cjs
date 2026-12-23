@@ -684,7 +684,7 @@ test('3.3.0: Inicio recién cargado monta 2 filas y lo demás de a poco; el fond
   assert.match(chain, /\}, \[uri, off, behind\]\);/);
   const prof = fs.readFileSync(require.resolve('../src/screens/Profiles.tsx'), 'utf8');
   assert.match(prof, /hls\.length && !entering \? <BackdropSlides/);
-  assert.match(prof, /catalog\.explore\('all', 'recent', '', '', ''\);\s*\} catch \{[^}]*\}\s*\}, 6000\)/);
+  assert.match(prof, /catalog\.exploreList\(\{ type: 'all', sort: 'recent',[^}]*\}, same\)\.catch\(\(\) => null\);\s*\}, 6000\)/);
   const app = fs.readFileSync(require.resolve('../src/App.tsx'), 'utf8');
   assert.match(app, /loadCloud\(60000\)/);
   assert.match(app, /<Behind\.Provider value=\{!active\}>/);

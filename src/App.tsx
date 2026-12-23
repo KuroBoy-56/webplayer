@@ -19,6 +19,7 @@ import Detail from './screens/Detail';
 import Distributor, { TenantRetry } from './screens/Distributor';
 import Grid from './screens/Grid';
 import Explore from './screens/Explore';
+import Lists from './screens/Lists';
 import Login from './screens/Login';
 import Main from './screens/Main';
 import Player from './screens/Player';
@@ -66,6 +67,8 @@ const Screen = React.memo(function Screen({ route, active }: { route: Route; act
       return <Main active={active} />;
     case 'profiles':
       return <Profiles from={route.from} manage={!!route.manage} active={active} />;
+    case 'lists':
+      return <Lists active={active} />;
     case 'detail':
       return <Detail item={route.item} active={active} />;
     case 'actor':

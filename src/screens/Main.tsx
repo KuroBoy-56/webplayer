@@ -162,8 +162,12 @@ export default function Main({ active }: { active: boolean }) {
     return () => sub.remove();
   }, [active]);
 
+  // con perfiles, Cuenta no tiene botón en la barra (se abre desde el avatar): Atrás lleva el foco a «Inicio». Solo si se
+  // pulsó Atrás estando en Cuenta; al abrirla, el foco es de sus ajustes
+  const opened = useRef({ section, rev: menuRev });
+  if (opened.current.section !== section) opened.current = { section, rev: menuRev };
   const focusProps = (key: Section) => ({
-    preferred: menuRev > 0 && key === section,
+    preferred: menuRev > 0 && (key === section || (key === 'home' && section === 'account' && withProfiles && menuRev > opened.current.rev)),
     onFocus: () => {
       inMenu.current = true;
       setMenuHidden(false);

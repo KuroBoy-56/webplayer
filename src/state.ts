@@ -663,7 +663,7 @@ async function runCheck(): Promise<Guard> {
   if (tenantCode() !== code) return { kind: 'skip' }; // cambió mientras tanto
   if (r.ok) {
     saveBrand(r.brand);
-    const changed = !old || old.rev !== r.brand.rev || old.logoRev !== r.brand.logoRev || old.logoUrl !== r.brand.logoUrl;
+    const changed = !old || old.rev !== r.brand.rev || old.logoRev !== r.brand.logoRev || old.logoUrl !== r.brand.logoUrl || !!old.own !== r.brand.own;
     return { kind: 'ok', changed };
   }
   if (TENANT_FATAL.includes(r.code)) {

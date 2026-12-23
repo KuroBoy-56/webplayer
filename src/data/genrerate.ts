@@ -58,6 +58,9 @@ let running = false;
 let lastRun = 0;
 // ms desde la última vuelta hasta la próxima (ratepace.ts)
 let gap = 0;
+// vueltas sin guardar en el equipo: escribir los miles de títulos cada vez trababa el televisor (se guarda cada 5 y al
+// terminar; si la app se cierra antes, esos se vuelven a pedir)
+let unsaved = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 // lo nuevo va primero (la plataforma / carpeta abierta), después lo que ya esperaba
@@ -114,10 +117,13 @@ async function run(): Promise<void> {
         if (!m[q] || m[q][0] !== v) changed = true;
         m[q] = [v, now];
       }
-      const ks = Object.keys(m);
-      // las más viejas fuera
-      if (ks.length > MAX_KEEP) for (const q of ks.sort((a, b) => m[a][1] - m[b][1]).slice(0, ks.length - MAX_KEEP)) delete m[q];
-      writeJson(mapKey, m);
+      if (++unsaved >= 5 || !pending.size) {
+        unsaved = 0;
+        const ks = Object.keys(m);
+        // las más viejas fuera
+        if (ks.length > MAX_KEEP) for (const q of ks.sort((a, b) => m[a][1] - m[b][1]).slice(0, ks.length - MAX_KEEP)) delete m[q];
+        writeJson(mapKey, m);
+      }
     }
   } finally {
     running = false;

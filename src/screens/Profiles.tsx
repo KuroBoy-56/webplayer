@@ -123,11 +123,8 @@ export default function Profiles({ from, manage, active }: { from: 'start' | 'me
         // el mismo momento en que se arman sus filas
         if (!p.kids) {
           setTimeout(() => {
-            try {
-              if (getState().profile?.id === p.id) catalog.explore('all', 'recent', '', '', '');
-            } catch {
-              // sin catálogo: se arma al abrirla
-            }
+            const same = () => getState().profile?.id === p.id;
+            if (same()) catalog.exploreList({ type: 'all', sort: 'recent', platform: '', genre: '', q: '', cat: '', catKind: '' }, same).catch(() => null);
           }, 6000);
         }
         busy.current = false;

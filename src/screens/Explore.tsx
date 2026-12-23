@@ -8,7 +8,7 @@ import { Image, Modal, Platform as RNPlatform, ScrollView, StyleSheet, Text, Vie
 import KeyboardModal from '../components/KeyboardModal';
 import { Button, Focusable, Message } from '../components/ui';
 import { Shade } from '../components/Shade';
-import { catalog, GENRES, label, PLATFORMS } from '../data/catalog';
+import { catalog, ExFilter, ExList, GENRES, Item, label, PLATFORMS } from '../data/catalog';
 import { features } from '../lib/tenant';
 import { useAppSelector } from '../state';
 import type { ExploreInit, ExploreSort } from '../nav';
@@ -18,6 +18,13 @@ import { ItemGrid } from './Grid';
 
 type Type = 'all' | 'vod' | 'series';
 type Cat = { id: string; name: string; kind: 'vod' | 'series' };
+
+// 12 filas por tramo, y 2000 fichas como mucho (memoria del Fire TV)
+const PAGE = 84;
+const MAX = 2000;
+const NONE: Item[] = [];
+type Shown = { list: ExList; items: Item[]; at: number };
+const firstPage = (list: ExList | null, at = PAGE): Shown | null => (list ? { list, items: catalog.exploreItems(list, 0, at), at } : null);
 
 const SORTS: [ExploreSort, string][] = [
   ['recent', 'Agregados recientemente'],
@@ -51,13 +58,6 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
     cancelQuery();
     queryTimer.current = setTimeout(() => setQ(value), 160);
   }, [cancelQuery]);
-  const finishQuery = useCallback((value: string, done: boolean) => {
-    cancelQuery();
-    setQ(value);
-    setTyping(false);
-    if (done && value.trim()) setFocusRev(n => n + 1);
-    else setFilterRev(n => n + 1);
-  }, [cancelQuery]);
   // el foco: al abrir la lupa entra a «Filtrar por título…» (como la web y la computadora) y vuelve ahí al cerrar el
   // teclado sin escribir; con algo escrito baja a la primera carátula. De vuelta de una ficha, ItemGrid lo devuelve a la
   // carátula que se abrió.
@@ -66,15 +66,74 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
   const withPlatforms = features().platforms;
   const plat = withPlatforms ? PLATFORMS.find(p => p.key === platform) : undefined;
   const gen = GENRES.find(g => g.key === genre);
-  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, catalogRev, genreRev]);
-  const res = useMemo(
-    () => catalog.explore(type, sort, cat ? '' : plat?.key || '', cat ? '' : genre, q, 2000, cat?.id || '', cat?.kind || ''),
-    [type, sort, cat, plat, genre, q, catalogRev, genreRev],
-  );
-  // géneros de TMDB de todo lo que se ve (primero la plataforma / carpeta abierta), en segundo plano
+  // Nada recorre el catálogo entero antes de dibujar: la barra sale enseguida, las carátulas al tener la lista (se arma
+  // por partes, catalog.exploreList) y las fichas de a PAGE al ir bajando
+  const filter: ExFilter = { type, sort, platform: plat?.key || '', genre, q, cat: cat?.id || '', catKind: cat?.kind || '' };
+  const fkey = JSON.stringify(filter);
+  const [view, setView] = useState<Shown | null>(() => firstPage(catalog.explorePeek(filter)));
+  const [busy, setBusy] = useState(!view);
+  // los géneros que van llegando de TMDB solo rehacen una lista corta: con la pantalla llena, las carátulas se moverían
+  // bajo el foco (la próxima vez que se elija ese filtro ya salen)
+  const shownKey = useRef(view ? fkey : '');
+  // se escribió un título: el foco baja a la primera carátula cuando llega su lista
+  const toFirst = useRef(false);
+  const total = view?.list.length || 0;
+  const again = genre && !cat && total < PAGE ? genreRev : 0;
   useEffect(() => {
-    if (active) catalog.exploreGenres(type, cat ? '' : plat?.key || '', cat?.id || '', cat?.kind || '');
-  }, [active, type, plat, cat, catalogRev]);
+    let alive = true;
+    const put = (l: ExList | null) => {
+      if (!l || !alive) return;
+      setBusy(false);
+      // el mismo filtro (el catálogo se actualizó): se conserva hasta dónde se había bajado
+      const same = shownKey.current === fkey;
+      shownKey.current = fkey;
+      setView(v => (v?.list === l ? v : firstPage(l, same && v ? v.at : PAGE)));
+      if (toFirst.current) {
+        toFirst.current = false;
+        setFocusRev(n => n + 1);
+      }
+    };
+    const ready = catalog.explorePeek(filter);
+    if (ready) put(ready);
+    else {
+      if (shownKey.current !== fkey) setBusy(true);
+      catalog.exploreList(filter, () => alive).then(put);
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fkey, catalogRev, again]);
+  const more = useCallback(
+    () => setView(v => (v && v.at < Math.min(v.list.length, MAX) ? { list: v.list, at: v.at + PAGE, items: v.items.concat(catalog.exploreItems(v.list, v.at, v.at + PAGE)) } : v)),
+    [],
+  );
+  const items = view?.items || NONE;
+  const finishQuery = (value: string, done: boolean) => {
+    cancelQuery();
+    setQ(value);
+    setTyping(false);
+    if (done && value.trim()) {
+      if (value === q && !busy) setFocusRev(n => n + 1);
+      else toFirst.current = true;
+    } else setFilterRev(n => n + 1);
+  };
+  // botones de género: los de las carpetas al momento; los que salen de cada título, después y por partes
+  const [tagRev, setTagRev] = useState(0);
+  const tags = useMemo(() => catalog.exploreTags(type, withPlatforms), [type, withPlatforms, catalogRev, tagRev]);
+  // con las primeras carátulas ya en pantalla: los géneros de cada título y los de TMDB que falten
+  useEffect(() => {
+    if (!active || busy) return;
+    let alive = true;
+    const id = setTimeout(async () => {
+      if (await catalog.exploreGenreKeys(type, () => alive)) if (alive) setTagRev(n => n + 1);
+      if (alive) await catalog.exploreGenres(type, cat ? '' : plat?.key || '', cat?.id || '', cat?.kind || '', () => alive);
+    }, 1200);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [active, busy, type, plat, cat, catalogRev, genreRev]);
   const pickType = (k: Type) => (setType(k), setCat(null), setGenre(''));
 
   const title = cat ? cat.name : plat ? label(plat) : gen ? label(gen) : t('Explorar');
@@ -123,7 +182,7 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
           }} style={f => [s.input, f && s.inputF]}>
             <Text style={[s.inputText, !q && s.ph]} numberOfLines={1}>{q || t('Filtrar por título…')}</Text>
           </Focusable>
-          <Text style={s.count}>{res.total ? t('{n} títulos', { n: res.total.toLocaleString() }) : ''}</Text>
+          <Text style={s.count}>{busy ? t('Cargando…') : total ? t('{n} títulos', { n: total.toLocaleString() }) : ''}</Text>
         </View>
         {/* con una carpeta elegida no hay géneros ni plataformas (como el web player) */}
         {!cat ? (
@@ -143,13 +202,13 @@ export default function Explore({ active, init }: { active: boolean; init?: Expl
           </ScrollView>
         ) : null}
       </View>
-      {!res.items.length ? <Message text={t('No hay títulos con estos filtros.')} /> : null}
+      {!busy && !items.length ? <Message text={t('No hay títulos con estos filtros.')} /> : null}
     </View>
   );
 
   return (
     <View style={s.root}>
-      <ItemGrid items={res.items} header={header} active={active} focusFirst={typing ? 0 : focusRev} />
+      <ItemGrid items={items} header={header} active={active} focusFirst={typing ? 0 : focusRev} onEnd={more} />
       {sortOpen ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => (setSortOpen(false), setFilterRev(n => n + 1))}>
           <View style={s.shade}>

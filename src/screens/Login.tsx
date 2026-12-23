@@ -182,7 +182,7 @@ export default function Login() {
       if (dns.length) r = await loginAll([...servers, ...dns], u.trim(), p.trim());
       // otro DNS entró: el panel lo guarda como servidor de la línea para que check_mac lo devuelva la próxima vez
       const hk = (b: string) => b.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
-      if (r.session && fromPanel && !demo && hasMasterKey() && hk(r.session.base) !== hk(servers[0].base)) panelSubmit(dev, r.session.user, r.session.pass, r.session.base, true).catch(() => {});
+      if (r.session && fromPanel && !demo && hasMasterKey() && hk(r.session.base) !== hk(servers[0].base)) panelSubmit(dev, r.session.user, r.session.pass, r.session.base, true, { moved: 1 }).catch(() => {});
       if (!r.session && r.offline) r = { session: sessionFrom(servers[0], u.trim(), p.trim(), {}) };
     }
     if (r.session && hasMasterKey() && !fromPanel && !demo) {

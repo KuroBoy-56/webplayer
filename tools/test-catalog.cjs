@@ -115,7 +115,7 @@ test('una carpeta grande se navega sin expandir cientos de miles de argumentos',
   assert.equal(catalog.exBytes, count * 4);
   catalog.trimDerived();
   assert.equal(catalog.exBytes, 0);
-  assert.equal(catalog.exRes, null);
+  assert.equal(catalog.exCache.size, 0);
   assert.deepEqual(catalog.explore('vod', 'recent', '', '', '', 2), recent);
   catalog.clear();
 });

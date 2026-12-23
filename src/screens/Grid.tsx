@@ -16,8 +16,9 @@ import { alpha, C, px, SIDE, themed } from '../theme';
 
 export const COLS = 7;
 
+// onEnd: faltan pocas filas para el final de lo que hay (Explorar agrega el tramo siguiente)
 // focusFirst: cada vez que cambia, el foco va a la primera ficha (Buscar, al cerrar el teclado con resultados)
-export function ItemGrid({ items, header, channels, active, focusFirst }: { items: Item[]; header?: React.ReactElement; channels?: boolean; active?: boolean; focusFirst?: number }) {
+export function ItemGrid({ items, header, channels, active, focusFirst, onEnd }: { items: Item[]; header?: React.ReactElement; channels?: boolean; active?: boolean; focusFirst?: number; onEnd?: () => void }) {
   const nav = useNav();
   const rowH = posterH() + px(40);
   const list = useRef<FlatList<Item>>(null);
@@ -76,11 +77,14 @@ export function ItemGrid({ items, header, channels, active, focusFirst }: { item
       extraData={pref}
       ListHeaderComponent={header}
       contentContainerStyle={{ paddingHorizontal: SIDE, paddingBottom: px(120) }}
-      initialNumToRender={21}
+      // filas (no fichas): las que se ven al abrir; las demás se montan de a dos, sin trabar el control
+      initialNumToRender={3}
+      maxToRenderPerBatch={2}
+      onEndReached={onEnd}
+      onEndReachedThreshold={2}
       // una pantalla por encima y otra por debajo de lo visible (antes dos): menos carátulas montadas a la vez
       windowSize={3}
       getItemLayout={header ? undefined : (_, i) => ({ length: rowH, offset: rowH * i, index: i })}
-      maxToRenderPerBatch={COLS}
       renderItem={renderTile}
     />
   );
