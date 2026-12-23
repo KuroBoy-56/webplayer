@@ -136,7 +136,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                     fun key(b: String) = b.substringAfter("://").substringBefore('/').lowercase().removeSuffix(":80").removeSuffix(":443")
                     if (key(r2.session.base) != key(line.base)) {
                         val nb = r2.session.base
-                        scope.launch { runCatching { Panel.submitUrl(deviceId, line.user, line.pass, nb, validated = true, replace = true) } }
+                        scope.launch { runCatching { Panel.submitUrl(deviceId, line.user, line.pass, nb, validated = true, replace = true, moved = true) } }
                     }
                 }
             }
@@ -314,7 +314,7 @@ fun LoginScreen(autoCheck: Boolean = true, onDownloads: () -> Unit = {}, onChang
                         visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             com.latmpx.player.ui.components.PasswordEye(
-                                showPass, { showPass = !showPass }, focus = eyeFocus, onFocus = { passField.eyeFocused = it },
+                                showPass, { showPass = !showPass }, focus = eyeFocus, onFocus = { on -> passField.eye = if (on) ({ showPass = !showPass }) else null },
                                 modifier = if (tv) Modifier.onPreviewKeyEvent { e ->
                                     // TV: desde el ojito, izquierda vuelve a la contraseña, arriba a Usuario y abajo a «Iniciar sesión»
                                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false

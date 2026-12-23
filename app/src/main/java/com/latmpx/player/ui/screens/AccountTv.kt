@@ -199,6 +199,8 @@ fun AccountTv(
                     }
                 }
             }
+            // multilistas del panel: solo si el dueño las encendió para esta app y el distribuidor tiene permiso
+            if (com.latmpx.player.data.Lists.max > 0 && !Store.demo) Setting(stringResource(R.string.lists_setting), stringResource(R.string.lists_upto, com.latmpx.player.data.Lists.max)) { state.listsOpen = true }
             // como Roku: vuelve a traer películas, series y canales del servidor IPTV (lo nuevo que agregó el proveedor)
             val reloadCtx = LocalContext.current
             Setting(stringResource(R.string.catalog_reload), stringResource(if (state.catalogReloading) R.string.catalog_reloading else R.string.catalog_reload_desc)) {

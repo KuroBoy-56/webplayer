@@ -41,7 +41,7 @@ object Panel {
         // check_mac y auto_demo traen la línea (usuario y contraseña): se piden cifradas
         val secret = action == "check_mac" || action == "auto_demo"
         if (secret) payload.put("enc", 1)
-        val encReply = secret || action == "set_pin" // set_pin siempre responde cifrado cuando sale bien
+        val encReply = secret || action == "set_pin" || action == "lists" // estos siempre responden cifrado cuando sale bien
         // verificador antihack del panel: hora del pedido ("ts"); si el reloj del equipo está mal, el panel
         // responde 401 ts_expired con su hora y se reintenta una vez con el reloj corregido
         var r = Net.Resp(0, "")
@@ -86,7 +86,7 @@ object Panel {
         private set
 
     private fun noteBlocked(action: String, r: Net.Resp) {
-        if (action !in setOf("check_mac", "submit_url", "auto_demo", "set_pin")) return
+        if (action !in setOf("check_mac", "submit_url", "auto_demo", "set_pin", "lists")) return
         val j = if (r.code == 403) r.json() else null
         if (j != null && j.s("code") == "device_blocked") blocked = j.s("error").ifEmpty { tr(R.string.err_device_blocked) }
         else if (r.code == 200) blocked = null
@@ -169,8 +169,13 @@ object Panel {
     /** Activa el equipo con usuario, contraseña y el DNS elegido. */
     // validated: la app ya entró con esta línea en el servidor IPTV (el panel la registra aunque él no llegue a ese servidor)
     // replace: el cliente escribió usuario y contraseña; el panel deja el equipo solo con esta línea (quita la anterior)
-    suspend fun submitUrl(deviceId: String, user: String, pass: String, dns: String, validated: Boolean = false, expTs: Long = 0L, replace: Boolean = false): Answer<Unit> {
-        val payload = device(deviceId).put("username", user).put("password", pass).put("url", dns)
+    // multi: con multilistas encendidas el equipo conserva las listas de otros servidores (apagadas no cambia nada). list:
+    // desde la pantalla de listas; edit: la lista que se cambia; moved: la misma línea en otro servidor
+    suspend fun submitUrl(deviceId: String, user: String, pass: String, dns: String, validated: Boolean = false, expTs: Long = 0L, replace: Boolean = false, list: Boolean = false, edit: Long = 0L, moved: Boolean = false): Answer<Unit> {
+        val payload = device(deviceId).put("username", user).put("password", pass).put("url", dns).put("multi", 1)
+        if (list) payload.put("list", 1)
+        if (edit > 0) payload.put("edit", edit)
+        if (moved) payload.put("moved", 1)
         if (validated) payload.put("validated", 1).put("exp_date", expTs)
         if (replace) payload.put("replace", 1)
         val a = login("submit_url", payload)
@@ -178,6 +183,18 @@ object Panel {
         val j = r.json()
         if (r.ok && j?.s("status") == "ok") return Answer(Unit)
         return Answer(null, errorOf(r, tr(R.string.err_panel_activate)), r.code)
+    }
+
+    /** acción «lists»: las listas de este equipo (data/Lists.kt). use: la que se carga ahora; del: eliminarla */
+    suspend fun lists(deviceId: String, use: Long, del: Long): Answer<JSONObject> {
+        val p = device(deviceId)
+        if (use > 0) p.put("use", use)
+        if (del > 0) p.put("del", del)
+        val a = login("lists", p)
+        val r = a.value ?: return Answer(null, a.error)
+        val j = r.json()
+        if (r.ok && j?.s("status") == "ok") return Answer(j)
+        return Answer(null, errorOf(r, NO_PANEL), r.code)
     }
 
     /** Línea de la demo automática: usuario, contraseña y el servidor de la demo (url, puede venir vacío en paneles viejos). */
@@ -225,6 +242,9 @@ object Panel {
         val j = if (r.ok) r.json() else null
         if (j?.s("status") != "ok") return null
         val f = j.optJSONObject("features") ?: return null
+        // multilistas: cuántas puede tener este equipo (sin «lists» = apagadas)
+        Lists.max = f.optInt("lists", 0).coerceAtLeast(0)
+        Lists.asked = true
         // tema de prueba (Pantalla Falsa del panel): solo con Omitir
         reviewOffered = f.optBoolean("review", false) && !Tenant.active
         return if (f.has("demo")) f.optBoolean("demo") else null
