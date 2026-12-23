@@ -513,4 +513,24 @@
     <string name="register_fail">No se pudo registrar el equipo</string>
     <string name="alerts_no_answer">El panel no respondió al guardar el aviso. Revisa la conexión e inténtalo otra vez.</string>
     <string name="alerts_app_off">Los avisos no están activos para esta app en el panel (perfiles apagados para esta app).</string>
+    <string name="lists_setting">Agregar / cambiar de lista de reproducción</string>
+    <string name="lists_upto">Hasta %1$d listas en este equipo</string>
+    <string name="lists_title">Mis listas de reproducción</string>
+    <string name="lists_count">%1$d de %2$d listas en este equipo</string>
+    <string name="lists_add">Agregar lista</string>
+    <string name="lists_in_use">En uso</string>
+    <string name="lists_back">Volver</string>
+    <string name="lists_reload">Volver a cargar</string>
+    <string name="lists_load">Cargar esta lista</string>
+    <string name="lists_edit">Editar usuario y contraseña</string>
+    <string name="lists_del_q">¿Eliminar la lista %1$s?</string>
+    <string name="lists_del_used">Es la lista que estás viendo: la app cargará otra o volverá al inicio de sesión.</string>
+    <string name="lists_del_desc">Se quita solo de este equipo.</string>
+    <string name="lists_checking">Comprobando la lista…</string>
+    <string name="lists_searching">Buscando tu cuenta en los servidores…</string>
+    <string name="lists_deleting">Eliminando…</string>
+    <string name="lists_have">Ya tienes esa lista en este equipo.</string>
+    <string name="lists_added">Lista agregada</string>
+    <string name="lists_updated">Lista actualizada</string>
+    <string name="lists_deleted">Lista eliminada</string>
 </resources>
