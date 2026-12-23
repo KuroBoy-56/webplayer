@@ -96,6 +96,11 @@ final class AppState: ObservableObject {
     /** todo listo: el avatar de la carga va a su lugar en la barra antes de quitarse */
     @Published var enterLeaving = false
 
+    /** Cuenta › «Agregar / cambiar de lista de reproducción» (ListsView) */
+    @Published var listsOpen = false
+    /** nombre de la lista que se está cargando: tapa todo con el porcentaje hasta que está su catálogo (nil = ninguna) */
+    @Published var listLoading: String?
+
     func openProfiles(manage: Bool) {
         profilesFromAccount = true
         profilesOpen = manage
@@ -171,6 +176,7 @@ final class AppState: ObservableObject {
         allCats = [:]; allItems = [:]; shownKeys = []; showGen = [:]
         indexCache = [:]
         profilesOpen = nil; profilesData = nil; profileReady = false; entering = nil; enterLeaving = false; profilesFromAccount = false
+        listsOpen = false
     }
 
     /* ---------- índices del catálogo (se calculan una vez por catálogo, no en cada redibujo) ---------- */
@@ -308,12 +314,32 @@ final class AppState: ObservableObject {
         toast = tr(ok ? "Catálogo actualizado" : "No se pudo actualizar todo el catálogo; se conserva lo anterior")
     }
 
+    /**
+     Porcentaje de la carga: cada tipo del catálogo (películas, series, canales) es un tercio; el que se baja avanza solo con
+     el tiempo sin llegar a su parte, y nunca vuelve atrás.
+     */
+    @MainActor
+    func followLoad(_ show: @escaping (Int) -> Void) async {
+        var pct = 0
+        var seen = -1
+        var since = Date()
+        while !Task.isCancelled {
+            let d = min(3, max(0, catalogDone))
+            if d != seen { seen = d; since = Date() }
+            let part: Double = 0.9 * (1 - exp(-Date().timeIntervalSince(since) / 12))
+            let target: Int = !catalogBusy ? 100 : min(99, Int((Double(d) + part) / 3 * 100))
+            if target > pct { pct = target; show(pct) }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+
     /** primero la copia del equipo (al instante) y después, en segundo plano, el servidor si la copia es vieja */
     @MainActor
     func loadCatalog(_ s: Session) async {
         let kinds: [Kind] = [.movie, .series, .live]
         catalogBusy = true; catalogDone = 0
-        defer { catalogBusy = false }
+        // la carga de la lista anterior (cancelada) no da por terminada la de la nueva
+        defer { if session == nil || session == s { catalogBusy = false } }
         for k in kinds { if let c = Xtream.cached(s, k) { put(k, c.0, c.1) } }
         loading = (allItems[.movie] ?? []).isEmpty
         await withTaskGroup(of: (Kind, ([Category], [Item])?).self) { g in

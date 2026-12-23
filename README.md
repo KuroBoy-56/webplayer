@@ -4,6 +4,11 @@
 
 La misma app de Android para celular, hecha para iOS (SwiftUI + VLCKit). Funciona en iPhone y iPad (iOS 16 o superior).
 
+## Novedades de la 1.3.4 (multilistas y Explorar más liviano)
+
+- **1.3.4 — Multilistas:** Cuenta › «Agregar / cambiar de lista de reproducción» (solo si el panel la habilita: `features.lists`; nunca en demo) abre `UI/ListsView.swift`: un recuadro por lista de este equipo (acción `lists` de `api/login.php`, `Data/Lists.swift`), cargar, editar, eliminar y agregar hasta el máximo. La línea se prueba en su servidor antes de guardarla; al cargar otra lista (`RootView.openList`) se baja todo el catálogo tras el porcentaje y después van los perfiles o Inicio. `submit_url` manda siempre `multi: 1`.
+- **1.3.4 — Explorar:** la lista, los géneros y el orden se arman en segundo plano (`BrowseFilter` en `UI/CatalogView.swift`), la pantalla ya no se traba con catálogos grandes.
+
 ## Novedades de la 1.3.3 (perfil infantil y avisos)
 
 - **1.3.3 — Perfil infantil:** el carrusel y las filas de Inicio, Series y Películas se arman otra vez al cambiar de perfil (antes quedaba el índice del adulto: `AppState.assign` borra `indexCache`), y Reproducir (`playMovie` / `playEpisode`) no arranca lo que no pasa el filtro infantil.

@@ -118,6 +118,8 @@ struct BrowseView: View {
     @State private var sort: Int
     @State private var genre: String
     @State private var query = ""
+    /** lo que se muestra: se arma en segundo plano (BrowseFilter) para que la pantalla nunca se trabe; nil = todavía no */
+    @State private var result: BrowseFilter.Result?
 
     init(title: String, kind: Kind?, categoryIds: Set<String>, platform: Platform?, sort: Int = 0, all: Bool = false) {
         self.title = title
@@ -134,14 +136,8 @@ struct BrowseView: View {
         GeometryReader { g in
             let pad = sidePad(g.size)
             let mCats = state.visible(state.movieCats), sCats = state.visible(state.seriesCats)
-            let movies = state.visibleItems(state.movies), series = state.visibleItems(state.series)
-            let typeItems = type == 1 ? movies : type == 2 ? series : movies + series
-            let typeCats = type == 1 ? mCats : type == 2 ? sCats : mCats + sCats
-            let _ = tmdbGenres.rev
-            let shown = filtered(typeItems, typeCats)
-            let gs = Set(typeItems.lazy.compactMap { $0.genre }.filter { !$0.isEmpty })
-            let tg = Genres.keysIn(typeItems)
-            let genres = Platforms.genres.filter { Platforms.genreAvailable(typeCats, gs, $0.1, label: $0.0, tmdb: tg) }
+            let shown = result?.items ?? []
+            let genres = Platforms.genres.filter { result?.genres.contains($0.0) == true }
             let plats = tenant.platformsEnabled && cats.isEmpty && platform == nil
                 ? Platforms.list.filter { !Platforms.categoriesFor(mCats + sCats, $0.kw).isEmpty } : []
             let cols = max(3, Int((g.size.width - pad * 2 + 8) / (posterWidth(g.size) + 8)))
@@ -182,7 +178,7 @@ struct BrowseView: View {
                         }.padding(10).background(Color.black).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.5), lineWidth: 1))
                         .frame(maxWidth: .infinity)
                     }
-                    Text(tr("%d títulos", shown.count)).font(.system(size: 14)).foregroundColor(Theme.muted)
+                    Text(result == nil ? " " : tr("%d títulos", shown.count)).font(.system(size: 14)).foregroundColor(Theme.muted)
                     if cats.isEmpty && !genres.isEmpty {
                         chips {
                             chip(tr("Todos los géneros"), genre.isEmpty) { genre = "" }
@@ -193,7 +189,8 @@ struct BrowseView: View {
                         chips { ForEach(plats) { p in chip(tr(p.label), false) { state.push(.platform(p)) } } }
                     }
                     Divider().background(Color(hex: 0x2A2A2A))
-                    if shown.isEmpty { EmptyMessage(text: tr("No hay títulos.")).frame(height: 200) }
+                    if result == nil { ProgressView().tint(Theme.accent).scaleEffect(1.3).frame(maxWidth: .infinity, minHeight: 200) }
+                    else if shown.isEmpty { EmptyMessage(text: tr("No hay títulos.")).frame(height: 200) }
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 8), count: cols), spacing: 8) {
                         ForEach(shown, id: \.key) { it in
                             PosterCard(item: it, width: w, progress: (it.kind == .series ? cloud.seriesProgress(it.id) : cloud.progress(it.key))?.fraction ?? 0) {
@@ -207,44 +204,34 @@ struct BrowseView: View {
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: job) {
+            // al escribir se espera a que termine la palabra
+            if !query.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
+            if Task.isCancelled { return }
+            let j = job, movies = state.movies, series = state.series
+            let cats: [Category] = (type == 2 ? [] : state.visible(state.movieCats)) + (type == 1 ? [] : state.visible(state.seriesCats))
+            let r = await Task.detached(priority: .userInitiated) { BrowseFilter.run(j, movies, series, cats) }.value
+            if !Task.isCancelled { result = r }
+        }
         // géneros de TMDB de todo el tipo visible: primero la plataforma / carpeta abierta, después el resto (sin bloquear)
         .task(id: "\(type)|\(state.movies.count)|\(state.series.count)") {
-            let movies = state.visibleItems(state.movies), series = state.visibleItems(state.series)
-            let typeItems = type == 1 ? movies : type == 2 ? series : movies + series
-            let typeCats = type == 1 ? state.visible(state.movieCats) : type == 2 ? state.visible(state.seriesCats) : state.visible(state.movieCats) + state.visible(state.seriesCats)
-            if let p = platform {
-                let ids = Platforms.categoriesFor(typeCats, p.kw)
-                Genres.request(typeItems.filter { ids.contains($0.categoryId) })
-            } else if !cats.isEmpty {
-                Genres.request(typeItems.filter { cats.contains($0.categoryId) })
-            }
-            Genres.request(typeItems)
+            let j = job, movies = state.movies, series = state.series
+            let cats: [Category] = (type == 2 ? [] : state.visible(state.movieCats)) + (type == 1 ? [] : state.visible(state.seriesCats))
+            await Task.detached(priority: .utility) {
+                let all = BrowseFilter.typeItems(j, movies, series)
+                if j.platform != nil || !j.cats.isEmpty { Genres.request(BrowseFilter.folder(j, all, cats)) }
+                Genres.request(all)
+            }.value
         }
+    }
+
+    private var job: BrowseFilter.Job {
+        BrowseFilter.Job(type: type, sort: sort, genre: genre, query: query.trimmed.folded, platform: platform, cats: cats, hidden: state.hiddenIds(),
+                         movies: state.movies.count, series: state.series.count, rev: tmdbGenres.rev)
     }
 
     private var sortLabel: String {
         switch sort { case 1: return "A - Z"; case 3: return "Z - A"; case 2: return tr("Mejor valorados"); default: return tr("Agregados recientemente") }
-    }
-
-    private func filtered(_ typeItems: [Item], _ typeCats: [Category]) -> [Item] {
-        var l = typeItems
-        if let p = platform {
-            let ids = Platforms.categoriesFor(typeCats, p.kw)
-            l = l.filter { ids.contains($0.categoryId) }
-        } else if !cats.isEmpty {
-            l = l.filter { cats.contains($0.categoryId) }
-        }
-        if !genre.isEmpty, let gd = Platforms.genres.first(where: { $0.0 == genre }) {
-            l = l.filter(Platforms.genreFilter(typeItems, Platforms.categoriesFor(typeCats, gd.1), gd.1, label: gd.0))
-        }
-        let q = query.trimmed.folded
-        if !q.isEmpty { l = l.filter { $0.name.folded.contains(q) } }
-        switch sort {
-        case 1: return l.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        case 3: return l.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
-        case 2: return l.sorted { $0.rating != $1.rating ? $0.rating > $1.rating : $0.added > $1.added }
-        default: return l.sorted { $0.added > $1.added }
-        }
     }
 
     private func chips<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -258,6 +245,56 @@ struct BrowseView: View {
                 .background(Capsule().fill(on ? Color.white : Color.clear))
                 .overlay(Capsule().stroke(on ? Color.white : Color.white.opacity(0.5), lineWidth: 1))
         }.buttonStyle(.plain)
+    }
+}
+
+/** la lista y los géneros de Explorar, fuera del hilo de la pantalla (con miles de títulos la trababa) */
+enum BrowseFilter {
+    /** lo que pidió la pantalla; al cambiar algo se arma otra vez (los números avisan de otro catálogo o de géneros nuevos) */
+    struct Job: Equatable {
+        /** 0 = todo, 1 = películas, 2 = series */
+        let type: Int
+        let sort: Int
+        let genre: String
+        let query: String
+        let platform: Platform?
+        let cats: Set<String>
+        let hidden: Set<String>
+        let movies: Int, series: Int, rev: Int
+    }
+    struct Result { let items: [Item]; let genres: Set<String> }
+
+    static func typeItems(_ j: Job, _ movies: [Item], _ series: [Item]) -> [Item] {
+        let all = j.type == 1 ? movies : j.type == 2 ? series : movies + series
+        return j.hidden.isEmpty ? all : all.filter { !j.hidden.contains($0.categoryId) }
+    }
+
+    /** solo la plataforma o la carpeta abierta */
+    static func folder(_ j: Job, _ items: [Item], _ typeCats: [Category]) -> [Item] {
+        if let p = j.platform {
+            let ids = Platforms.categoriesFor(typeCats, p.kw)
+            return items.filter { ids.contains($0.categoryId) }
+        }
+        return j.cats.isEmpty ? items : items.filter { j.cats.contains($0.categoryId) }
+    }
+
+    static func run(_ j: Job, _ movies: [Item], _ series: [Item], _ typeCats: [Category]) -> Result {
+        let all = typeItems(j, movies, series)
+        let gs = Set(all.lazy.compactMap { $0.genre }.filter { !$0.isEmpty })
+        let tg = Genres.keysIn(all)
+        let genres = Platforms.genres.filter { Platforms.genreAvailable(typeCats, gs, $0.1, label: $0.0, tmdb: tg) }.map { $0.0 }
+        var l = folder(j, all, typeCats)
+        if !j.genre.isEmpty, let gd = Platforms.genres.first(where: { $0.0 == j.genre }) {
+            l = l.filter(Platforms.genreFilter(all, Platforms.categoriesFor(typeCats, gd.1), gd.1, label: gd.0))
+        }
+        if !j.query.isEmpty { l = l.filter { $0.name.folded.contains(j.query) } }
+        switch j.sort {
+        case 1: l.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case 3: l.sort { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+        case 2: l.sort { $0.rating != $1.rating ? $0.rating > $1.rating : $0.added > $1.added }
+        default: l.sort { $0.added > $1.added }
+        }
+        return Result(items: l, genres: Set(genres))
     }
 }
 

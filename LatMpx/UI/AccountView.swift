@@ -18,6 +18,8 @@ struct AccountView: View {
     @State private var aboutOpen = false
     /** perfil elegido: «Cambiar perfil» y «Administrar perfiles» */
     @ObservedObject private var profiles = Profiles.shared
+    /** multilistas: cuántas listas permite el panel en este equipo (0 = no se ve el botón) */
+    @ObservedObject private var lists = Lists.shared
 
     var body: some View {
         GeometryReader { g in
@@ -65,6 +67,10 @@ struct AccountView: View {
                             setting("person.crop.circle", tr("Cambiar perfil"), prof.name) { state.openProfiles(manage: false) }
                             Divider().background(Color(hex: 0x333333))
                             setting("person.2", tr("Administrar perfiles"), "") { state.openProfiles(manage: true) }
+                            Divider().background(Color(hex: 0x333333))
+                        }
+                        if lists.max > 0 && !cloud.demo {
+                            setting("list.bullet.rectangle", tr("Agregar / cambiar de lista de reproducción"), tr("Hasta %d listas en este equipo", lists.max)) { state.listsOpen = true }
                             Divider().background(Color(hex: 0x333333))
                         }
                         setting("lock.fill", tr("Control parental"), tr("Activado · el PIN lo administra el panel")) { pinOpen = true }

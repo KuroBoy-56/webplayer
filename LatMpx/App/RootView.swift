@@ -41,6 +41,9 @@ struct RootView: View {
                 }
             } else if gate == .retry {
                 TenantRetryView(message: retryMsg, busy: checking, onRetry: guardTenant, onChange: { wipe(nil) })
+            } else if state.session == nil, state.listLoading != nil {
+                // entre una lista y otra (multilistas): nunca se ve el inicio de sesión
+                Color.clear
             } else if state.session == nil, let rv = state.review {
                 ReviewView(review: rv) { manualLogout = true; NativePlayer.shared.close(); state.play = nil; state.review = nil }
             } else if state.session == nil {
@@ -56,14 +59,17 @@ struct RootView: View {
                 ProfilesView(manage: manage, onChosen: chose, onBack: { state.profilesOpen = nil }, onLogout: { manualLogout = true; logout() })
             } else if !state.profileReady {
                 Splash()
+            } else if state.listsOpen {
+                ListsView(onOpen: openList, onBack: { state.listsOpen = false }, onLogout: { manualLogout = true; logout() })
             } else {
                 MainView(onLogout: { manualLogout = true; logout() }, onChangeDistributor: { wipe(nil) })
                     .id(lang.choice)
             }
-            if let a = alert, state.session != nil {
+            if let a = alert, state.session != nil, state.listLoading == nil {
                 PanelAlertView(alert: a) { alert = nil }
             }
             if let p = state.entering { ProfileEnterView(profile: p, leaving: state.enterLeaving) }
+            if let n = state.listLoading { ListEnterView(name: n) }
             if cacheClear.notice { CacheClearNotice() }
         }
         .onAppear(perform: boot)
@@ -104,6 +110,8 @@ struct RootView: View {
             ErrorReport.prepareCrash()
             guard let s = state.session else { return }
             Task { await startProfiles(s) }
+            // multilistas: si el inicio de sesión entró antes de que el panel contestara, se vuelve a preguntar (una vez)
+            if !Lists.shared.asked && !Cloud.shared.demo { Task { _ = await Panel.demoConfigured() } }
             Task { let a = await Alerts.forLaunch(s); await MainActor.run { alert = a } }
             await state.loadCatalog(s)
             // con la app abierta el panel se vuelve a consultar cada 10 min (poll: no cuenta como otra apertura):
@@ -226,6 +234,35 @@ struct RootView: View {
     private func logout() { clearAll(); CatalogCache.clear() }
 
     /**
+     * Cuenta › «Agregar / cambiar de lista»: primero se comprueba en su servidor (si no entra, la app sigue con la que tenía)
+     * y después, con el porcentaje encima, se cierra la anterior y se baja todo antes de los perfiles o de Inicio.
+     */
+    @MainActor private func openList(_ l: Lists.Entry) async -> String? {
+        let s: Session
+        switch await Xtream.login([(l.name, l.base)], user: l.user, pass: l.pass) {
+        case .fail(let m, _): return m
+        case .ok(let v): s = v
+        }
+        state.catalogDone = 0; state.catalogBusy = true
+        state.listLoading = l.name
+        // la que entra sola la próxima vez que se abra la app; si el panel no contesta, se carga igual
+        _ = await Lists.ask(use: l.id)
+        clearAll()
+        // la pantalla de antes ya se quitó (la sesión nueva puede ser igual: «Volver a cargar»)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        state.catalogDone = 0; state.catalogBusy = true
+        lastPanelCheck = Date()
+        Store.saveSession(s)
+        state.session = s
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 90 && (state.catalogBusy || !(state.profileReady || state.profilesOpen != nil)) {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        state.listLoading = nil
+        return nil
+    }
+
+    /**
      * Orden del panel: aviso ~3 s, se borra la caché y la raíz se vuelve a crear como al abrir la app.
      * La sesión del panel (token), el distribuidor y los ajustes se quedan: la app vuelve a entrar sola.
      */
@@ -249,6 +286,7 @@ struct RootView: View {
         manualLogout = false
         Store.logout()
         tenant.clear()
+        Lists.shared.reset()
         clearAll()
         CatalogCache.clear()
         distMsg = msg

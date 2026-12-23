@@ -206,7 +206,7 @@ struct LoginView: View {
             // otro servidor aceptó: el panel lo guarda para este equipo (sin esperar ni bloquear)
             if case .ok(let s) = r, !line.demo, !fromAutodemo, !Xtream.sameServer(s.base, line.base) {
                 let u = line.user, p = line.pass, b = s.base
-                Task.detached { _ = await Panel.submitUrl(user: u, pass: p, dns: b, replace: true) }
+                Task.detached { _ = await Panel.submitUrl(user: u, pass: p, dns: b, replace: true, moved: true) }
             }
         }
         switch r {

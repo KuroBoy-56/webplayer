@@ -74,6 +74,8 @@ struct Session: Equatable {
     var activeCons: String = "0"
     var maxCons: String = "0"
     var createdAt: String = ""
+    /** vencimiento (segundos Unix, 0 = sin fecha) */
+    var expTs: Int = 0
 }
 
 /**

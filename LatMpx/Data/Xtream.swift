@@ -15,7 +15,7 @@ enum Xtream {
         return key(a) == key(b)
     }
 
-    private static func date(_ raw: String) -> String? {
+    static func date(_ raw: String) -> String? {
         guard let t = Double(raw), t > 0 else { return nil }
         let f = DateFormatter()
         // fecha corta en el idioma de la app (13/10/2026, 10/13/2026…)
@@ -93,7 +93,7 @@ enum Xtream {
         return out
     }
 
-    private static func serverKey(_ base: String) -> String {
+    static func serverKey(_ base: String) -> String {
         let hp = (tries(base)[0].components(separatedBy: "://").last ?? base).components(separatedBy: "/")[0].lowercased()
         return hp.hasSuffix(":80") ? String(hp.dropLast(3)) : hp
     }
@@ -133,6 +133,7 @@ enum Xtream {
             }
             if let e = Double(ui.s("exp_date")), e > 0, e < Date().timeIntervalSince1970 { st.err(3, tr("Tu cuenta está vencida")); return nil }
             var s = probe
+            s.expTs = ui.i("exp_date")
             s.expires = date(ui.s("exp_date")) ?? tr("Ilimitado")
             s.createdAt = date(ui.s("created_at")) ?? ui.s("created_at").ifEmpty(tr("Desconocido"))
             s.activeCons = ui.s("active_cons").ifEmpty("0")

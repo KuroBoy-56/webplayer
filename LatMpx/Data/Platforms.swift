@@ -52,14 +52,17 @@ enum Platforms {
 
     /** igual que wp_norm_title del web player: el mismo título en otra carpeta cuenta como el mismo */
     static func normTitle(_ s: String) -> String {
-        if let c = normCache[s] { return c }
+        if let c = cacheLock.locked({ normCache[s] }) { return c }
         let n = Rx.replace(Rx.replace(s.folded, noise, " "), "[^a-z0-9]+", "")
-        if normCache.count > 200_000 { normCache.removeAll() }
-        normCache[s] = n
+        cacheLock.locked {
+            if normCache.count > 200_000 { normCache.removeAll() }
+            normCache[s] = n
+        }
         return n
     }
     private static let noise = "\\[[^\\]]*\\]|\\([^)]*\\)|\\b(19|20)\\d{2}\\b|\\b(4k|uhd|fhd|hd|sd|lat|latino|cast|castellano|sub|subt|subtitulado|dual|multi|es|en|vose|1080p|720p)\\b"
-    // solo desde el hilo principal (la interfaz)
+    // Explorar filtra en segundo plano: las dos cachés se tocan con el candado puesto
+    private static let cacheLock = NSLock()
     private static var normCache: [String: String] = [:]
     private static var titleSets: [String: Set<String>] = [:]
 
@@ -72,11 +75,14 @@ enum Platforms {
         var titles = Set<String>()
         if !genreCats.isEmpty {
             let ck = "\(items.first?.kind.rawValue ?? "")|\(label)|\(items.count)|\(genreCats.count)"
-            if let t = titleSets[ck] { titles = t }
+            if let t = cacheLock.locked({ titleSets[ck] }) { titles = t }
             else {
                 for it in items where genreCats.contains(it.categoryId) { titles.insert("\(it.kind.rawValue):\(normTitle(it.name))") }
-                if titleSets.count > 60 { titleSets.removeAll() }
-                titleSets[ck] = titles
+                let done = titles
+                cacheLock.locked {
+                    if titleSets.count > 60 { titleSets.removeAll() }
+                    titleSets[ck] = done
+                }
             }
         }
         let anime = kw.contains("anime")

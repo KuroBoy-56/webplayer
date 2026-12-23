@@ -63,21 +63,7 @@ struct ProfileEnterView: View {
         .ignoresSafeArea()
         .onAppear { withAnimation(.easeInOut(duration: 0.48)) { t = 1 } }
         .onChange(of: leaving) { on in if on { withAnimation(.easeInOut(duration: 0.56)) { u = 1 } } }
-        .task {
-            // porcentaje: cada tipo del catálogo (películas, series, canales) es un tercio; el que se baja avanza solo con el
-            // tiempo sin llegar a su parte, y nunca vuelve atrás
-            var seen = -1
-            var since = Date()
-            while !Task.isCancelled {
-                let d = min(3, max(0, state.catalogDone))
-                if d != seen { seen = d; since = Date() }
-                let sec = Date().timeIntervalSince(since)
-                let part: Double = 0.9 * (1 - exp(-sec / 12))
-                let target: Int = !state.catalogBusy ? 100 : min(99, Int((Double(d) + part) / 3 * 100))
-                if target > pct { pct = target }
-                try? await Task.sleep(nanoseconds: 250_000_000)
-            }
-        }
+        .task { await state.followLoad { pct = $0 } }
         .allowsHitTesting(true)
     }
 }

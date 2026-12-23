@@ -41,7 +41,7 @@ enum Panel {
         // check_mac y auto_demo traen la línea (usuario y contraseña): se piden cifradas
         let secret = action == "check_mac" || action == "auto_demo"
         if secret { p["enc"] = 1 }
-        let encReply = secret || action == "set_pin"
+        let encReply = secret || action == "set_pin" || action == "lists"
         // verificador antihack del panel: hora del pedido ("ts"); si el reloj del equipo está mal, el panel
         // responde 401 ts_expired con su hora y se reintenta una vez con el reloj corregido
         var r = Resp(code: 0, data: Data())
@@ -165,16 +165,35 @@ enum Panel {
     }
 
     /** Activa el equipo con usuario, contraseña y el DNS elegido. replace: el cliente escribió usuario y contraseña; el
-     *  panel deja el equipo solo con esta línea (quita la anterior). */
-    static func submitUrl(user: String, pass: String, dns: String, replace: Bool = false) async -> Answer<Bool> {
+     *  panel deja el equipo solo con esta línea (quita la anterior). multi: con multilistas encendidas el equipo conserva las
+     *  listas de otros servidores (apagadas no cambia nada). list: desde la pantalla de listas; edit: la lista que se cambia;
+     *  moved: la misma línea en otro servidor; validatedExp: la app ya entró con ella en su servidor (y cuándo vence). */
+    static func submitUrl(user: String, pass: String, dns: String, replace: Bool = false, list: Bool = false, edit: Int = 0, moved: Bool = false,
+                          validatedExp: Int? = nil) async -> Answer<Bool> {
         var p = device()
-        p["username"] = user; p["password"] = pass; p["url"] = dns
+        p["username"] = user; p["password"] = pass; p["url"] = dns; p["multi"] = 1
+        if list { p["list"] = 1 }
+        if edit > 0 { p["edit"] = edit }
+        if moved { p["moved"] = 1 }
+        if let e = validatedExp { p["validated"] = 1; p["exp_date"] = e }
         if replace { p["replace"] = 1 }
         let a = await login("submit_url", p)
         guard let r = a.value else { return Answer(value: nil, error: a.error) }
         noteBlocked(r)
         if r.ok && r.json()?.s("status") == "ok" { return Answer(value: true) }
         return Answer(value: nil, error: errorOf(r, tr("No se pudo activar el equipo")))
+    }
+
+    /** acción «lists»: las listas de este equipo (Data/Lists.swift). use: la que se carga ahora; del: eliminarla */
+    static func lists(use: Int, del: Int) async -> Answer<JObj> {
+        var p = device()
+        if use > 0 { p["use"] = use }
+        if del > 0 { p["del"] = del }
+        let a = await login("lists", p)
+        guard let r = a.value else { return Answer(value: nil, error: a.error) }
+        noteBlocked(r)
+        if r.ok, let j = r.json(), j.s("status") == "ok" { return Answer(value: j) }
+        return Answer(value: nil, error: errorOf(r, noPanel), code: r.code)
     }
 
     /** Demo automática. Con el código de un revendedor la demo queda a su nombre en el panel. */
@@ -226,6 +245,9 @@ enum Panel {
         guard let r = await login("features", [:]).value, r.ok, let j = r.json(), j.s("status") == "ok", let f = j.o("features") else { return nil }
         // tema de prueba (Pantalla Falsa del panel): solo con Omitir
         reviewOffered = f.b("review") && !Tenant.active
+        // multilistas: cuántas puede tener este equipo (sin «lists» = apagadas)
+        let most = max(0, f.i("lists"))
+        await MainActor.run { Lists.shared.max = most; Lists.shared.asked = true }
         return f.b("demo")
     }
 
