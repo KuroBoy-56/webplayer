@@ -25,11 +25,12 @@ type FocusProps = {
   focusId?: string;
   nextLeftId?: string;
   nextRightId?: string;
+  nextDownId?: string;
 };
 
-export function Focusable({ onPress, onFocus, onBlur, style, children, preferred, disabled, nodeRef, nextLeft, nextRight, focusId, nextLeftId, nextRightId }: FocusProps) {
+export function Focusable({ onPress, onFocus, onBlur, style, children, preferred, disabled, nodeRef, nextLeft, nextRight, focusId, nextLeftId, nextRightId, nextDownId }: FocusProps) {
   const [focused, setFocused] = useState(false);
-  const dataSet = focusId || nextLeftId || nextRightId ? { focusId, nextLeft: nextLeftId, nextRight: nextRightId } : undefined;
+  const dataSet = focusId || nextLeftId || nextRightId || nextDownId ? { focusId, nextLeft: nextLeftId, nextRight: nextRightId, nextDown: nextDownId } : undefined;
   return (
     <Pressable
       ref={nodeRef}

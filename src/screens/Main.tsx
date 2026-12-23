@@ -167,6 +167,8 @@ export default function Main({ active }: { active: boolean }) {
   if (opened.current.section !== section) opened.current = { section, rev: menuRev };
   const focusProps = (key: Section) => ({
     preferred: menuRev > 0 && (key === section || (key === 'home' && section === 'account' && withProfiles && menuRev > opened.current.rev)),
+    // abajo desde la barra en Cuenta: su primer ajuste (las demás secciones no tienen ese nombre)
+    nextDownId: 'account-first',
     onFocus: () => {
       inMenu.current = true;
       setMenuHidden(false);

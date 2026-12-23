@@ -40,10 +40,10 @@ const APP_LANGS: ['auto' | Lang, string][] = [
 ];
 const langLabel = (k: string) => (k === 'auto' ? t('Automático (idioma del equipo)') : APP_LANGS.find(l => l[0] === k)?.[1] || '');
 
-function Setting({ label, value, onPress, preferred }: { label: string; value: string; onPress: () => void; preferred?: boolean }) {
+function Setting({ label, value, onPress, preferred, first }: { label: string; value: string; onPress: () => void; preferred?: boolean; first?: boolean }) {
   return (
     <View style={s.set}>
-      <Button label={label} value={value} width={px(1040)} big last preferred={preferred} onPress={onPress} />
+      <Button label={label} value={value} width={px(1040)} big last preferred={preferred} onPress={onPress} {...((first ? { dataSet: { focusId: 'account-first' } } : {}) as any)} />
     </View>
   );
 }
@@ -263,7 +263,7 @@ export default function Account() {
       ) : null}
       <ScrollView style={s.right} contentContainerStyle={s.rightIn}>
       <Text style={s.sub}>{t('Ajustes')}</Text>
-      <Setting label={t('Idioma de la app')} value={langLabel(langChoice())} preferred={langFocus} onPress={() => setLangOpen(true)} />
+      <Setting label={t('Idioma de la app')} value={langLabel(langChoice())} preferred={langFocus} first onPress={() => setLangOpen(true)} />
       <Setting
         label={t('Subtítulos')}
         value={t(SUBS.find(a => a[0] === subs)?.[1] || 'Desactivados')}
