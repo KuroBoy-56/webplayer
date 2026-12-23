@@ -478,4 +478,24 @@
     <string name="prog_notify_off">Reminder removed</string>
     <string name="prog_notify_soon">It starts in less than 5 minutes: it can no longer be scheduled</string>
     <string name="prog_hint">Tap a show that has not started and we will remind you (here, on the TV and on the computer).</string>
+    <string name="lists_setting">Add / switch playlist</string>
+    <string name="lists_upto">Up to %1$d playlists on this device</string>
+    <string name="lists_title">My playlists</string>
+    <string name="lists_count">%1$d of %2$d playlists on this device</string>
+    <string name="lists_add">Add playlist</string>
+    <string name="lists_in_use">In use</string>
+    <string name="lists_back">Back</string>
+    <string name="lists_reload">Load again</string>
+    <string name="lists_load">Load this playlist</string>
+    <string name="lists_edit">Edit username and password</string>
+    <string name="lists_del_q">Delete the playlist %1$s?</string>
+    <string name="lists_del_used">This is the playlist you are watching: the app will load another one or go back to the login.</string>
+    <string name="lists_del_desc">It is removed from this device only.</string>
+    <string name="lists_checking">Checking the playlist…</string>
+    <string name="lists_searching">Looking for your account on the servers…</string>
+    <string name="lists_deleting">Deleting…</string>
+    <string name="lists_have">That playlist is already on this device.</string>
+    <string name="lists_added">Playlist added</string>
+    <string name="lists_updated">Playlist updated</string>
+    <string name="lists_deleted">Playlist deleted</string>
 </resources>

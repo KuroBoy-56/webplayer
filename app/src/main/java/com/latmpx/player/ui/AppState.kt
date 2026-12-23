@@ -88,6 +88,11 @@ class AppState {
     /** todo listo: el avatar de la carga va a su lugar en Inicio (ProfileEnterOverlay) antes de quitarse */
     var enterLeaving by mutableStateOf(false)
 
+    /** Cuenta › «Agregar / cambiar de lista de reproducción» (ListsScreen.kt) */
+    var listsOpen by mutableStateOf(false)
+    /** nombre de la lista que se está cargando: tapa todo con el porcentaje hasta que está su catálogo (null = ninguna) */
+    var listLoading by mutableStateOf<String?>(null)
+
     fun openProfiles(manage: Boolean) {
         profilesFromAccount = true
         profilesOpen = manage
@@ -124,6 +129,14 @@ class AppState {
             Kind.LIVE -> { if (cats.isNotEmpty()) allLiveCats = cats; allLive = items }
         }
         showKind(kind)
+    }
+
+    /** se carga otra lista: nada de la anterior queda a la vista ni en memoria */
+    suspend fun clearCatalog() {
+        allMovieCats = emptyList(); allSeriesCats = emptyList(); allLiveCats = emptyList()
+        allMovies = emptyList(); allSeries = emptyList(); allLive = emptyList()
+        movieCats = emptyList(); seriesCats = emptyList(); liveCats = emptyList()
+        applyKids()
     }
 
     /** el perfil cambió o llegaron veredictos de TMDB: se vuelve a armar todo lo que se ve */
