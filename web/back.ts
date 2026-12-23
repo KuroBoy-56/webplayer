@@ -1,20 +1,22 @@
 // BackHandler de React Native con el botón Atrás del control de Hisense: el último que se registró
 // contesta primero; si nadie lo usa, se sale de la app (como en Android TV).
 import { exitMsx, fromMsx } from '../src/lib/msx';
+import { onTvBrowser } from '../src/lib/platform';
 
 type Handler = () => boolean | null | undefined;
 const handlers: Handler[] = [];
 
 export function exitApp(): void {
-  // Hisense: Hisense_Exit cierra la app y vuelve al inicio del televisor (ahí window.close no siempre hace nada); en un
-  // navegador cierra la ventana
+  // Hisense: Hisense_Exit cierra la app y vuelve al inicio del televisor, si el navegador del
+  // televisor la da a la página
   try {
     const exit = (globalThis as any).Hisense_Exit;
     if (typeof exit === 'function') return void exit();
   } catch {
     // sin Hisense_Exit
   }
-  if (fromMsx()) return exitMsx();
+  // en un Hisense window.close sí cierra Media Station X; su acción exit ahí dejaba al cliente en los ajustes de MSX
+  if (fromMsx() && !onTvBrowser()) return exitMsx();
   window.close();
 }
 

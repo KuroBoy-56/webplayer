@@ -8,6 +8,7 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.7.0:** En un Hisense «Salir» cierra otra vez Media Station X (`window.close`, como antes de la 1.6.8; la acción `exit` de MSX queda para LG, Samsung y los demás). Con perfiles, Atrás en Cuenta lleva el foco a «Inicio» de la barra (antes no hacía nada: Cuenta no tiene botón ahí). Con una ventana abierta (lista, PIN, orden de Explorar…) Atrás cierra solo la ventana (`Modal` en `web/shims/react-native.tsx`). Con el ID del dueño sale el logo de la app, como con «Omitir» (`tenant.own` de `tenant_config`), y no el texto «MPX Player».
 - **1.6.9:** **Explorar por partes:** la barra sale enseguida, la lista se arma en trozos de unos 8 ms (`catalog.exploreList`, `sliced`), las fichas de a 84 al bajar (`exploreItems`) y los géneros de cada título y los pedidos a TMDB esperan a que haya carátulas (`exploreGenreKeys`, `exploreGenres`). **Multilistas** (panel: Perfiles › Multilistas, solo el dueño): si `features.lists` es mayor que 0, **Cuenta › Agregar / cambiar de lista de reproducción** (`src/screens/Lists.tsx`) muestra las listas del equipo para cargarlas, editarlas o eliminarlas (`login.php` `lists` y `submit_url` con `multi`). Mismo servidor = se reescribe esa lista; otro servidor = lista nueva, hasta el máximo.
 - **1.6.8:** «Salir» cierra la app en LG, Samsung y los demás televisores con Media Station X: `window.close()` no hace nada en esos navegadores. Ahora vuelve a MSX con su acción `exit` (`exitMsx` en `src/lib/msx.ts`), que cierra Media Station X. En Hisense sigue `Hisense_Exit`.
 - **1.6.7:** TV en vivo: ▶ desde cualquier canal de la lista llega a «Agregar a favoritos» de la miniatura. Desde los canales de más abajo el botón quedaba en diagonal, fuera del alcance de la flecha (`web/spatial.ts`), y el foco se quedaba en la lista; ahora cada canal apunta a ese botón (`nextRightId` / `focusId: 'live-fav'` en `src/screens/Live.tsx`). En Vega no cambia nada.
@@ -93,7 +94,7 @@ Lo propio de MPX Station (todo en `web/` y `src/lib/`):
 |---|---|---|
 | Datos del televisor | `src/lib/platform.ts` | En un Hisense: `Hisense_GetDeviceID` (id fijo del equipo, de ahí sale la MAC del panel), `Hisense_GetModelName`, `Hisense_GetOSVersion` |
 | Control remoto | `web/remote.ts` | Flechas, OK, Atrás (8, 461 o 10009 según el modelo), canal +/- (427/428), rojo y verde = audio y subtítulos |
-| Salir | `web/back.ts` | `Hisense_Exit()` en un Hisense, si no `window.close()` |
+| Salir | `web/back.ts` | `Hisense_Exit()` si existe; si no, `window.close()` en un Hisense y la acción `exit` de MSX en los demás |
 | Reproductor | `web/shims/w3cmedia.tsx` | El `<video>` del televisor abre todo primero (HLS, MP4, MKV); el motor de audio del panel (`api/media_msx.php`) para lo que no decodifica |
 | Datos del servidor IPTV | `src/lib/http.ts` | Ver «CORS» abajo |
 | Pantalla | `src/theme.ts` | La interfaz se escala sola: algunos equipos dan una página de 1280x720 y otros de 1920x1080 |

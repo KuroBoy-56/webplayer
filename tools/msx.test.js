@@ -79,3 +79,23 @@ test('onSmartTv: televisores sí, celulares y computadoras no', () => {
   assert.equal(tv('Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36'), false);
   assert.equal(tv('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36'), false);
 });
+
+test('«Salir»: en un Hisense cierra la ventana; en LG y Samsung vuelve a MSX con la acción exit', () => {
+  const p = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../web/back.ts')], bundle: true, format: 'cjs', platform: 'node', write: false }).outputFiles[0].text;
+  const bm = { exports: {} };
+  new Function('module', 'exports', 'require', p)(bm, bm.exports, require);
+  const exitWith = userAgent => {
+    let closed = 0;
+    Object.defineProperty(globalThis, 'navigator', { value: { userAgent }, configurable: true });
+    globalThis.location = { search: '?msx=1', href: '' };
+    globalThis.window = { close: () => closed++ };
+    bm.exports.exitApp();
+    return { closed, href: globalThis.location.href };
+  };
+  assert.deepEqual(exitWith('Mozilla/5.0 (Linux; VIDAA 7) Hisense'), { closed: 1, href: '' });
+  for (const u of ['Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79', 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) SamsungBrowser/4.0']) {
+    const r = exitWith(u);
+    assert.equal(r.closed, 0);
+    assert.equal(menuOf(r.href).action, 'exit');
+  }
+});
