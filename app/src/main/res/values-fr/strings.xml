@@ -508,4 +508,24 @@
     <string name="register_fail">Impossible d\'enregistrer l\'appareil</string>
     <string name="alerts_no_answer">Le panneau n\'a pas répondu en enregistrant le rappel. Vérifiez la connexion et réessayez.</string>
     <string name="alerts_app_off">Les rappels ne sont pas actifs pour cette app dans le panneau (profils désactivés pour cette app).</string>
+    <string name="lists_setting">Ajouter / changer de liste de lecture</string>
+    <string name="lists_upto">Jusqu\'à %1$d listes sur cet appareil</string>
+    <string name="lists_title">Mes listes de lecture</string>
+    <string name="lists_count">%1$d sur %2$d listes sur cet appareil</string>
+    <string name="lists_add">Ajouter une liste</string>
+    <string name="lists_in_use">Utilisée</string>
+    <string name="lists_back">Retour</string>
+    <string name="lists_reload">Recharger</string>
+    <string name="lists_load">Charger cette liste</string>
+    <string name="lists_edit">Modifier l\'utilisateur et le mot de passe</string>
+    <string name="lists_del_q">Supprimer la liste %1$s ?</string>
+    <string name="lists_del_used">C\'est la liste que vous regardez : l\'application en chargera une autre ou reviendra à la connexion.</string>
+    <string name="lists_del_desc">Elle est supprimée de cet appareil uniquement.</string>
+    <string name="lists_checking">Vérification de la liste…</string>
+    <string name="lists_searching">Recherche de votre compte sur les serveurs…</string>
+    <string name="lists_deleting">Suppression…</string>
+    <string name="lists_have">Cette liste est déjà sur cet appareil.</string>
+    <string name="lists_added">Liste ajoutée</string>
+    <string name="lists_updated">Liste mise à jour</string>
+    <string name="lists_deleted">Liste supprimée</string>
 </resources>

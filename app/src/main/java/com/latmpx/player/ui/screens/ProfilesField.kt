@@ -40,7 +40,7 @@ fun ProfTextField(value: String, onChange: (String) -> Unit, label: String, pass
     var shown by remember { mutableStateOf(false) }
     val eye = remember { FocusRequester() }
     val toEye = if (password) Modifier.onPreviewKeyEvent { e ->
-        if (e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && !tf.eyeFocused) { runCatching { eye.requestFocus() }; true } else false
+        if (e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && tf.eye == null) { runCatching { eye.requestFocus() }; true } else false
     } else Modifier
     TvTextFieldBox(tf, modifier.then(toEye)) { fieldModifier ->
         OutlinedTextField(
@@ -48,7 +48,7 @@ fun ProfTextField(value: String, onChange: (String) -> Unit, label: String, pass
             label = { Text(label) },
             visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
             trailingIcon = if (!password) null else ({
-                PasswordEye(shown, { shown = !shown }, focus = eye, onFocus = { tf.eyeFocused = it },
+                PasswordEye(shown, { shown = !shown }, focus = eye, onFocus = { on -> tf.eye = if (on) ({ shown = !shown }) else null },
                     modifier = Modifier.onPreviewKeyEvent { e ->
                         if (e.key == Key.DirectionLeft && e.type == KeyEventType.KeyDown) { tf.leave(); true } else false
                     })

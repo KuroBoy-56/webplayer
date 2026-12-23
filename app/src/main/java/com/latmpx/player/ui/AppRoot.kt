@@ -112,6 +112,7 @@ fun AppRoot() {
         Store.logout() // antes de Tenant.clear(): borra el token de este distribuidor
         manualLogout.value = false
         Tenant.clear()
+        com.latmpx.player.data.Lists.reset(); state.listsOpen = false
         Alerts.reset(); alert.value = null; Xtream.clearCache(); CatalogCache.clear(); Cloud.clear(); PanelEpg.clear()
         Profiles.choose(null); state.profilesOpen = null; state.profileReady = false
         state.stack.clear(); state.tab = Tab.HOME; state.session = null
@@ -279,6 +280,10 @@ fun AppRoot() {
             state.profilesOpen = false
         }
     }
+    // multilistas: si el inicio de sesión entró antes de que el panel contestara, se vuelve a preguntar (una vez)
+    LaunchedEffect(state.session) {
+        if (state.session != null && !Store.demo && !com.latmpx.player.data.Lists.asked) runCatching { com.latmpx.player.data.Panel.demoOffered() }
+    }
     // al volver a la app: si el dueño quitó la línea de este equipo en el panel, se vuelve al inicio de sesión
     val lastPanelCheck = remember { mutableLongStateOf(System.currentTimeMillis()) }
     fun revalidate(gap: Long = 15 * 60_000L) {
@@ -294,6 +299,35 @@ fun AppRoot() {
                 Profiles.choose(null); state.profilesOpen = null; state.profileReady = false; state.session = null
             }
         }
+    }
+    // Cuenta › «Agregar / cambiar de lista»: primero se comprueba en su servidor (si no entra, la app sigue con la que
+    // tenía) y después, con el porcentaje encima, se cierra la anterior y se baja todo antes de los perfiles o de Inicio
+    suspend fun openList(l: com.latmpx.player.data.Lists.Entry): String? {
+        val r = Xtream.login(listOf(l.name to l.base), l.user, l.pass)
+        if (r is Xtream.LoginResult.Fail) return r.message
+        val s = (r as Xtream.LoginResult.Ok).session
+        state.catalogDone = 0
+        state.catalogLoading = true
+        state.listLoading = l.name
+        try {
+            // la que entra sola la próxima vez que se abra la app; si el panel no contesta, se carga igual
+            runCatching { com.latmpx.player.data.Lists.ask(use = l.id) }
+            Store.logout(); Alerts.reset(); alert.value = null; Xtream.clearCache(); Cloud.clear(); PanelEpg.clear(); state.stack.clear(); state.tab = Tab.HOME
+            Profiles.choose(null); state.profilesOpen = null; state.profileReady = false; state.listsOpen = false; state.session = null
+            // la pantalla de antes ya se quitó (la sesión nueva puede ser igual: «Volver a cargar»)
+            kotlinx.coroutines.delay(120)
+            state.clearCatalog()
+            state.catalogLoading = true
+            lastPanelCheck.longValue = System.currentTimeMillis()
+            Store.saveSession(s)
+            state.session = s
+            kotlinx.coroutines.withTimeoutOrNull(90_000) {
+                androidx.compose.runtime.snapshotFlow { !state.catalogLoading && (state.profileReady || state.profilesOpen != null) }.first { it }
+            }
+        } finally {
+            state.listLoading = null
+        }
+        return null
     }
     // con la app abierta (la tele suele quedar encendida) el panel se consulta cada 10 min: línea quitada, demo
     // vencida u orden de borrar la caché
@@ -313,7 +347,7 @@ fun AppRoot() {
     }
 
     // mientras se carga el perfil elegido (su avatar al centro) el control no mueve nada de Inicio por detrás
-    Box(Modifier.fillMaxSize().background(NfBg).onPreviewKeyEvent { state.entering != null }) {
+    Box(Modifier.fillMaxSize().background(NfBg).onPreviewKeyEvent { state.entering != null || state.listLoading != null }) {
         when {
             !booted.value -> Splash()
             gate.value == Gate.CHOOSE -> DistributorScreen(distMsg.value) {
@@ -324,6 +358,8 @@ fun AppRoot() {
                 state.session = Store.session()
             }
             gate.value == Gate.RETRY -> TenantRetryScreen(retryMsg.value, checking.value, onRetry = { guard() }, onChange = { wipe(null) })
+            // entre una lista y otra (multilistas): nunca se ve el inicio de sesión
+            state.session == null && state.listLoading != null -> Box(Modifier.fillMaxSize())
             state.session == null && review.value != null -> com.latmpx.player.ui.screens.ReviewScreen(review.value!!) { manualLogout.value = true; review.value = null }
             state.session == null && offlineDownloads.value -> com.latmpx.player.ui.screens.DownloadsScreen { offlineDownloads.value = false }
             state.session == null -> LoginScreen(autoCheck = !manualLogout.value, onDownloads = { offlineDownloads.value = true }, onChangeDistributor = { wipe(null) }, onReview = { review.value = it }) { s ->
@@ -377,6 +413,17 @@ fun AppRoot() {
                     }
                 },
             )
+            state.listsOpen -> com.latmpx.player.ui.screens.ListsScreen(
+                state.session,
+                // en el alcance de AppRoot: la pantalla de listas se quita mientras la nueva se carga
+                onOpen = { l -> scope.async { openList(l) }.await() },
+                onBack = { state.listsOpen = false },
+                onLogout = {
+                    manualLogout.value = true
+                    Store.logout(); Alerts.reset(); alert.value = null; Xtream.clearCache(); CatalogCache.clear(); Cloud.clear(); PanelEpg.clear(); state.stack.clear(); state.tab = Tab.HOME
+                    Profiles.choose(null); state.profileReady = false; state.listsOpen = false; state.session = null
+                },
+            )
             else -> MainShell(state, onLogout = {
                 scope.launch {
                     manualLogout.value = true
@@ -386,7 +433,8 @@ fun AppRoot() {
             }, onChangeDistributor = { wipe(null) })
         }
         state.entering?.let { com.latmpx.player.ui.screens.ProfileEnterOverlay(it, state.enterLeaving, done = state.catalogDone, loading = state.catalogLoading) }
-        alert.value?.takeIf { state.session != null }?.let { a -> PanelAlertDialog(a) { alert.value = null } }
+        state.listLoading?.let { com.latmpx.player.ui.screens.ListEnterOverlay(it, done = state.catalogDone, loading = state.catalogLoading) }
+        alert.value?.takeIf { state.session != null && state.listLoading == null }?.let { a -> PanelAlertDialog(a) { alert.value = null } }
         val alertShown = alert.value != null && state.session != null
         LaunchedEffect(alertShown) { state.alertOpen = alertShown }
         // el panel pidió borrar la caché: aviso de 3 s, se borra y la app se reinicia sola
