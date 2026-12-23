@@ -59,6 +59,9 @@ test('Netflix + Terror: vacío sin TMDB, con el título cuando TMDB dice terror'
   assert.strictEqual(changed, 1);
 
   const r = catalog.explore('vod', 'recent', 'netflix', 'terror', '');
+  // los botones de género que salen de cada título se calculan aparte, por partes
+  assert.strictEqual(await catalog.exploreGenreKeys('vod', () => true), true);
+  assert.strictEqual(await catalog.exploreGenreKeys('vod', () => true), false);
   assert.deepStrictEqual(r.items.map(x => x.name), ['El Conjuro']);
   assert.ok(catalog.exploreTags('vod', true).genres.some(g => g.key === 'terror'));
   // las reglas de siempre siguen: la carpeta «Comedia»
@@ -68,6 +71,24 @@ test('Netflix + Terror: vacío sin TMDB, con el título cuando TMDB dice terror'
   catalog.exploreGenres('vod', '');
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(sent.length, 0);
+});
+
+test('Explorar por partes: la misma lista que de una vez; si la pantalla se cerró, nada', async () => {
+  const items = Array.from({ length: 30000 }, (_, i) => ({ stream_id: i + 1, name: 'Título ' + ((i * 7919) % 30000), category_id: String(1 + (i % 2)), added: String((i * 31) % 9973) }));
+  const cats = [{ category_id: '1', category_name: 'Netflix' }, { category_id: '2', category_name: 'Terror' }];
+  const f = { type: 'vod', sort: 'az', platform: '', genre: 'terror', q: 'titulo 12', cat: '', catKind: '' };
+  catalog.set('vod', cats, items);
+  let turns = 0;
+  const id = setInterval(() => turns++, 1);
+  const parts = await catalog.exploreList(f, () => true);
+  clearInterval(id);
+  assert.ok(turns > 1, 'deja pasar otras cosas mientras calcula');
+  catalog.set('vod', cats, items);
+  const once = catalog.explore('vod', 'az', '', 'terror', 'titulo 12', 50);
+  assert.strictEqual(parts.length, once.total);
+  assert.deepStrictEqual(catalog.exploreItems(parts, 0, 50), once.items);
+  catalog.set('vod', cats, items);
+  assert.strictEqual(await catalog.exploreList(f, () => false), null);
 });
 
 // menos pedidos al panel (el hosting bloqueaba la IP del cliente): src/data/ratequeue.ts

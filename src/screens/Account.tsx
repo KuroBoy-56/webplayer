@@ -9,7 +9,7 @@ import TeamsModal from '../components/TeamsModal';
 import AboutModal from '../components/AboutModal';
 import { Button } from '../components/ui';
 import { catalog } from '../data/catalog';
-import { panelSubmit } from '../api/panel';
+import { listsMax, panelSubmit } from '../api/panel';
 import { hasMasterKey } from '../lib/aes';
 import { Key, Lang, langChoice, setLang, t, takeLangChanged } from '../lib/i18n';
 import { pref, setPref } from '../lib/storage';
@@ -337,6 +337,10 @@ export default function Account() {
           loadCloud();
         }}
       />
+      {/* multilistas: solo si el panel las tiene encendidas para esta app y este distribuidor */}
+      {listsMax() > 0 && !st.demo ? (
+        <Setting label={t('Agregar / cambiar de lista de reproducción')} value={t('Hasta {n} listas en este equipo', { n: listsMax() })} onPress={() => nav.push({ name: 'lists' })} />
+      ) : null}
       <Setting
         label={t('Cambiar distribuidor')}
         value={distChoice() === 'code' ? t('Número {x}', { x: dist?.code || '' }) : t('Escribir un número de distribuidor')}

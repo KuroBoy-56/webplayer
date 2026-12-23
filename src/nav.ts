@@ -25,6 +25,8 @@ export type Route =
   | { name: 'main' }
   // «¿Quién está viendo?» (perfiles del panel): 'start' al entrar (Atrás pregunta si salir), 'menu' desde la barra
   | { name: 'profiles'; from: 'start' | 'menu'; manage?: boolean }
+  // multilistas: las listas de este equipo (Ajustes)
+  | { name: 'lists' }
   | { name: 'detail'; item: Item }
   | { name: 'actor'; personId: number; actorName: string }
   | { name: 'grid'; title: string; mode: 'cat' | 'platform' | 'genre' | 'recent' | 'continue' | 'mylist'; key: string; kind?: 'vod' | 'series' }

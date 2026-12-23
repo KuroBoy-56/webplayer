@@ -516,7 +516,29 @@ export async function panelFeatures(): Promise<{ demo: boolean; review: boolean 
   if (!hasMasterKey()) return null;
   const j = json<any>(await panelLogin('features', {}));
   const f = j && str(j.status) === 'ok' && j.features && typeof j.features === 'object' ? j.features : null;
+  if (f) maxLists = Math.max(0, Number(f.lists) || 0);
   return f && typeof f.demo === 'boolean' ? { demo: f.demo, review: f.review === true && !tenantCode() } : null;
+}
+
+// Multilistas (panel: includes/multilists.php): cuántas listas puede tener este equipo; 0 = apagadas para esta app o sin
+// permiso del distribuidor (no se ve el botón de Ajustes)
+let maxLists = 0;
+export function listsMax(): number {
+  return maxLists;
+}
+
+export type PanelLine = Server & { id: number; user: string; pass: string; expires: number };
+
+// las listas de este equipo. use: la que se carga ahora (la que entra sola la próxima vez); del: eliminarla
+export async function panelLists(deviceId: string, act: { use?: number; del?: number } = {}): Promise<{ ok: true; max: number; lists: PanelLine[] } | { ok: false; error: string }> {
+  const r = await panelLogin('lists', { mac_address: deviceId, ...act });
+  noteBlocked(r);
+  const j = loginReply(r);
+  if (!r.ok || !j || str(j.status) !== 'ok' || !Array.isArray(j.lists)) return { ok: false, error: panelError(r, t('No se pudo conectar con el panel.')) };
+  const lists: PanelLine[] = j.lists.map((l: any) => ({
+    id: Number(l?.id) || 0, name: str(l?.name) || t('Servidor'), base: normalizeBase(str(l?.url)), user: str(l?.username), pass: str(l?.password), expires: Number(l?.expires) || 0,
+  }));
+  return { ok: true, max: Number(j.max) || 0, lists: lists.filter(l => l.id && l.base && l.user) };
 }
 
 export type ReviewVideo = { name: string; url: string };
@@ -548,8 +570,10 @@ export async function panelSetPin(deviceId: string, oldPin: string, pin: string)
 // registra el equipo (código MAC) con la cuenta en el panel
 // code: respuesta HTTP del panel (0 = sin conexión)
 // replace: el cliente escribió usuario y contraseña; el panel deja el equipo solo con esta línea (quita la anterior)
-export async function panelSubmit(deviceId: string, user: string, pass: string, dns: string, replace = false): Promise<{ ok: boolean; error?: string; code: number }> {
-  const r = await panelLogin('submit_url', { mac_address: deviceId, username: user, password: pass, url: dns, ...(replace ? { replace: 1 } : {}) });
+// multi: con multilistas encendidas en el panel, el equipo conserva las listas de otros servidores (apagadas, no cambia
+// nada). extra: list = desde la pantalla de listas; edit = la lista que se cambia; moved = la misma línea en otro servidor
+export async function panelSubmit(deviceId: string, user: string, pass: string, dns: string, replace = false, extra: { list?: 1; edit?: number; moved?: 1 } = {}): Promise<{ ok: boolean; error?: string; code: number }> {
+  const r = await panelLogin('submit_url', { mac_address: deviceId, username: user, password: pass, url: dns, multi: 1, ...(replace ? { replace: 1 } : {}), ...extra });
   noteBlocked(r);
   const j = json(r);
   if (r.ok && j && str(j.status) === 'ok') return { ok: true, code: r.code };
