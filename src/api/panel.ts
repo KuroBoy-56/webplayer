@@ -249,6 +249,14 @@ export function onPanelDemo(fn: () => void): void {
   demoHook = fn;
 }
 
+// el panel no reconoce la línea (401…): sin token no se guarda «Continuar viendo» ni «Mi lista» y en pantalla no se nota.
+// Se avisa una vez por línea
+let deniedHook: (detail: string) => void = () => {};
+let deniedFor = '';
+export function onCloudDenied(fn: (detail: string) => void): void {
+  deniedHook = fn;
+}
+
 // línea en uso (distribuidor + usuario@servidor): lo que se guarda por línea (estado del motor)
 export function lineKey(): string {
   const s = sessionRef();
@@ -272,7 +280,13 @@ export async function cloudToken(forceNew = false): Promise<string> {
   tenantProblem(r);
   const j = json(r);
   if (j && j.demo === true && sessionRef() === s) demoHook();
-  if (!j || !str(j.token)) return '';
+  if (!j || !str(j.token)) {
+    if (r.code >= 400 && sessionRef() === s && deniedFor !== lineKey()) {
+      deniedFor = lineKey();
+      deniedHook('http=' + r.code + ' ' + (str(j?.error) || r.body.slice(0, 200)));
+    }
+    return '';
+  }
   // vacía: el distribuidor no tiene clave (el panel nunca le da la del dueño): se olvida la guardada
   if ('tmdbKey' in j) {
     const tmdb = str(j.tmdbKey);

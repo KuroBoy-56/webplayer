@@ -144,3 +144,18 @@ test('MPX Station: el panel solo por /api/ del mismo dominio que la página (htt
     delete globalThis.__page;
   }
 });
+
+test('línea que el panel no reconoce (sin token): se avisa una vez con el motivo, y nada si solo falló la red', async () => {
+  const q = await fresh();
+  const ses = { dns: 'http://iptv.test', base: 'http://iptv.test', user: 'u', pass: 'p' };
+  q.bindSession(() => ses);
+  const seen = [];
+  q.onCloudDenied(d => seen.push(d));
+  net(() => dead);
+  assert.strictEqual((await q.cloud('progress.php', 'POST', { action: 'save' })).code, 0);
+  assert.deepStrictEqual(seen, []);
+  net(() => ({ code: 401, body: '{"success":false,"error":"No autorizado"}', ok: false }));
+  await q.cloud('progress.php', 'POST', { action: 'save' });
+  await q.cloud('progress.php', 'POST', { action: 'fav_add' });
+  assert.deepStrictEqual(seen, ['http=401 No autorizado']);
+});

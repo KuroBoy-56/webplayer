@@ -29,12 +29,14 @@ import { resetEngine } from './api/media';
 import { onLoginUnreachable, setStreamFlip } from './api/xtream';
 import { bindReportContext, installCrashReporter, reportError } from './api/report';
 import { checkTenant, deviceId, getState, Guard, loadCatalog, loadCloud, logout, restoreSession, showNotice, tenantCheckDue, useAppSelector, useAppState, setAlertOpen } from './state';
-import { onCacheClear, panelCheckMac, panelLineGone } from './api/panel';
+import { onCacheClear, onCloudDenied, panelCheckMac, panelLineGone } from './api/panel';
 
 // errores al panel (Errores de las apps): cierres de JavaScript y fallos de reproducción
 installCrashReporter();
 // inicio de sesión: ninguna DNS contestó (docs/LOGIN-SERVIDORES.md del panel)
 onLoginUnreachable(d => reportError('network', 'Login: ningún servidor contestó', d, 'login'));
+// «Continuar viendo» y «Mi lista» que no se guardan: el motivo queda en Errores de las apps
+onCloudDenied(d => reportError('warning', 'El panel no reconoce la línea: no se guarda Continuar viendo ni Mi lista', d, 'progress.php auth'));
 bindReportContext(() => {
   const s = getState().session;
   return { device: deviceId(), user: s?.user || '', server: s?.base || '' };
