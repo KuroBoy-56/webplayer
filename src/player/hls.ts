@@ -32,9 +32,13 @@ export class PanelHls {
   private dir: string;
   // el reproductor ya tiene esta fuente (el video directo se dejó)
   attached = false;
+  // qué contestó el motor al último pedido de la lista (0 = no se pudo conectar; 502 = no pudo abrir el video)
+  code = 0;
+  private panelUrl: string;
   onError: (msg: string) => void = () => {};
 
   constructor(private v: VideoPlayer, private listUrl: string) {
+    this.panelUrl = listUrl;
     const q = listUrl.indexOf('?');
     const path = q >= 0 ? listUrl.slice(0, q) : listUrl;
     this.dir = path.slice(0, path.lastIndexOf('/') + 1);
@@ -182,6 +186,10 @@ export class PanelHls {
 
   private async refresh(timeout: number): Promise<string> {
     const r = await http(this.listUrl, { timeout });
+    this.code = r.code;
+    // la lista ya se sigue leyendo de la VPS / VDS (enlace firmado, vale 6 h), sin pasar cada vez por el panel; si ese
+    // enlace deja de servir, otra vez por el panel
+    this.listUrl = r.ok && r.url ? r.url : this.panelUrl;
     if (!r.ok) {
       const msg = engineError(r.body, r.code ? t('No compatible con el dispositivo') : t('No se pudo conectar con el panel.'));
       // sin permiso o sin ffmpeg: no se le vuelve a pedir nada al motor en esta línea

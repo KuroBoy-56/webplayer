@@ -792,6 +792,12 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         nextLive();
         return;
       }
+      // el panel prepara o ya entrega este video: lo resuelve él. Antes se probaba primero el otro protocolo con el video
+      // directo y el idioma o el subtítulo pedido se perdía
+      if (c.panelActive()) {
+        void c.onError();
+        return;
+      }
       // el MP4 que lee la app no le gustó al reproductor: el modo directo de siempre (y sus pasos) con este video
       if (c.mp4Fallback()) return;
       if (vodError()) return;

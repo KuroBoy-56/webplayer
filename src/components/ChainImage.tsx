@@ -3,6 +3,7 @@
 // en blanco para siempre; si en 6 s no cargó, se pasa a la siguiente dirección.
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Image, ImageResizeMode, ImageStyle, Platform, StyleProp, View } from 'react-native';
+import { noteSize } from '../lib/images';
 
 export const ChainImage = memo(function ChainImage({ sources, style, resizeMode, blurRadius }: { sources: string[]; style: StyleProp<ImageStyle>; resizeMode?: ImageResizeMode; blurRadius?: number }) {
   const [i, setI] = useState(0);
@@ -24,7 +25,10 @@ export const ChainImage = memo(function ChainImage({ sources, style, resizeMode,
       style={st}
       resizeMode={resizeMode}
       blurRadius={blurRadius}
-      onLoad={() => (loaded.current = true)}
+      onLoad={e => {
+        loaded.current = true;
+        noteSize(uri, e?.nativeEvent?.source?.width || 0);
+      }}
       onError={() => setI(n => n + 1)}
     />
   );

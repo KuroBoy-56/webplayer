@@ -235,6 +235,7 @@ const en = {
   "Plataforma": "Platform",
   "Plataformas": "Platforms",
   "Portugués": "Portuguese",
+  "Preparando subtítulos…": "Preparing subtitles…",
   "Preparando subtítulos {x}… (puede tardar un minuto)": "Preparing {x} subtitles… (may take a minute)",
   "Preparando {x}…": "Preparing {x}…",
   "preparando…": "preparing…",

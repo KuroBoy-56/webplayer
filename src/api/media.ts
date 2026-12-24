@@ -15,17 +15,19 @@ const FILE = 'media_msx.php';
 export type Engine = { base: string; token: string };
 
 // estado del motor de esta línea: se pregunta una vez por sesión; sin permiso no se le vuelve a pedir nada
-let state: { line: string; engine: Engine | null; error: string } | null = null;
+// (un «no» vale 1 minuto: la VPS pudo estar ocupada o sin contestar un momento y antes quedaba apagada hasta cerrar la app)
+let state: { line: string; engine: Engine | null; error: string; at: number } | null = null;
+const NO_MS = 60000;
 
 // texto del panel si ya se sabe que el motor no está para esta línea ('' = disponible o aún no se sabe)
 export function engineDenied(): string {
   if (!features().ffmpeg) return t('Sin permisos');
-  return state && state.line === lineKey() && !state.engine ? state.error : '';
+  return state && state.line === lineKey() && !state.engine && Date.now() - state.at < NO_MS ? state.error : '';
 }
 
 // el motor contestó 503/501 (sin permiso o sin ffmpeg): no se le pide nada más en esta línea
 export function markDenied(error: string): void {
-  state = { line: lineKey(), engine: null, error };
+  state = { line: lineKey(), engine: null, error, at: Date.now() };
 }
 
 // dirección del panel con el esquema que funciona, token de la línea y si el panel tiene ffmpeg
@@ -46,13 +48,13 @@ export async function mediaEngine(): Promise<{ ok: true; engine: Engine } | { ok
   // sin el servicio, apagado por el dueño o sin permiso: solo el texto del panel ("Sin permisos" / "No compatible…")
   if (st.code === 404 || !j || j.ffmpeg !== true) {
     const error = (j && str(j.error)) || t('No compatible con el dispositivo');
-    if (lineKey() === line) state = { line, engine: null, error };
+    if (lineKey() === line) state = { line, engine: null, error, at: Date.now() };
     return { ok: false, error };
   }
   base = panelApiBase(); // el esquema puede haber cambiado con las llamadas de arriba
   if (panelScheme() === 'http') base = base.replace(/^https:/i, 'http:');
   const engine = { base, token };
-  if (lineKey() === line) state = { line, engine, error: '' };
+  if (lineKey() === line) state = { line, engine, error: '', at: Date.now() };
   return { ok: true, engine };
 }
 
@@ -71,23 +73,28 @@ function b64u(s: string): string {
 }
 
 // HLS con el audio a (orden en el archivo) desde el segundo t. video: también el video convertido a H.264 (lo que el
-// equipo no reproduce; solo en la VPS / VDS); plain: la VPS / VDS por http (el equipo rechazó su certificado)
-export function hlsLink(e: Engine, url: string, a: number, t: number, opts: { video?: boolean; plain?: boolean } = {}): string {
+// equipo no reproduce; solo en la VPS / VDS); plain: la VPS / VDS por http (el equipo rechazó su certificado); sub: la
+// misma conversión saca también ese subtítulo (una sola conexión con el servidor IPTV; se pide con subLink y hls)
+export function hlsLink(e: Engine, url: string, a: number, t: number, opts: { video?: boolean; plain?: boolean; sub?: number } = {}): string {
   return e.base + FILE + '?do=hls&token=' + encodeURIComponent(e.token) + '&u=' + b64u(url) + '&a=' + a + '&t=' + Math.max(0, Math.floor(t)) + '&lang=' + lang()
-    + (opts.video ? '&v=1' : '') + (opts.plain ? '&plain=1' : '');
+    + (opts.video ? '&v=1' : '') + (opts.plain ? '&plain=1' : '') + ((opts.sub ?? -1) >= 0 ? '&s=' + opts.sub : '');
 }
 
-// subtítulo s del archivo en WebVTT (o = segundos que se adelanta)
-export function subLink(e: Engine, url: string, s: number, o = 0): string {
-  return e.base + FILE + '?do=sub&token=' + encodeURIComponent(e.token) + '&u=' + b64u(url) + '&s=' + s + '&o=' + Math.max(0, Math.floor(o)) + '&lang=' + lang();
+// subtítulo s del archivo en WebVTT. from: el que saca la conversión del video que ya suena (audio a desde el segundo t),
+// sin otra lectura del archivo; plain: la VPS / VDS por http
+export type SubFrom = { a: number; t: number } | null;
+export function subLink(e: Engine, url: string, s: number, from: SubFrom = null, plain = false): string {
+  return e.base + FILE + '?do=sub&token=' + encodeURIComponent(e.token) + '&u=' + b64u(url) + '&s=' + s + '&o=0&lang=' + lang()
+    + (from ? '&a=' + from.a + '&t=' + Math.max(0, Math.floor(from.t)) : '') + (plain ? '&plain=1' : '');
 }
 
 // ¿ya está listo el subtítulo? (la primera vez el panel lee el archivo entero: puede tardar)
 // denied: el motor dijo que no (sin permiso / no compatible): no se vuelve a preguntar
-export async function subCheck(e: Engine, url: string, s: number): Promise<{ ready: boolean; partial: boolean; failed: boolean; denied: string }> {
-  const r = await http(subLink(e, url, s) + '&check=1', { timeout: 15000 });
+// lost: la VPS / VDS no contestó (sin conexión o su certificado)
+export async function subCheck(e: Engine, url: string, s: number, from: SubFrom = null, plain = false): Promise<{ ready: boolean; partial: boolean; failed: boolean; denied: string; lost: boolean }> {
+  const r = await http(subLink(e, url, s, from, plain) + '&check=1', { timeout: 15000 });
   const j = json(r);
-  const out = { ready: false, partial: false, failed: (r.code >= 400 && r.code < 500) || r.code === 501 || r.code === 503, denied: '' };
+  const out = { ready: false, partial: false, failed: (r.code >= 400 && r.code < 500) || r.code === 501 || r.code === 503, denied: '', lost: r.code === 0 };
   if (r.code === 503 || r.code === 501) {
     out.denied = engineError(r.body, t('No compatible con el dispositivo'));
     markDenied(out.denied);
@@ -102,8 +109,8 @@ export async function subCheck(e: Engine, url: string, s: number): Promise<{ rea
   return out;
 }
 
-export async function subText(e: Engine, url: string, s: number): Promise<string> {
-  const r = await http(subLink(e, url, s), { timeout: 30000 });
+export async function subText(e: Engine, url: string, s: number, from: SubFrom = null, plain = false): Promise<string> {
+  const r = await http(subLink(e, url, s, from, plain), { timeout: 30000 });
   return r.ok ? r.body : '';
 }
 
@@ -146,7 +153,8 @@ export function knownNow(url: string): Probe | null {
   return local(url);
 }
 
-// pedidos al panel en curso (la ficha los pide al entrar y el reproductor espera ese mismo pedido)
+// pedidos al panel (la ficha los pide al entrar y el reproductor espera ese mismo pedido); uno por video y sesión: si el
+// panel no los tenía no se le vuelve a preguntar
 const asking = new Map<string, Promise<Probe>>();
 
 // Idiomas que ya se saben SIN tocar el servidor IPTV: lo leído antes en este equipo o lo que recuerda el panel
@@ -163,7 +171,7 @@ export async function knownTracks(url: string): Promise<Probe> {
       return sv || { ok: false, container: '', audio: [], subs: [] };
     });
     asking.set(k, p);
-    p.finally(() => asking.delete(k));
+    if (asking.size > 200) asking.delete(asking.keys().next().value as string);
   }
   return p;
 }
@@ -175,13 +183,13 @@ export function warmTracks(url: string): void {
 }
 
 // idiomas de audio y subtítulos del archivo: primero lo ya sabido; si no, se leen de la cabecera del archivo (con el
-// video ya abierto) y se le dejan al panel para los demás equipos. skipKnown: ya se preguntó al panel al abrir.
-export function fileTracks(url: string, skipKnown = false): Promise<Probe> {
+// video ya abierto) y se le dejan al panel para los demás equipos.
+export function fileTracks(url: string): Promise<Probe> {
   const hit = known.get(url);
   if (hit) return hit;
   const p = (async () => {
-    const have = skipKnown ? local(url) : await knownTracks(url).then(k => (k.ok ? k : null));
-    if (have) return have;
+    const have = await knownTracks(url);
+    if (have.ok) return have;
     const read = await probeTracks(url);
     if (read.ok) remember(url, read);
     if (read.ok) cloud('tracks.php', 'POST', { u: b64u(url), probe: { container: read.container, audio: read.audio, subs: read.subs } }).catch(() => {});

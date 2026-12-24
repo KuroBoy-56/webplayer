@@ -11,7 +11,7 @@ import { RowView, rowHeight } from '../components/Tiles';
 import { ChainImage } from '../components/ChainImage';
 import { Shade } from '../components/Shade';
 import { ScrollingText } from '../components/ScrollingText';
-import { backdropSources, posterSources } from '../lib/images';
+import { backdropSources, isHuge, posterSources } from '../lib/images';
 import { catalog, isItem, Item, Row, Special } from '../data/catalog';
 import { continueItems, favItems } from '../data/personal';
 import { Art, heroArt, heroArtList, savedArt } from '../data/heroart';
@@ -54,15 +54,18 @@ const Billboard = memo(function Billboard({ hero, compact, bind }: { hero: Item 
   const ref = it || info.feat || null;
   const art = ref?.backdrop || '';
   const artSrc = useMemo(() => (art ? backdropSources(art) : []), [art]);
-  const sideSrc = useMemo(() => (ref && !art ? posterSources(ref.kind, ref.poster, ref.name, ref.year, ref.tm) : []), [ref, art]);
+  const sideSrc = useMemo(() => {
+    const src = ref && !art ? posterSources(ref.kind, ref.poster, ref.name, ref.year, ref.tm, compact ? 'w342' : 'w500') : [];
+    return compact && src.length && isHuge(src[0]) ? [] : src;
+  }, [ref, art, compact]);
   // sin fondo propio queda el último (nunca negro) y la carátula va a la derecha
   const [under, setUnder] = useState(lastBanner);
   useEffect(() => {
     if (art) {
-      lastBanner = art;
-      setUnder(art);
+      lastBanner = artSrc[0];
+      setUnder(lastBanner);
     }
-  }, [art]);
+  }, [art, artSrc]);
   const title = info.title ?? it?.name ?? '';
   const plot = info.plot ?? it?.plot ?? '';
   return (
@@ -70,7 +73,7 @@ const Billboard = memo(function Billboard({ hero, compact, bind }: { hero: Item 
       {/* sin fondo propio: la carátula del mismo título agrandada y oscurecida (antes quedaba el fondo del último título
           enfocado, que no tenía nada que ver); el último fondo solo para plataformas, géneros y «Ver todo» */}
       {/* el destacado de un género sin imagen horizontal todavía: el último fondo, nunca su carátula estirada y borrosa */}
-      {under && under !== art && (!ref || (info.feat && !art)) ? <Image source={{ uri: under }} style={s.heroImg} resizeMode="cover" /> : null}
+      {under && under !== artSrc[0] && (!ref || (info.feat && !art)) ? <Image source={{ uri: under }} style={s.heroImg} resizeMode="cover" /> : null}
       {/* MPX Station (web): sin la carátula desenfocada a pantalla completa: el desenfoque CSS de 1920 x 1080 era lo más
           caro de dibujar en la tele y se repetía en cada cambio de fila; queda el fondo del tema y la carátula a la derecha */}
       {!art && sideSrc.length && !info.feat && Platform.OS !== 'web' ? (

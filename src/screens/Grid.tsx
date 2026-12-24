@@ -8,6 +8,7 @@ import { Shade } from '../components/Shade';
 import { posterH, PosterTile } from '../components/Tiles';
 import { catalog, Item } from '../data/catalog';
 import { continueItems, favItems } from '../data/personal';
+import { backdropSources } from '../lib/images';
 import { fold } from '../lib/util';
 import { useNav } from '../nav';
 import { useAppState } from '../state';
@@ -134,7 +135,7 @@ export default function Grid({ title, mode, keyName, kind, active }: { title: st
     <View style={s.root}>
       {banner ? (
         <View style={s.banner} pointerEvents="none">
-          <Image source={{ uri: banner }} style={s.bannerImg} resizeMode="cover" />
+          <Image source={{ uri: backdropSources(banner)[0] }} style={s.bannerImg} resizeMode="cover" />
           <Shade side="bottom" style={s.bannerGrad} />
         </View>
       ) : null}

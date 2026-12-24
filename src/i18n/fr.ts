@@ -236,6 +236,7 @@ const fr: Record<Key, string> = {
   "Plataforma": "Plateforme",
   "Plataformas": "Plateformes",
   "Portugués": "Portugais",
+  "Preparando subtítulos…": "Préparation des sous-titres…",
   "Preparando subtítulos {x}… (puede tardar un minuto)": "Préparation des sous-titres {x}… (peut prendre une minute)",
   "Preparando {x}…": "Préparation de {x}…",
   "preparando…": "préparation…",

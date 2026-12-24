@@ -52,6 +52,17 @@ function trapHistory(): void {
   }
 }
 
+// Flecha sostenida en un televisor lento: las repeticiones que llegan antes de que se vea el paso anterior no cuentan. Se
+// acumulaban y, al soltar la tecla, el foco seguía corriendo solo. Cada toque suelto cuenta siempre
+let painting = false;
+let held = 0;
+function step(dir: 'left' | 'up' | 'right' | 'down', repeat: boolean): void {
+  if (repeat && painting) return;
+  painting = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => (painting = false)));
+  move(dir);
+}
+
 export function installRemote(): void {
   keepFocus();
   trapHistory();
@@ -60,6 +71,8 @@ export function installRemote(): void {
   document.addEventListener('keydown', e => {
     const el = document.activeElement;
     const typing = inText(el);
+    const repeat = e.repeat || held === e.keyCode;
+    held = e.keyCode;
     // Atrás (en una casilla de texto, Borrar sigue borrando)
     if (BACK.has(e.keyCode) || (e.keyCode === 8 && !typing)) {
       e.preventDefault();
@@ -78,6 +91,7 @@ export function installRemote(): void {
       if (!end) return;
     }
     e.preventDefault();
-    move(dir);
+    step(dir, repeat);
   }, true);
+  document.addEventListener('keyup', () => (held = 0), true);
 }

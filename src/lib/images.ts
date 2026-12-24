@@ -48,6 +48,20 @@ function apiBase(): string {
 }
 
 const isTmdb = (u: string) => u.includes('image.tmdb.org/');
+
+// Imagen de TMDB al tamaño en que se dibuja. Los servidores IPTV suelen mandar «original» (carátulas de 2000 × 3000 y
+// fondos 4K): en un televisor abrir cada una lleva cerca de medio segundo y la navegación esperaba por todas
+export function tmdbAt(url: string, size: string): string {
+  return url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//i, '$1' + size + '/');
+}
+
+// carátulas enormes que manda el propio servidor IPTV (no hay otra más chica): se dibujan en un solo tamaño, porque el
+// navegador vuelve a abrir la imagen entera para cada tamaño distinto y ahí el control quedaba trabado
+const huge = new Set<string>();
+export function noteSize(url: string, width: number): void {
+  if (width > 1000) huge.add(url);
+}
+export const isHuge = (url: string) => huge.has(url);
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
 const year4 = (y: string) => (/^(19|20)\d\d$/.test(y) ? y : '');
 
@@ -64,7 +78,7 @@ function canonKey(poster: string, k: string, tm: string): string {
 }
 
 /** direcciones de la carátula, en orden (la tarjeta pasa a la siguiente si una no carga) */
-export function posterSources(kind: string, poster: string, name: string, year: string, tm = ''): string[] {
+export function posterSources(kind: string, poster: string, name: string, year: string, tm = '', size = 'w342'): string[] {
   const out: string[] = [];
   const b = apiBase();
   const media = kind === 'vod' || kind === 'series' || kind === 'movie';
@@ -86,7 +100,7 @@ export function posterSources(kind: string, poster: string, name: string, year: 
   }
   // primero el servidor IPTV: el panel solo es el respaldo (menos pedidos al hosting)
   if (poster && !out.includes(poster)) {
-    if (isHttp(poster)) out.unshift(poster);
+    if (isHttp(poster)) out.unshift(tmdbAt(poster, size));
     else out.push(poster);
   }
   return out;
@@ -96,9 +110,10 @@ export function posterSources(kind: string, poster: string, name: string, year: 
 export function backdropSources(url: string): string[] {
   if (!url) return [];
   const b = apiBase();
-  if (!b || !isTmdb(url)) return [url];
+  const w = tmdbAt(url, 'w1280');
+  if (!b || !isTmdb(url)) return [w];
   const orig = url.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1original/');
   // MPX Station: primero TMDB directo (en Media Station X el fondo del panel no llegaba: Inicio y la ficha quedaban
   // sin fondo); el del panel en Full HD solo de respaldo
-  return [url, b + 'img.php?w=1920&token=' + encodeURIComponent(read(scoped('cloud_token2'))) + '&u=' + b64u(orig)];
+  return [w, b + 'img.php?w=1920&token=' + encodeURIComponent(read(scoped('cloud_token2'))) + '&u=' + b64u(orig)];
 }

@@ -61,6 +61,8 @@ if (RO && RO.prototype && RO.prototype.observe) {
 
 // Imagen simple: una caja (View) con un <img> del navegador adentro. El Image de react-native-web lleva su propio
 // estado de carga y se volvía a dibujar solo: con la flecha sostenida eran unas 40 imágenes por cada redibujo en la tele.
+// decoding async: la pantalla no espera a que se abra la imagen. Sin eso, con las carátulas grandes de algunos servidores
+// cada flecha tardaba 2 a 4 segundos en un televisor LG.
 // Lo que necesita el de react-native-web (tintColor, blurRadius, onLayout, center / repeat) sigue yendo por él.
 const FIT: Record<string, string> = { cover: 'cover', contain: 'contain', stretch: 'fill' };
 const FILL = { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', border: 0 } as const;
@@ -76,7 +78,7 @@ export const Image: typeof WebImage = Object.assign(
     }
     return (
       <WebView ref={ref} style={[BOX, style]} pointerEvents={pointerEvents}>
-        <img src={uri} alt="" draggable={false} onLoad={onLoad && (() => onLoad())} onError={onError && (() => onError())} style={{ ...FILL, objectFit: fit } as any} />
+        <img src={uri} alt="" decoding="async" draggable={false} onLoad={onLoad && ((e: any) => onLoad({ nativeEvent: { source: { uri, width: e.target.naturalWidth, height: e.target.naturalHeight } } }))} onError={onError && (() => onError())} style={{ ...FILL, objectFit: fit } as any} />
       </WebView>
     );
   }),

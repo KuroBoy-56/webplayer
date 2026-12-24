@@ -21,6 +21,7 @@ import { Mp4Mse } from './mp4mse';
 import { MkvMse } from './mkvmse';
 import { Mkv } from './mkvparse';
 import { reportError } from '../api/report';
+import { getState } from '../state';
 import { ShakaPlayback } from './shaka';
 
 export type MenuItem = { kind: 'audio' | 'text' | 'panel'; key: string; label: string; on: boolean };
@@ -131,6 +132,33 @@ function setPanelRoute(url: string, r: 'p' | 'v' | ''): void {
 const readerHosts = new Set<string>();
 const hostOf = (u: string) => (u.match(/^https?:\/\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';
 
+// ¿el servidor IPTV deja que la página lea el archivo (CORS)? Casi ninguno: ahí el lector de la app nunca puede y
+// abrirlo solo cortaba el video dos veces. Se pregunta con 2 bytes, sin tocar lo que suena; el «no» vale toda la sesión
+const noRead = new Set<string>();
+async function pageReads(url: string): Promise<boolean> {
+  const host = hostOf(url);
+  if (noRead.has(host)) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const r = await fetch(url, { headers: { Range: 'bytes=0-1' }, signal: ctrl.signal });
+    if (r.status === 206 || r.status === 200) return true;
+  } catch {
+    // CORS o sin respuesta
+  } finally {
+    clearTimeout(timer);
+    ctrl.abort();
+  }
+  noRead.add(host);
+  return false;
+}
+
+// líneas de una sola conexión: el televisor y la VPS / VDS no pueden abrir el video a la vez
+const oneConnection = () => Number(getState().session?.max) === 1;
+
+// la VPS / VDS por http solo se puede pedir desde una página http (con https el navegador la bloquea)
+const httpPage = () => String((globalThis as any).location?.protocol) === 'http:';
+
 export class Playback {
   private url = '';
   private live = false;
@@ -229,6 +257,12 @@ export class Playback {
   // el panel prepara el video que el equipo no abrió (no un cambio de idioma): por http / con el video convertido
   private panelFallback = false;
   private panelPlain = false;
+  // ya se probó la VPS / VDS por el otro protocolo en este video
+  private plainTried = false;
+  // el video directo se soltó (su conexión con el servidor IPTV) mientras la VPS / VDS lo abre
+  private released = false;
+  // subtítulo que saca la misma conversión del video (líneas de una sola conexión); -1 = ninguno
+  private remuxSub = -1;
   private panelVideo = false;
 
   constructor(private v: VideoPlayer, private hooks: Hooks) {}
@@ -262,8 +296,10 @@ export class Playback {
       this.langTries = 0;
       this.langChecked = false;
       this.panelPlain = false;
+      this.plainTried = false;
       this.panelVideo = false;
     }
+    this.remuxSub = -1;
     if (this.langTimer) clearTimeout(this.langTimer);
     this.langTimer = null;
     this.langBusy = false;
@@ -396,6 +432,7 @@ export class Playback {
 
   private startDirect(at: number): void {
     this.offset = 0;
+    this.released = false;
     this.clearSeek();
     // Canales: el lector propio (livehls.ts) convierte cada segmento a MP4 de corrido; con Shaka el MPEG-TS va al lector
     // de Vega, que deja micro-huecos entre segmentos (los cortes de 1.0.20-1.0.25). Shaka queda para HLS/DASH de
@@ -536,7 +573,12 @@ export class Playback {
     // televisor: el lector se abrió para cambiar de audio y no pudo; vuelve el reproductor del televisor y ese audio lo
     // prepara el servidor (último recurso; apagado, el aviso)
     const want = this.tvNative() && this.readerWanted ? this.mp4Audio : -1;
+    const sub = this.pendingSub;
+    this.pendingSub = -1;
     this.direct(pos);
+    // el lector se abrió para un subtítulo y no pudo: lo prepara el servidor (antes el pedido se perdía sin aviso)
+    const ps = sub >= 0 ? this.subItems().find(i => i.probe === sub) : undefined;
+    if (ps) this.subLast(ps);
     if (want >= 0) {
       const it = this.audioItems().find(i => i.probe === want);
       this.toRemux(want, it?.label || t('Audio predeterminado'), true, t('Cambiando a {x}…', { x: it?.label || '' }), Math.floor(pos));
@@ -609,7 +651,9 @@ export class Playback {
       }
       this.tvLunaAudioFailed = true;
     }
-    if (!this.readerWanted && !this.mse && this.readerCan()) {
+    const reads = !this.readerWanted && !this.mse && this.readerCan() && (await pageReads(this.url));
+    if (g !== this.gen) return;
+    if (reads) {
       this.readerWanted = true;
       this.mp4Audio = it.probe;
       this.audioKey = it.key;
@@ -664,7 +708,9 @@ export class Playback {
       }
       this.tvLunaSubFailed = true;
     }
-    if (!it.image && !this.readerWanted && !this.mse && this.isMkv() && this.readerCan()) {
+    const reads = !it.image && !this.readerWanted && !this.mse && this.isMkv() && this.readerCan() && (await pageReads(this.url));
+    if (g !== this.gen) return true;
+    if (reads) {
       this.readerWanted = true;
       this.pendingSub = it.probe;
       this.subKey = it.key;
@@ -801,6 +847,7 @@ export class Playback {
 
   // segundo real del contenido (el HLS del panel empieza en offset)
   realPos(): number {
+    if (this.released) return this.remuxFrom;
     if (this.mse instanceof MkvMse) return this.mse.timeOf(this.v.currentTime || 0);
     return this.offset + (this.v.currentTime || 0);
   }
@@ -969,7 +1016,7 @@ export class Playback {
     this.langBusy = true;
     this.langTries++;
     const g = this.gen;
-    fileTracks(this.url, true).then(p => {
+    fileTracks(this.url).then(p => {
       if (g !== this.gen) return;
       this.langBusy = false;
       if (p.ok) {
@@ -984,6 +1031,8 @@ export class Playback {
       }
       // el archivo contestó y no es MKV ni MP4 (AVI, TS): no hay pistas que leer
       if (p.headOk && !p.container) return;
+      // televisor: la página no puede leer este servidor (CORS); insistir solo gasta conexiones de la línea
+      if (this.tvNative() && this.langTries >= 2) return;
       this.langWatch([3000, 6000, 10000][this.langTries - 1] ?? 15000);
     });
   }
@@ -1000,8 +1049,10 @@ export class Playback {
     // televisor: su reproductor no abrió el MP4 / MKV (ni por los otros caminos): antes del servidor, el lector de la app
     // (como en Vega); un audio que el equipo no decodifica queda fuera y el video se ve sin él, con el aviso de encender
     // el servidor
-    if (this.tvNative() && !this.readerWanted && !this.mse && !this.played && this.readerCan()) {
-      const g0 = this.gen;
+    const g0 = this.gen;
+    const reads = this.tvNative() && !this.readerWanted && !this.mse && !this.played && this.readerCan() && (await pageReads(this.url));
+    if (g0 !== this.gen) return false;
+    if (reads) {
       if (!this.probe) this.probe = await fileTracks(this.url);
       if (g0 !== this.gen) return false;
       const all = this.probe.ok ? this.audioItems() : [];
@@ -1538,11 +1589,36 @@ export class Playback {
       this.prevHls = prev;
     }
     this.remuxFrom = Math.floor(pos);
-    const h = new PanelHls(this.v, hlsLink(this.engine, this.url, a, pos, { video: this.panelVideo, plain: this.panelPlain }));
-    this.hls = h;
-    h.onError = msg => this.hls === h && this.remuxFailed(msg);
-    this.hooks.status(this.panelVideo ? t('Convirtiendo el video en el panel…') : this.panelFallback ? (this.wantAt > 0 && !this.played ? t('Preparando desde donde quedó…') : t('Preparando el video en el panel…')) : t('Cambiando idioma…'));
-    const err = await h.start();
+    this.hooks.status(this.panelVideo ? t('Convirtiendo el video en el panel…') : this.panelFallback ? (this.wantAt > 0 && !this.played ? t('Preparando desde donde quedó…') : t('Preparando el video en el panel…')) : this.remuxSub >= 0 ? t('Preparando subtítulos…') : t('Cambiando idioma…'));
+    // línea de una sola conexión: el video que suena se suelta antes de que la VPS / VDS lo pida
+    if (!prev && oneConnection()) this.release();
+    let h: PanelHls;
+    let err = '';
+    for (let tries = 0; ; ) {
+      const t0 = Date.now();
+      h = new PanelHls(this.v, hlsLink(this.engine, this.url, a, pos, { video: this.panelVideo, plain: this.panelPlain, sub: this.remuxSub }));
+      this.hls = h;
+      const mine = h;
+      h.onError = msg => this.hls === mine && this.remuxFailed(msg);
+      err = await h.start();
+      if (this.hls !== h || !err || h.attached) break;
+      // la VPS / VDS no contestó: una vez por el otro protocolo (televisores que no aceptan su certificado)
+      if (h.code === 0 && this.otherScheme()) {
+        h.destroy();
+        continue;
+      }
+      // contestó pero el servidor IPTV no le dio el video: la línea cuenta todavía la conexión del televisor. Se suelta y
+      // se pide otra vez (el servidor tarda unos segundos en descontarla)
+      if (h.code >= 500 && h.code !== 501 && h.code !== 503 && tries < 2 && Date.now() - t0 < 15000) {
+        tries++;
+        h.destroy();
+        if (!prev) this.release();
+        await new Promise<void>(res => setTimeout(res, 3000));
+        if (this.hls !== h) break;
+        continue;
+      }
+      break;
+    }
     if (this.prevHls === prev) this.prevHls = null;
     if (this.hls !== h) {
       h.destroy();
@@ -1556,6 +1632,11 @@ export class Playback {
       this.remux = before;
       this.audioKey = 'p:' + before.a;
       this.hooks.status('');
+      if (this.remuxSub >= 0) {
+        this.remuxSub = -1;
+        this.subGone();
+        return;
+      }
       this.hooks.toast(t('No se pudo cambiar a {x} ({msg}). Se sigue con el audio original.', { x: label, msg: err }));
       reportError('playback', 'No se pudo cambiar el audio', 'audio=' + label + ' a=' + a + ' video=' + this.panelVideo + ' plain=' + this.panelPlain + ' motivo=' + err, 'Reproductor');
       this.hooks.changed();
@@ -1566,26 +1647,46 @@ export class Playback {
       this.remuxFailed(err);
       return;
     }
+    this.released = false;
     this.offset = Math.floor(pos);
     this.remuxLive = true;
     this.resumeAt = 0;
     this.v.play();
     this.hooks.status('');
-    this.hooks.toast(t('Audio: {x}', { x: label }));
+    // el subtítulo sale de esta conversión (también después de un salto o de otro idioma, que empiezan una nueva)
+    const ps = this.remuxSub >= 0 ? this.subItems().find(i => i.probe === this.remuxSub) : undefined;
+    if (ps) this.extSub(ps.probe!, ps.label, true);
+    else this.hooks.toast(t('Audio: {x}', { x: label }));
     this.hooks.changed();
+  }
+
+  // la VPS / VDS por el otro protocolo, una vez por video. false = ya se probó o la página no puede
+  private otherScheme(): boolean {
+    if (this.plainTried || !httpPage()) return false;
+    this.plainTried = true;
+    this.panelPlain = !this.panelPlain;
+    return true;
+  }
+
+  private release(): void {
+    const f = (this.v as any).release;
+    if (this.released || typeof f !== 'function') return;
+    this.released = true;
+    f();
   }
 
   // el panel no pudo (sin ffmpeg, servidor caído…): se vuelve al video directo
   private remuxFailed(msg: string): void {
-    // el video que el equipo no abrió (o Continuar viendo): por http si no se pudo conectar con la VPS / VDS (su
-    // certificado), después con el video también convertido; si tampoco, el reproductor sigue con sus otros pasos
+    // la lista llegó bien y el reproductor del televisor no abrió el video: puede ser el certificado de la VPS / VDS
+    // (el televisor lleva otra lista de certificados que su navegador)
+    if (this.remux && this.remuxLive && (this.v.currentTime || 0) < 1 && this.otherScheme()) {
+      this.startRemux(this.remuxFrom);
+      return;
+    }
+    // el video que el equipo no abrió (o Continuar viendo): con el video también convertido; si tampoco, el reproductor
+    // sigue con sus otros pasos
     if (this.panelFallback && !this.played && this.remux && !engineDenied()) {
       const pos = this.remuxFrom;
-      if (!this.panelPlain && msg === t('No se pudo conectar con el panel.')) {
-        this.panelPlain = true;
-        this.startRemux(pos);
-        return;
-      }
       if (!this.panelVideo) {
         this.panelVideo = true;
         this.startRemux(pos);
@@ -1602,15 +1703,22 @@ export class Playback {
       return;
     }
     const label = this.remux?.label || '';
-    const attached = !!this.hls?.attached;
+    // (soltado para la VPS / VDS: también hay que volver a abrirlo)
+    const attached = !!this.hls?.attached || this.released;
+    const sub = this.remuxSub;
+    this.remuxSub = -1;
     const pos = this.remuxLive ? this.realPos() : attached ? this.remuxFrom : this.realPos();
     this.remux = null;
     this.audioKey = '';
     this.hooks.status('');
     // sin permiso (503): solo el texto del panel, una vez
     const denied = engineDenied();
-    if (denied) this.denied(denied, true);
-    else this.hooks.toast(t('No se pudo cambiar a {x} ({msg}). Se sigue con el audio original.', { x: label, msg }));
+    if (denied) this.denied(denied, true, sub >= 0 ? 'sub' : 'audio');
+    else if (sub >= 0) this.subGone();
+    else {
+      this.hooks.toast(t('No se pudo cambiar a {x} ({msg}). Se sigue con el audio original.', { x: label, msg }));
+      reportError('playback', 'No se pudo cambiar el audio', 'audio=' + label + ' video=' + this.panelVideo + ' plain=' + this.panelPlain + ' motivo=' + msg, 'Reproductor');
+    }
     if (attached) this.direct(pos);
     else {
       this.stopHls();
@@ -1656,6 +1764,7 @@ export class Playback {
     if (!it) {
       this.subKey = 'off';
       this.subWait = null;
+      this.remuxSub = -1;
       this.setExt(null);
       this.setNativeSub(-1);
       if (this.lunaSub >= 0) {
@@ -1723,7 +1832,31 @@ export class Playback {
     return it.probe !== undefined && this.mse instanceof MkvMse && !this.mp4Url ? this.mse.subCues(it.probe) : null;
   }
 
-  private async extSub(s: number, label: string): Promise<void> {
+  private subGone(): void {
+    this.subKey = 'off';
+    this.hooks.toast(t('Este subtítulo no se puede mostrar (es de imagen o el servidor no respondió).'));
+    this.hooks.changed();
+  }
+
+  // El servidor IPTV no deja leer el archivo aparte (línea de una sola conexión, la tiene el video): el video pasa por la
+  // VPS / VDS y la misma lectura saca el subtítulo. false = no se puede
+  private subWithVideo(it: { s: number; label: string }): boolean {
+    if (this.live || !this.engine || !PanelHls.supported() || (this.remux && !this.remuxLive)) return false;
+    const cur = this.audioOn(this.audioItems());
+    const pos = this.realPos();
+    const before = this.remux;
+    this.duration();
+    this.remuxSub = it.s;
+    if (!before) {
+      this.remux = { a: cur?.probe ?? this.probeDefault(), label: cur?.label || t('Audio predeterminado') };
+      this.audioKey = 'p:' + this.remux.a;
+    }
+    this.startRemux(pos, before);
+    return true;
+  }
+
+  // own: el subtítulo sale de la conversión del video que ya suena
+  private async extSub(s: number, label: string, own = false): Promise<void> {
     const g = this.gen;
     this.wantNote = label;
     const e = await this.getEngine(true, 'sub');
@@ -1737,18 +1870,20 @@ export class Playback {
     }
     this.setNativeSub(-1);
     this.setExt(null);
+    if (!own && oneConnection() && this.subWithVideo({ s, label })) return;
+    const from = own && this.remux ? { a: this.remux.a, t: this.remuxFrom } : null;
     const wait = { s, tries: 0, label, got: 0 };
     this.subWait = wait;
     this.hooks.toast(t('Preparando subtítulos {x}… (puede tardar un minuto)', { x: label }));
     this.hooks.changed();
     while (this.subWait === wait && g === this.gen) {
-      const r = await subCheck(e, this.url, s);
+      const r = await subCheck(e, this.url, s, from, this.panelPlain);
       if (this.subWait !== wait || g !== this.gen) return;
       // a medio leer (un servidor lento tarda minutos en dar el archivo entero): se muestra lo leído
       // y se vuelve a pedir cada 20 s hasta tenerlo completo
       if (r.partial && !r.ready) {
         if (Date.now() - wait.got >= 20000) {
-          const part = parseVtt(await subText(e, this.url, s));
+          const part = parseVtt(await subText(e, this.url, s, from, this.panelPlain));
           if (this.subWait !== wait || g !== this.gen) return;
           wait.got = Date.now();
           if (part.length) {
@@ -1761,7 +1896,7 @@ export class Playback {
         continue;
       }
       if (r.ready) {
-        const cues = parseVtt(await subText(e, this.url, s));
+        const cues = parseVtt(await subText(e, this.url, s, from, this.panelPlain));
         if (this.subWait !== wait || g !== this.gen) return;
         this.subWait = null;
         if (!cues.length && this.ext?.s === s) return;
@@ -1775,10 +1910,12 @@ export class Playback {
         this.hooks.changed();
         return;
       }
+      if (r.lost && this.otherScheme()) continue;
       if (r.failed || ++wait.tries > 100) {
         this.subWait = null;
         // ya se ve una parte: se queda con lo que hay
         if (this.ext?.s === s) return;
+        if (r.failed && !r.denied && !own && this.subWithVideo({ s, label })) return;
         this.subKey = 'off';
         if (r.denied) this.denied(r.denied, true, 'sub');
         else this.hooks.toast(t('Este subtítulo no se puede mostrar (es de imagen o el servidor no respondió).'));

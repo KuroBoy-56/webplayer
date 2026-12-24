@@ -2,7 +2,8 @@
 import { diagNote } from './diag';
 import { dnsChoice, viaDns } from './securedns';
 
-export type HttpResult = { code: number; body: string; ok: boolean };
+// url: la dirección final (el panel redirige a la VPS / VDS)
+export type HttpResult = { code: number; body: string; ok: boolean; url?: string };
 
 export const UA = 'MPXStation/1.0 (Media Station X)';
 
@@ -103,7 +104,7 @@ async function send(url: string, opts: HttpOpts): Promise<HttpResult> {
     if (opts.type) headers['Content-Type'] = opts.type;
     const r = await fetch(url, { method: opts.method || 'GET', body: opts.body, headers, signal: ctrl.signal });
     const body = await r.text();
-    return { code: r.status, body, ok: r.status >= 200 && r.status < 300 };
+    return { code: r.status, body, ok: r.status >= 200 && r.status < 300, url: r.url };
   } catch (e: any) {
     // para el aviso «sin respuesta» y el diagnóstico: servidor y motivo (el navegador del equipo dice cuál)
     lastNetError = hostOf(url) + ' · ' + (ctrl.signal.aborted ? 'tiempo agotado' : String(e?.message || e?.name || 'error'));

@@ -9,7 +9,7 @@ import { Button, Focusable } from '../components/ui';
 import { RowView } from '../components/Tiles';
 import { ChainImage } from '../components/ChainImage';
 import { Shade } from '../components/Shade';
-import { backdropSources, posterSources } from '../lib/images';
+import { backdropSources, posterSources, tmdbAt } from '../lib/images';
 import { catalog, Item } from '../data/catalog';
 import { savedArt } from '../data/heroart';
 import { digits } from '../lib/util';
@@ -199,7 +199,7 @@ function DetailScreen({ item }: { item: Item }) {
                 return (
                   <Focusable onFocus={() => warmEp(e.id, e.ext)} onPress={() => playEpisodes(nav, item, eps, index, p ? Math.floor(p.position) : 0)} style={f => [s.ep, f && s.epF]}>
                     <View style={s.epImgBox}>
-                      {e.image || item.poster ? <Image source={{ uri: e.image || item.poster }} style={s.epImg} resizeMode="cover" /> : null}
+                      {e.image || item.poster ? <Image source={{ uri: tmdbAt(e.image || item.poster, 'w300') }} style={s.epImg} resizeMode="cover" /> : null}
                       {p && p.duration > 0 ? (
                         <View style={s.bar}>
                           <View style={[s.barFill, { width: `${Math.min(100, (p.position / p.duration) * 100)}%` }]} />
