@@ -15,8 +15,8 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(com.latmpx.player.ui.components.tvContext(Lang.wrap(newBase)))
 
     private fun checkSignature() {
-        // rama «sin certificado» (para publicar en tiendas): Amazon Appstore y Google Play vuelven a firmar la app con su
-        // propio certificado, así que aquí no se comprueba la firma (en las ramas de siempre sí)
+        // rama whaleOS: la tienda de Whale TV no dice si vuelve a firmar la app con su propio certificado, así que aquí no
+        // se comprueba la firma (en la rama android-tv sí)
         if (STORE_BUILD || com.latmpx.player.BuildConfig.DEBUG) return
         try {
             // GET_SIGNING_CERTIFICATES solo existe desde Android 9; los TV Box y celulares más viejos usan GET_SIGNATURES

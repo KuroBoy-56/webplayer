@@ -17,8 +17,8 @@ import org.json.JSONObject
  *    y se vuelve a comprobar con tenant_config al abrir la app y cada recheck_after segundos.
  */
 object Tenant {
-    /** id de esta app en el panel */
-    val APP: String get() = if (Device.TV_APP) "android_tv" else "android"
+    /** id de esta app en el panel (rama whaleOS: tienda de Whale TV) */
+    const val APP = "whale"
 
     /** pasado este tiempo sin poder comprobar el distribuidor (sin internet) ya no se usa la copia guardada */
     const val OFFLINE_GRACE_MS = 72 * 3600 * 1000L

@@ -1,24 +1,28 @@
-# MPX Player para Android TV y Google TV (rama `android-tv`)
+# MPX Player para Whale OS (rama `whaleOS`)
 
-> **Rama `android-tv-sin-certificado`: para publicar en tiendas (Amazon Appstore, Google Play).** Es igual que la rama
-> `android-tv`, salvo que la app **no comprueba su propia firma** al abrir (`STORE_BUILD` en
-> `MainActivity.kt`): las tiendas vuelven a firmar la app con su certificado y con la comprobación se cerraba al abrir.
-> La rama `android-tv` (con la comprobación) es para compilar con Android Studio e instalar
-> el APK directo. El APK de esta rama queda en Releases › `apk-tv-tienda-latest`. Al cambiar la otra rama, trae aquí los cambios
-> (`git merge android-tv`) sin tocar `STORE_BUILD`.
+> **Rama `whaleOS`: para la tienda de Whale TV (Whale OS 10, Android 13).** Sale de `android-tv-sin-certificado` 2.2.5. Cambia:
 >
-> **Paquete AAB (desde la 1.6.0):** el workflow compila también el **`.aab`** (Android App Bundle, el formato que pide Google
-> Play) firmado con la **llave de subida** (secretos `PLAY_UPLOAD_KEYSTORE` en base64, `PLAY_UPLOAD_STORE_PASSWORD`,
-> `PLAY_UPLOAD_KEY_ALIAS`, `PLAY_UPLOAD_KEY_PASSWORD`, los mismos de las ramas `play-store`), en Releases › `aab-tv-tienda-latest`. El APK
-> sigue igual que antes (Releases › `apk-tv-tienda-latest`). Sin los secretos el .aab sale con la llave de depuración y las tiendas no lo
-> aceptan. También se puede hacer en Android Studio: **Build › Generate Signed App Bundle** (elige tu llave de subida).
-> Para traer cambios de la rama `android-tv` se aplica el mismo commit (`git cherry-pick`): las ramas no comparten historia
-> reciente y un merge da conflictos.
+> - **Paquete `com.latmpx.player.whale`**, propio de esta tienda: así no choca con la versión directa ni con la de Amazon aunque
+>   tengan otra firma. Después de publicarla ya no se puede cambiar.
+> - **Id en el panel `whale`** (`Tenant.APP`): Clientes MAC la muestra como «Whale OS» y el dueño la habilita por distribuidor. Sin
+>   habilitar, el número contesta `app_not_linked`. El panel tiene que conocer ese id antes de usar la app.
+> - **No comprueba su propia firma** (`STORE_BUILD`): el portal de Whale TV no dice si vuelve a firmar los APK; así abre en los dos casos.
+> - **Dice al panel quién la instaló y con qué firma** (`data/StoreOrigin.kt`, una vez al día): queda en Play Integrity del
+>   dueño, solo anotado. Con lo que se vea en una copia de la tienda se podrá exigir, como en Google Play y Amazon.
+> - **Sin la licencia de la Amazon Appstore** ni su SDK, y sin exigir `android.software.leanback`.
+>
+> **Compilar:** Android Studio › **Build › Generate Signed App Bundle or APK › APK**, siempre con la misma llave: sin firma no se
+> instala, y si Whale no vuelve a firmar, una llave distinta impide actualizar. El portal pide APK, no AAB. Aquí no hay compilación en GitHub.
+>
+> **Portal:** https://developer.whaletv.com (Whale OS 10: «HTML5 and APK», sin Play Store). Los televisores Whale 1.x a 3.x
+> publicados en el portal usan HTML5 (Linux): esta app no se instala ahí.
+>
+> Para traer cambios de Android TV: `git cherry-pick` del commit de `android-tv-sin-certificado`.
 
-**Marca:** la app se llama **MPX Player** (`app_name`; el paquete sigue siendo `com.latmpx.player` para que se actualice sobre la instalada). Logo, icono, banner de TV e imágenes de las plataformas (Netflix, Disney+, HBO Max, Prime Video, Marvel, Apple TV+, Paramount+, DC, Navidad, Halloween) están en `res/drawable-nodpi`, `res/mipmap-xxxhdpi` y `res/drawable-*`.
+**Marca:** la app se llama **MPX Player** (`app_name`; el paquete de esta rama es `com.latmpx.player.whale`; en las demás se conserva el suyo para que se actualice sobre la instalada). Logo, icono, banner de TV e imágenes de las plataformas (Netflix, Disney+, HBO Max, Prime Video, Marvel, Apple TV+, Paramount+, DC, Navidad, Halloween) están en `res/drawable-nodpi`, `res/mipmap-xxxhdpi` y `res/drawable-*`.
 
 App nativa en Kotlin exclusiva para televisor, con la misma lógica y el mismo diseño que el reproductor web (rama `main`).
-La app para celular y tablet está en la rama `android`. Las dos se pueden instalar a la vez (esta usa el id `com.latmpx.player.tv`).
+La app para celular y tablet está en la rama `android`. Las dos se pueden instalar a la vez (esta usa el id `com.latmpx.player.whale`).
 
 - **Menú arriba** como el reproductor web: Inicio, Series, Películas, TV en vivo, Deportes, Mi lista, Buscar y Cuenta.
 - **Atrás:** desde una ficha vuelve a la sección; desde la sección sube al menú; en el menú pregunta si quieres salir.
