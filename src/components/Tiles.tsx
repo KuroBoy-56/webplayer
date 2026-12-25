@@ -1,11 +1,13 @@
 // Portadas, tarjetas de plataformas/géneros y filas horizontales estilo Netflix.
-import React, { memo, useCallback, useMemo } from 'react';
-import { FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { preferFocus } from '../../web/spatial';
 import { isItem, Item, Row, Special } from '../data/catalog';
 import { t } from '../lib/i18n';
 import { alpha, C, px, SIDE, themed } from '../theme';
 import { Focusable } from './ui';
 import { ChainImage } from './ChainImage';
+import { Rail } from './Rail';
 import { posterSources } from '../lib/images';
 import { GoSportsTile, LIVE_H, LIVE_W, LiveTile } from './LiveTile';
 
@@ -13,6 +15,22 @@ import { GoSportsTile, LIVE_H, LIVE_W, LiveTile } from './LiveTile';
 export const posterW = () => px(210);
 export const posterH = () => px(315);
 
+// OK del control: al soltarlo, y solo si se apretó en la misma tarjeta (como Pressable)
+let armed: EventTarget | null = null;
+const pressable = (fn: () => void) => ({
+  onKeyDown: (e: React.KeyboardEvent) => {
+    if (e.keyCode === 13 && !e.repeat) armed = e.currentTarget;
+  },
+  onKeyUp: (e: React.KeyboardEvent) => {
+    const ok = e.keyCode === 13 && armed === e.currentTarget;
+    if (e.keyCode === 13) armed = null;
+    if (ok) fn();
+  },
+  onClick: fn,
+});
+
+// La carátula va en HTML directo y el borde del foco es CSS (:focus): con los componentes de react-native-web armar una
+// fila costaba 10 veces más y cada flecha volvía a dibujar dos tarjetas por JavaScript
 export const PosterTile = memo(function PosterTile({
   item,
   onPress,
@@ -31,27 +49,30 @@ export const PosterTile = memo(function PosterTile({
   // al volver de la ficha (o al cerrar el teclado de Buscar) el foco vuelve a esta carátula
   preferred?: boolean;
 }) {
-  const w = wide ? px(300) : posterW();
-  const h = wide ? px(169) : posterH();
   // carátula del panel (o la de TMDB por el título si el servidor no tiene) y, si no carga, la original
   const src = useMemo(() => posterSources(item.kind, item.poster, item.name, item.year, item.tm), [item.kind, item.poster, item.name, item.year, item.tm]);
-  return (
-    <View style={rank ? s.rankWrap : undefined}>
-      {rank ? <Text style={s.rank}>{rank}</Text> : null}
-      <Focusable onPress={onPress} onFocus={onFocus} preferred={preferred} style={f => [s.tile, { width: w, height: h }, f && s.tileF]}>
-        <View style={s.fill}>
-          <Text style={s.fallback} numberOfLines={4}>
-            {item.name}
-          </Text>
-          {src.length ? <ChainImage sources={src} style={s.img} resizeMode={wide || item.kind === 'live' ? 'contain' : 'cover'} /> : null}
-          {progress !== undefined && progress > 0 ? (
-            <View style={s.bar}>
-              <View style={[s.barFill, { width: `${Math.min(100, Math.max(3, progress * 100))}%` }]} />
-            </View>
-          ) : null}
-        </View>
-      </Focusable>
-    </View>
+  const node = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preferred && node.current) preferFocus(node.current);
+  }, [preferred]);
+  const tile = (
+    <div ref={node} tabIndex={0} className={wide ? 'mt mt-w' : 'mt'} onFocus={onFocus} {...pressable(onPress)}>
+      <span className="mt-n">{item.name}</span>
+      {src.length ? <ChainImage sources={src} cls={wide || item.kind === 'live' ? 'mt-i mt-c' : 'mt-i'} /> : null}
+      {progress !== undefined && progress > 0 ? (
+        <div className="mt-b">
+          <div style={{ width: `${Math.min(100, Math.max(3, progress * 100))}%` }} />
+        </div>
+      ) : null}
+    </div>
+  );
+  return rank ? (
+    <div className="mt-r">
+      <span className="mt-k">{rank}</span>
+      {tile}
+    </div>
+  ) : (
+    tile
   );
 });
 
@@ -155,51 +176,54 @@ export const RowView = memo(function RowView({
     onFocusAny?.(x);
     if (rowIndex !== undefined) onFocusRow?.(rowIndex, x);
   }, [onFocusItem, onFocusAny, rowIndex, onFocusRow]);
-  // posiciones fijas: la lista no mide cada tarjeta al aparecer (en la tele cada medida recalcula la página). El Top 10
-  // no: el ancho del número cambia
-  const layout = useMemo(() => {
+  // posiciones fijas: la fila no mide nada al aparecer. El Top 10 no: el ancho del número cambia
+  const offs = useMemo(() => {
     if (row.type === 'top10') return undefined;
-    const offs: number[] = [];
-    let x = SIDE;
-    for (const it of row.items) {
-      offs.push(x);
-      x += cardWidth(it);
-    }
-    return (_: unknown, i: number) => ({ length: cardWidth(row.items[i]), offset: offs[i], index: i });
+    const out = [SIDE];
+    for (const it of row.items) out.push(out[out.length - 1] + cardWidth(it));
+    return out;
   }, [row]);
+  const onFocus = onFocusItem || onFocusAny || onFocusRow ? focus : undefined;
+  const cell = useCallback((i: number) => {
+    const x = row.items[i];
+    return <RowCell x={x} rank={row.type === 'top10' ? i + 1 : undefined} progress={isItem(x) ? progressOf?.(x) : undefined} onItem={onItem} onSpecial={onSpecial} focus={onFocus} />;
+  }, [row, progressOf, onItem, onSpecial, onFocus]);
   return (
     <View style={[s.row, { height: rowHeight(row) - px(18) }]}>
       {row.title ? <Text style={s.rowTitle} numberOfLines={1}>{row.title}</Text> : <View style={{ height: px(4) }} />}
-      <FlatList
-        horizontal
-        data={row.items}
-        style={{ height }}
-        contentContainerStyle={s.rowContent}
-        keyExtractor={(x, i) => (isItem(x) ? x.kind + x.id : x.kind + x.key) + ':' + i}
-        showsHorizontalScrollIndicator={false}
-        initialNumToRender={8}
-        getItemLayout={layout}
-        // una pantalla a cada lado: con 5 se montaban unas 40 carátulas por fila mientras se navega
-        windowSize={3}
-        renderItem={({ item: x, index }) => (
-          <RowCell x={x} rank={row.type === 'top10' ? index + 1 : undefined} progress={isItem(x) ? progressOf?.(x) : undefined} onItem={onItem} onSpecial={onSpecial} focus={onFocusItem || onFocusAny || onFocusRow ? focus : undefined} />
-        )}
-      />
+      <Rail count={row.items.length} offs={offs} height={height} side={SIDE} end={px(200)} cell={cell} />
     </View>
   );
+});
+
+// las carátulas (PosterTile), con los colores y la escala del momento
+themed(() => {
+  if (typeof document === 'undefined') return {};
+  let el = document.getElementById('mpx-tiles');
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'mpx-tiles';
+    document.head.appendChild(el);
+  }
+  el.textContent = `
+.mt{position:relative;box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:center;width:${posterW()}px;height:${posterH()}px;margin:${px(12)}px ${px(16)}px 0 0;border:${px(4)}px solid transparent;border-radius:${px(6)}px;background:${C.card};overflow:hidden;cursor:pointer;-webkit-user-select:none;user-select:none}
+.mt-w{width:${px(300)}px;height:${px(169)}px}
+.mt:focus{outline:none;border-color:${C.focus};-webkit-transform:scale(1.08);transform:scale(1.08);z-index:10}
+.mt-n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;max-width:100%;box-sizing:border-box;overflow:hidden;padding:0 ${px(12)}px;color:${C.sub};font-size:${px(24)}px;text-align:center;word-wrap:break-word}
+.mt-i{position:absolute;left:0;top:0;width:100%;height:100%;border:0;-o-object-fit:cover;object-fit:cover}
+.mt-c{-o-object-fit:contain;object-fit:contain}
+.mt-h{position:absolute;left:0;top:0;width:100%;height:100%;-o-object-fit:cover;object-fit:cover;will-change:transform}
+.mt-b{position:absolute;left:0;right:0;bottom:0;height:${px(7)}px;background:rgba(255,255,255,.35)}
+.mt-b div{height:100%;background:${C.red}}
+.mt-r{display:flex;align-items:flex-end;margin-right:${px(8)}px}
+.mt-k{color:${C.bg};font-size:${px(220)}px;font-weight:900;line-height:${px(230)}px;margin-right:${px(-24)}px;text-shadow:0 0 ${px(3)}px #9a9a9a}`;
+  return {};
 });
 
 const s = themed(() =>
   StyleSheet.create({
     tile: { borderRadius: px(6), marginRight: px(16), backgroundColor: C.card, overflow: 'hidden', borderWidth: px(4), borderColor: 'transparent', marginTop: px(12) },
     tileF: { borderColor: C.focus, transform: [{ scale: 1.08 }], zIndex: 10 },
-    fill: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    img: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
-    fallback: { color: C.sub, fontSize: px(24), textAlign: 'center', padding: px(12) },
-    bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: px(7), backgroundColor: 'rgba(255,255,255,0.35)' },
-    barFill: { height: '100%', backgroundColor: C.red },
-    rankWrap: { flexDirection: 'row', alignItems: 'flex-end', marginRight: px(8) },
-    rank: { color: C.bg, fontSize: px(220), fontWeight: '900', lineHeight: px(230), marginRight: px(-24), textShadowColor: '#9a9a9a', textShadowRadius: px(3), textShadowOffset: { width: 0, height: 0 } },
     plat: { width: px(272), height: px(153), borderRadius: px(10), marginRight: px(22), overflow: 'hidden', justifyContent: 'center', alignItems: 'center', backgroundColor: '#161616', marginTop: px(16) },
     // el logo ocupa la tarjeta con sus propias esquinas redondas (no todos los equipos recortan la imagen con el padre)
     platImg: { width: px(272), height: px(153), borderRadius: px(10) },
@@ -218,6 +242,5 @@ const s = themed(() =>
     moreText: { color: C.text, fontSize: px(30), fontWeight: '700' },
     row: { marginBottom: px(18) },
     rowTitle: { color: C.text, fontSize: px(34), fontWeight: '700', marginLeft: SIDE, marginBottom: px(4) },
-    rowContent: { paddingHorizontal: SIDE, paddingRight: px(200) },
   }),
 );

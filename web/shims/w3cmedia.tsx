@@ -46,7 +46,8 @@ function hlsByItself(v: HTMLVideoElement): boolean {
 // (CORS), así que el video lo abre siempre primero el <video> del televisor, que no tiene esa traba.
 // Cualquier otro televisor con MSX (LG, Samsung, Titan OS, Sony, Fire TV…) cuyo navegador abre HLS solo: igual que el
 // Hisense. Antes allí los canales iban solo por el lector de la app (fetch con CORS) y en un LG no abría ninguno.
-// Celulares y computadoras siguen con los lectores de la app.
+// Celulares y computadoras siguen con los lectores de la app para películas y series; los canales, si su navegador abre
+// HLS solo, también van primero por él (el lector de la app queda de respaldo: necesita que el servidor permita CORS).
 const onTv = () => onTvBrowser() || (onSmartTv() && hlsByItself(document.createElement('video')));
 
 // ---------- tipo del video para el reproductor del televisor (LG, Samsung y demás; no Hisense) ----------
@@ -196,6 +197,8 @@ function unpark(): void {
   parkBox.style.cssText = 'display:none';
 }
 
+const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 function htmlPlayer(): VideoPlayer {
   const v = document.createElement('video') as any;
   v.setAttribute('playsinline', '');
@@ -206,8 +209,10 @@ function htmlPlayer(): VideoPlayer {
   // en el televisor, MP4 / MKV / MOV los abre su reproductor: src/player/playback.ts no usa los lectores propios de Vega
   // salvo para cambiar de audio o subtítulos si el televisor no puede (y si el servidor lo permite)
   Object.defineProperty(v, 'nativeFiles', { value: onTv() });
-  // canales con el reproductor del televisor (HLS): solo en el televisor
-  Object.defineProperty(v, 'nativeLive', { value: onTv() });
+  // canales con el reproductor del equipo (HLS). Sin MSE (iPhone) ya van directo
+  Object.defineProperty(v, 'nativeLive', { value: onTv() || (!!g.MediaSource && hlsByItself(v)) });
+  // los navegadores de Android muestran un dibujo gris de «play», pixelado, hasta que llega el video: va uno transparente
+  if (!onTvBrowser() && !/Web0S|webOS|Tizen/i.test(String(g.navigator?.userAgent || ''))) v.poster = CLEAR;
   if (otherTv()) typedSource(v);
   // suelta el video y su conexión con el servidor IPTV sin quitarlo de la pantalla
   const release = () => {

@@ -104,22 +104,44 @@ export function move(dir: Dir): void {
       return;
     }
   }
+  // en una fila de carátulas (components/Rail.tsx) izquierda y derecha van a la vecina, sin medir la pantalla; en la
+  // punta el foco se queda. La fila se corre sola para mostrarla entera
+  const cell = dir === 'left' || dir === 'right' ? cur.closest('[data-rail] [data-cell]') : null;
+  if (cell) {
+    const next = dir === 'right' ? cell.nextElementSibling : cell.previousElementSibling;
+    next?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    return;
+  }
+  // arriba y abajo en Inicio, Películas y Series (RowStack): solo se miran las tarjetas de la fila vecina
+  const row = cur.closest('[data-row]');
+  const near = row && (dir === 'down' ? row.nextElementSibling : row.previousElementSibling);
   const from = cur.getBoundingClientRect();
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
+  // la más cercana a lo ancho: una fila corta (pocas plataformas) no se salta aunque el foco esté más a la derecha
+  let side: HTMLElement | null = null;
+  let sideBy = Infinity;
   // un solo getBoundingClientRect por elemento y visible() solo si mejora al mejor: en la tele, con cientos de
   // carátulas, revisar todos con getComputedStyle en cada tecla se notaba
-  for (const el of focusables()) {
+  for (const el of near ? Array.from(near.querySelectorAll<HTMLElement>(FOCUSABLE)) : focusables()) {
     if (el === cur) continue;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
+    const by = near ? Math.abs(r.left + r.width / 2 - from.left - from.width / 2) : Infinity;
+    if (by < sideBy) {
+      sideBy = by;
+      side = el;
+    }
     const s = score(dir, from, r);
     if (s < bestScore && !el.contains(cur) && !cur.contains(el) && visible(el)) {
       bestScore = s;
       best = el;
     }
   }
-  best?.focus();
+  best = best || side;
+  // las filas de Inicio se deslizan solas hasta la enfocada
+  if (best?.closest('[data-stack]')) best.focus({ preventScroll: true });
+  else best?.focus();
 }
 
 // hasTVPreferredFocus: el foco empieza ahí cuando el elemento aparece

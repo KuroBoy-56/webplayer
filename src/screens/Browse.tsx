@@ -3,10 +3,11 @@
 // a las filas, la portada muestra el título enfocado (fondo, nombre, año y sinopsis) y la fila enfocada queda
 // siempre en el mismo lugar, con las de abajo asomando. Arriba desde la primera fila vuelve a los botones.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { openItem, openSpecial, playMovie } from '../actions';
 import { Button, Message, Spinner } from '../components/ui';
 import { LiveMenu } from '../components/LiveMenu';
+import { RowStack, StackHandle } from '../components/Rail';
 import { RowView, rowHeight } from '../components/Tiles';
 import { ChainImage } from '../components/ChainImage';
 import { Shade } from '../components/Shade';
@@ -23,6 +24,7 @@ import { brandInitial, features, useBrandRev } from '../lib/tenant';
 import { alpha, C, px, SIDE, themed } from '../theme';
 import { hidesPlatforms, LiveCard, liveClock, liveTvOn, loadLiveCardsCached } from '../data/liveTv';
 import { LiveBackdrop } from '../components/LiveTile';
+import { whenQuiet } from '../../web/quiet';
 
 // última imagen de la portada: queda de fondo mientras carga la siguiente (nunca la pantalla en negro)
 let lastBanner = '';
@@ -43,6 +45,47 @@ const withArt = (x: Item, a: Art): Item => ({
   plot: x.plot || a.plot,
   year: x.year || a.year,
   rating: x.rating || Number(a.rating) || 0,
+});
+
+// Fondo de la portada: se baja y se abre aparte, y recién entra cuando está listo y con el control quieto (antes la tele lo
+// abría en medio del movimiento y la flecha siguiente esperaba). Mientras tanto queda el anterior.
+const HeroArt = memo(function HeroArt({ sources }: { sources: string[] }) {
+  const [shown, setShown] = useState('');
+  useEffect(() => {
+    let on = true;
+    let cancel = () => {};
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const load = (i: number) => {
+      clearTimeout(late);
+      const u = sources[i];
+      if (!on || !u) return;
+      const im = new window.Image();
+      let done = false;
+      const next = () => {
+        if (!done) load(i + 1);
+        done = true;
+      };
+      const put = () => {
+        if (done || !on) return;
+        done = true;
+        clearTimeout(late);
+        cancel = whenQuiet(() => setShown(u), 'hero');
+      };
+      // un fondo 4K del servidor: abrirlo entero cuesta más que dibujarlo achicado
+      im.onload = () => (typeof im.decode === 'function' && im.naturalWidth <= 2000 ? im.decode().then(put, put) : put());
+      im.onerror = next;
+      im.src = u;
+      // una dirección que no contesta: la siguiente, si hay
+      if (sources[i + 1]) late = setTimeout(next, 6000);
+    };
+    load(0);
+    return () => {
+      on = false;
+      clearTimeout(late);
+      cancel();
+    };
+  }, [sources]);
+  return shown ? <img className="mt-h" src={shown} alt="" draggable={false} /> : null;
 });
 
 // lo enfocado vive aquí (no en Browse): al cambiar de tarjeta solo se dibuja la portada, no los botones ni las filas
@@ -81,11 +124,13 @@ const Billboard = memo(function Billboard({ hero, compact, bind }: { hero: Item 
           <ChainImage sources={sideSrc} style={s.heroImg} resizeMode="cover" blurRadius={18} />
         </View>
       ) : null}
-      {art ? <ChainImage sources={artSrc} style={s.heroImg} resizeMode="cover" /> : null}
+      {art ? <HeroArt sources={artSrc} /> : null}
       {/* partido: imagen del evento o cancha con los dos escudos; sin nada de eso queda el último fondo congelado */}
       {info.live ? <LiveBackdrop c={info.live} /> : null}
-      <Shade side="bottom" style={s.heroGrad} />
-      <Shade side="left" style={s.heroShade} />
+      <View style={s.heroShades}>
+        <Shade side="bottom" style={s.heroGrad} />
+        <Shade side="left" style={s.heroShade} />
+      </View>
       {sideSrc.length ? <ChainImage sources={sideSrc} style={[s.side, compact && s.sideCompact]} resizeMode="cover" /> : null}
       <View style={[s.heroText, compact && s.heroTextCompact]}>
         {it ? (
@@ -244,7 +289,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
   useEffect(() => {
     if (!inRowsRef.current) setInfo({ item: hero });
   }, [hero]);
-  const list = useRef<FlatList<Row>>(null);
+  const list = useRef<StackHandle>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const artTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // título enfocado (la respuesta del fondo solo se usa si sigue enfocado)
@@ -254,7 +299,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
     if (artTimer.current) clearTimeout(artTimer.current);
   }, []);
 
-  // offset de cada fila (alto fijo por tipo)
+  // dónde empieza cada fila (alto fijo por tipo) y el final
   const offsets = useMemo(() => {
     const out: number[] = [];
     let y = 0;
@@ -262,6 +307,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
       out.push(y);
       y += rowHeight(r);
     }
+    out.push(y);
     return out;
   }, [rows]);
 
@@ -271,7 +317,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
       setInRows(true);
       setFirstRow(i === 0);
       // sin animación: al bajar o subir de fila el salto es inmediato (la animación hacía lenta la navegación)
-      list.current?.scrollToOffset({ offset: offsets[i] || 0, animated: false });
+      list.current?.scrollTo(offsets[i] || 0);
       if (timer.current) clearTimeout(timer.current);
       if (artTimer.current) clearTimeout(artTimer.current);
       focused.current = isItem(x) ? x : null;
@@ -309,7 +355,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
           if (f && !f.backdrop && !known) artTimer.current = setTimeout(() => heroArt(f, a => a && focused.current === f && setInfo({ item: null, title: x.label, plot, feat: withArt(f, a) })), 350);
         }
         else setInfo({ item: null, title: rows[i]?.title || x.label, plot: t('Ver todo el contenido de esta fila.') });
-      }, 400);
+      }, 300);
     },
     [offsets, rows, setInfo],
   );
@@ -320,7 +366,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
     setInRows(false);
     setFirstRow(true);
     setInfo({ item: hero });
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    list.current?.scrollTo(0);
   };
   // Atrás desde las filas (Main): como Android, el contenido vuelve a la portada mientras el menú baja con el foco
   const toHeroRef = useRef(toHero);
@@ -333,9 +379,10 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
   // un partido de «En vivo ahora»: el menú de canales (como en Deportes), no solo la primera coincidencia
   const [liveMenu, setLiveMenu] = useState<LiveCard | null>(null);
   const selectSpecial = useCallback((sp: Special) => (sp.kind === 'live' && sp.live ? setLiveMenu(sp.live) : openSpecial(nav, sp)), [nav]);
-  const renderRow = useCallback(({ item, index }: { item: Row; index: number }) => (
-    <RowView row={item} rowIndex={index} onItem={selectItem} onSpecial={selectSpecial} onFocusRow={onFocusAt} progressOf={progressOf} />
-  ), [selectItem, selectSpecial, onFocusAt, progressOf]);
+  const rowKey = useCallback((i: number) => rows[i].title + i, [rows]);
+  const renderRow = useCallback((i: number) => (
+    <RowView row={rows[i]} rowIndex={i} onItem={selectItem} onSpecial={selectSpecial} onFocusRow={onFocusAt} progressOf={progressOf} />
+  ), [rows, selectItem, selectSpecial, onFocusAt, progressOf]);
 
   if (!ready) return <Spinner label={st.error || t('Cargando el catálogo…')} />;
   if (!rows.length) return <Message text={t('No hay contenido para mostrar.')} />;
@@ -377,17 +424,7 @@ export default function Browse({ section, active = true, back = 0 }: { section: 
         </View>
       ) : null}
       <View style={[s.rowsBox, { top: px(inRows || !hero ? ROWS_IN : ROWS_HERO) }]}>
-        <FlatList
-          ref={list}
-          data={rows}
-          keyExtractor={(r, i) => r.title + i}
-          getItemLayout={(_, i) => ({ length: rowHeight(rows[i]), offset: offsets[i] || 0, index: i })}
-          initialNumToRender={4}
-          windowSize={5}
-          showsVerticalScrollIndicator={false}
-          renderItem={renderRow}
-          contentContainerStyle={{ paddingBottom: px(600) }}
-        />
+        <RowStack ref={list} tops={offsets} pad={px(600)} keyOf={rowKey} row={renderRow} />
       </View>
       {liveMenu ? <LiveMenu c={liveMenu} onClose={() => setLiveMenu(null)} /> : null}
     </View>
@@ -406,12 +443,14 @@ const s = themed(() =>
     // degradados como Roku (izquierda 1500×1080 al 92 %, abajo 1920×520 desde la fila 560) con el color de fondo del
     // tema (el del distribuidor o el original). Con ancho y alto fijos: Vega dibuja las imágenes del paquete a su tamaño
     // real (4 px) si solo se estiran con left/right/top/bottom, y la portada quedaba sin degradado
+    // capa propia (como el fondo y el texto): cambiar el título no vuelve a dibujar el fondo ni los degradados
+    heroShades: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, willChange: 'transform' } as any,
     heroGrad: { position: 'absolute', left: 0, top: px(560), width: px(1920), height: px(520) },
     heroShade: { position: 'absolute', left: 0, top: 0, width: px(1500), height: px(1080), opacity: 0.92 },
     side: { position: 'absolute', right: SIDE, top: px(150), width: px(427), height: px(640), borderRadius: px(8) },
     sideCompact: { top: px(120), width: px(260), height: px(390) },
     // alto fijo: el texto nunca llega a los botones (700) ni a las filas (560 con el foco en ellas)
-    heroText: { position: 'absolute', left: SIDE, top: px(230), width: px(980), height: px(450), overflow: 'hidden' },
+    heroText: { position: 'absolute', left: SIDE, top: px(230), width: px(980), height: px(450), overflow: 'hidden', willChange: 'transform' } as any,
     heroTextCompact: { top: px(140), width: px(1100), height: px(400) },
     heroKind: { color: C.sub, fontSize: px(24), fontWeight: '800', marginBottom: px(8), flexShrink: 0 },
     heroMark: { color: C.red, fontSize: px(44), fontWeight: '900' },

@@ -66,6 +66,9 @@ const media = {
 const memStore = {getItem:async()=>null,setItem:async()=>{},removeItem:async()=>{},getAllKeys:async()=>[],multiGet:async()=>[],multiSet:async()=>{},multiRemove:async()=>{},clear:async()=>{}};
 Module._load = function(request,parent,isMain){
   if(request==='@react-native-async-storage/async-storage'){try{return originalLoad.call(this,request,parent,isMain);}catch{return {default:memStore,...memStore};}}
+  if(/\.(png|jpg)$/.test(request)) return request;
+  if(request==='@amazon-devices/react-native-kepler') return {};
+  if(request==='react-native') return {AppState:{addEventListener:()=>({remove(){}})},Platform:{OS:'web'},Dimensions:{get:()=>({width:1920,height:1080})},StyleSheet:{create:s=>s}};
   if(request==='@amazon-devices/react-native-w3cmedia') return {MediaSource:{isTypeSupported:()=>true}};
   if(request==='../api/media') return media;
   if(request==='../lib/storage') return store;
@@ -78,6 +81,8 @@ Module._load = function(request,parent,isMain){
   if(request==='./livehls') return {LiveHls,disableMp4:()=>{}};
   return originalLoad.call(this,request,parent,isMain);
 };
+// el servidor IPTV de prueba deja que la página lea sus archivos (pageReads)
+globalThis.fetch=async()=>({ok:true,status:206,headers:{get:()=>null},body:null,arrayBuffer:async()=>new ArrayBuffer(1),text:async()=>''});
 const {Playback} = require('../src/player/playback.ts');
 after(()=>{Module._load=originalLoad;if(previousTs)require.extensions['.ts']=previousTs;else delete require.extensions['.ts'];});
 function setup({tracks=[],cached=null}={}){

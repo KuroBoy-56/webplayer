@@ -25,7 +25,10 @@ const TV_UA = /SmartTV|SMART-TV|Smart-TV|HbbTV|Titan ?OS|Tizen|Web0S|webOS|NetCa
 export function onSmartTv(): boolean {
   if (onTvBrowser()) return true;
   try {
-    return TV_UA.test(String(g.navigator?.userAgent || ''));
+    const ua = String(g.navigator?.userAgent || '');
+    // un Android sin pantalla táctil es un televisor o un aparato de TV, aunque su nombre no lo diga (Whale OS y otras
+    // marcas dan solo «Android» y el modelo): se trataba como celular y los canales no abrían
+    return TV_UA.test(ua) || (/Android/i.test(ua) && g.navigator.maxTouchPoints === 0);
   } catch {
     return false;
   }
