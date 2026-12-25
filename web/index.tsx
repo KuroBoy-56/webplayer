@@ -15,8 +15,8 @@ if (!openedByMsx(location.search, document.referrer, navigator.userAgent, locati
     '<p style="position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;background:#141414;color:#fff;font:28px sans-serif;text-align:center">' +
     'MPX Player solo funciona dentro de Media Station X.</p>';
 } else {
-  installDiag();
   installRemote();
+  installDiag();
   installTouch();
   // el id del televisor (Hisense_GetDeviceID) tiene que estar antes del primer check_mac
   initTv().finally(() => {

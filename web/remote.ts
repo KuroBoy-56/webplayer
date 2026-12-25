@@ -19,19 +19,31 @@ export function onRemote(l: Listener): () => void {
 const EVENTS: Record<number, string> = {
   37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'select',
   415: 'play', 19: 'pause', 413: 'pause', 412: 'rewind', 417: 'fastforward',
+  // Samsung y televisores Android (Whale OS, Fire TV, Google TV)
+  10252: 'playpause', 179: 'playpause', 227: 'rewind', 228: 'fastforward',
   33: 'channel_up', 34: 'channel_down', 427: 'channel_up', 428: 'channel_down', 457: 'info',
   // colores: rojo y verde abren el menú de audio y subtítulos (como TOOLS en Samsung)
   403: 'menu', 404: 'menu',
 };
 const BACK = new Set([461, 10009, 27]);
+// una vez por pulsación aunque se sostengan (las flechas, adelantar y cambiar de canal sí se repiten)
+const ONCE = new Set(['select', 'play', 'pause', 'playpause', 'menu', 'info']);
 const ARROWS: Record<number, 'left' | 'up' | 'right' | 'down'> = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
 
 function inText(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
 }
 
-// Atrás que la app ya atendió (keydown): si el navegador igual va hacia atrás, no se cuenta dos veces
-let handledAt = 0;
+// Atrás puede llegar como tecla y además como «página anterior» del navegador, en cualquier orden: cuenta una vez
+let backAt = 0;
+let backBy = '';
+function goBack(by: 'key' | 'history'): void {
+  const now = Date.now();
+  if (by !== backBy && now - backAt < 800) return;
+  backAt = now;
+  backBy = by;
+  pressBack();
+}
 
 // LG, Samsung y otros: en el reproductor la tecla Atrás puede no llegar a la página (o el navegador no deja anularla) y
 // el navegador vuelve a la página anterior, la de Media Station X, que abre la app de nuevo: «se reinicia» y sale a
@@ -45,7 +57,7 @@ function trapHistory(): void {
       try {
         h.pushState({ mpx: 1 }, '');
       } catch {}
-      if (Date.now() - handledAt > 800) pressBack();
+      goBack('history');
     });
   } catch {
     // sin historial
@@ -63,27 +75,50 @@ function step(dir: 'left' | 'up' | 'right' | 'down', repeat: boolean): void {
   move(dir);
 }
 
+// hora de la pulsación (los navegadores viejos dan la hora en que la atienden, en milisegundos desde 1970)
+const stamp = (e: Event) => e.timeStamp || Date.now();
+const DOUBLE = 80; // ms: nadie aprieta dos veces la misma tecla tan rápido; es la misma pulsación que llegó dos veces
+
 export function installRemote(): void {
   keepFocus();
   trapHistory();
+  let last = { code: 0, at: -1e9, first: false };
+  let okAt = -1e9;
+  let clickAt = -1e9;
 
   // en captura: las casillas de texto no se quedan con las flechas
   document.addEventListener('keydown', e => {
-    const el = document.activeElement;
-    const typing = inText(el);
-    const repeat = e.repeat || held === e.keyCode;
-    held = e.keyCode;
-    // Atrás (en una casilla de texto, Borrar sigue borrando)
-    if (BACK.has(e.keyCode) || (e.keyCode === 8 && !typing)) {
+    const code = e.keyCode;
+    const at = stamp(e);
+    const gap = code === last.code ? at - last.at : Infinity;
+    // la misma pulsación por segunda vez (229: letras del teclado del sistema, todas con el mismo número). En los
+    // navegadores viejos, tras una traba, dos pulsaciones de verdad llegan juntas: ahí solo si no se soltó la tecla
+    const twice = code && code !== 229 && last.first && gap < DOUBLE && (held === code || at < 1e12);
+    if (twice || (code === 13 && at - clickAt < 300)) {
       e.preventDefault();
-      handledAt = Date.now();
-      pressBack();
+      e.stopImmediatePropagation();
       return;
     }
-    const type = EVENTS[e.keyCode];
-    if (type) for (const l of listeners.slice()) l({ eventType: type, eventKeyAction: 0 });
-    const dir = ARROWS[e.keyCode];
-    if (!dir) return;
+    const el = document.activeElement;
+    const typing = inText(el);
+    const repeat = e.repeat || (held === code && gap < 250);
+    held = code;
+    last = { code, at, first: !repeat };
+    if (code === 13) okAt = at;
+    // Atrás (en una casilla de texto, Borrar sigue borrando)
+    if (BACK.has(code) || (code === 8 && !typing)) {
+      e.preventDefault();
+      if (!repeat) goBack('key');
+      return;
+    }
+    const type = EVENTS[code];
+    if (type && !(repeat && ONCE.has(type))) for (const l of listeners.slice()) l({ eventType: type, eventKeyAction: 0 });
+    const dir = ARROWS[code];
+    if (!dir) {
+      // que el televisor no pause ni adelante el video también por su cuenta
+      if (type && type !== 'select') e.preventDefault();
+      return;
+    }
     // en una casilla de texto ◀▶ mueven el cursor; se sale por el borde
     if (typing && (dir === 'left' || dir === 'right')) {
       const t = el as HTMLInputElement;
@@ -93,5 +128,20 @@ export function installRemote(): void {
     e.preventDefault();
     step(dir, repeat);
   }, true);
-  document.addEventListener('keyup', () => (held = 0), true);
+  document.addEventListener('keyup', e => {
+    held = 0;
+    if (e.keyCode === 13) okAt = stamp(e);
+  }, true);
+  // Televisores Android: además de la tecla OK, su navegador hace clic en lo que tiene el foco y cada OK contaba dos
+  // veces (un «1» escribía «11»). El clic que viene de un OK no cuenta; el del mouse o el dedo, sí
+  document.addEventListener('click', e => {
+    const at = stamp(e);
+    if (at - okAt > 400) {
+      clickAt = at;
+      return;
+    }
+    if (inText(e.target as Element)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 }
