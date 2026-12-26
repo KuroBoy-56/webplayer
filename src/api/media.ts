@@ -210,8 +210,8 @@ export function fileTracks(url: string, server = false): Promise<Probe> {
   const p = (async () => {
     const have = await knownTracks(url);
     if (have.ok) return have;
-    let read = await probeTracks(url);
-    if (server && !read.headOk) read = (await serverTracks(url)) || read;
+    // server: la página ya lo intentó y no pudo; otro intento suyo ocuparía la conexión que necesita la VPS / VDS
+    const read = (server && (await serverTracks(url))) || (await probeTracks(url));
     if (read.ok) remember(url, read);
     if (read.ok) cloud('tracks.php', 'POST', { u: b64u(url), probe: { container: read.container, audio: read.audio, subs: read.subs } }).catch(() => {});
     return read;

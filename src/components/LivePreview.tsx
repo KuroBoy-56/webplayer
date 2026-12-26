@@ -45,7 +45,7 @@ export default memo(function LivePreview({ channel, active, delay = 2500 }: { ch
     // televisor (LG): su reproductor no abrió el canal o no da imagen en 12 s: el lector de la app (en otros equipos no hace nada)
     let readerUrl = '';
     const toReader = () => {
-      if (alive && c && !c.hasPlayed() && readerUrl) c.liveReader(readerUrl);
+      if (alive && c && !c.hasPlayed() && !c.liveNative() && readerUrl) c.liveReader(readerUrl);
     };
     // OK otra vez: la pantalla grande se queda con este reproductor (sin cerrarlo ni abrir el canal de nuevo), también si
     // todavía conecta: abrir el canal otra vez mientras el servidor sigue contando la conexión de la miniatura puede dar
@@ -138,7 +138,11 @@ export default memo(function LivePreview({ channel, active, delay = 2500 }: { ch
         c.load(url, 0, true);
         // sin imagen en 15 s con audio MP2 / AC-3 que el equipo no decodifica: el canal otra vez solo con el video
         // (como en pantalla grande, Player)
-        reader = setTimeout(toReader, 12000);
+        // (el lector de la app, si va primero y sigue bajando el canal, tiene 12 s más)
+        reader = setTimeout(() => {
+          if (c && c.liveBusy()) reader = setTimeout(toReader, 12000);
+          else toReader();
+        }, 12000);
         retry = setTimeout(() => {
           if (alive && c && !c.hasPlayed()) c.liveRetryTs();
         }, 15000);

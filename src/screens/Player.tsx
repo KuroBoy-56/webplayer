@@ -209,11 +209,14 @@ function PlayerScreen({ params }: { params: PlayParams }) {
   );
 
   // ---------- carga ----------
+  // Continuar viendo: segundo pedido y hora en que empezó a sonar
+  const resumed = useRef({ at: 0, t: 0 });
   const load = useCallback(
     (i: number, resume = 0) => {
       const c = ctl.current;
       if (!c || !ready.current) return;
       loadRev.current++;
+      resumed.current = { at: resume, t: 0 };
       setError('');
       setBuffering(true);
       setPos(0);
@@ -498,6 +501,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (!alive || zapTimer.current) return;
       if (startDog.current) clearTimeout(startDog.current);
       startDog.current = null;
+      if (!resumed.current.t) resumed.current.t = Date.now();
       // ya suena: un aviso que quedó de un paso anterior no se queda encima del video
       setError('');
       setBuffering(false);
@@ -532,6 +536,12 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       const p = c.realPos();
       if (params.kind !== 'live' && (d > 0 ? p < d - 90 && p < d * 0.9 : p < 60)) {
         onError();
+        return;
+      }
+      // Continuar viendo con un segundo guardado que este video no tiene: «terminaba» al abrir y volvía a la ficha (el
+      // botón Continuar parecía no hacer nada). Empieza desde el principio
+      if (resumed.current.at > 0 && (!resumed.current.t || Date.now() - resumed.current.t < 10000)) {
+        load(indexRef.current);
         return;
       }
       save(true);
@@ -741,7 +751,27 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (startDog.current) clearTimeout(startDog.current);
       startDog.current = null;
       if (c.adaptiveFallback()) return;
+      if (c.cutByRead()) {
+        setStatus(t('Reconectando…'));
+        setBuffering(true);
+        return;
+      }
       if (params.kind === 'live') {
+        // Android: el lector de la app no pudo con el canal; el reproductor del equipo, con su plazo
+        if (c.liveNative()) {
+          liveNote.current = '';
+          setStatus(t('Reintentando…'));
+          setBuffering(true);
+          const i = indexRef.current;
+          const revision = loadRev.current;
+          startDog.current = setTimeout(() => {
+            startDog.current = null;
+            if (!alive || indexRef.current !== i || loadRev.current !== revision || !ctl.current || ctl.current.hasPlayed()) return;
+            liveNote.current = 'sin imagen en 20 s';
+            onErrorRef.current();
+          }, 20000);
+          return;
+        }
         // el reproductor rechazó el video convertido por el lector (MP4): el mismo canal otra vez en MPEG-TS
         const before = c.liveDiag();
         if (c.liveRetryTs()) {

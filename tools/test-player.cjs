@@ -56,10 +56,11 @@ class Mkv {
 }
 class PanelHls {static supported(){return true;}}
 let lives = [];
+let tracksAsk=[];
 class LiveHls {static supported(){return true;}static tsSupported(){return true;}constructor(v,url,audio,noAudio,tsOnly){this.url=url;this.tsOnly=tsOnly;this.frozen=false;lives.push(this);}isMp4(){return !this.tsOnly;}otherAudio(){return false;}async start(){return '';}audioLangs(){return [];}diag(){return '';}destroy(){}}
 const media = {
   engineDenied:()=>'',knownNow:()=>probe,knownTracks:async()=>probe||noTracks,
-  fileTracks:async()=>probe||noTracks,
+  fileTracks:async(_u,server)=>{tracksAsk.push(!!server);return probe||noTracks;},
   mediaEngine:async()=>{calls.push('mediaEngine');return {ok:false,error:'Motor de prueba no disponible'};},
 };
 // almacenamiento de Vega (AsyncStorage): en la app de LG no está instalado; en las pruebas basta uno en memoria
@@ -171,6 +172,19 @@ test('LG: el servidor que solo se vio con el lector va directo a él (zapping y 
   c.load('https://lg2.invalid/live/u/p/2.m3u8',0,true);assert.equal(lives.length,2);assert.equal(c.liveReader(),false);
   // otro servidor: primero el reproductor del televisor
   c.load('https://lg3.invalid/live/u/p/1.m3u8',0,true);assert.equal(lives.length,2);assert.equal(video.src,'https://lg3.invalid/live/u/p/1.m3u8');await c.destroy();
+});
+test('Android: el canal va primero por el lector de la app; si no puede, por el reproductor del equipo (y no vuelve a probar ese servidor)',async()=>{
+  lives=[];const {c,video}=setup();tvVideo(video,true);video.hlsByParts=true;
+  c.load('https://an1.invalid/live/u/p/1.m3u8',0,true);assert.equal(lives.length,1);
+  assert.equal(c.liveNative(),true);assert.equal(video.src,'https://an1.invalid/live/u/p/1.m3u8');assert.equal(c.liveNative(),false);
+  // ya se veía: un corte no lo cambia de reproductor
+  c.load('https://an2.invalid/live/u/p/1.m3u8',0,true);c.onPlaying();assert.equal(c.liveNative(),false);await c.destroy();
+});
+test('televisor: los idiomas se piden al servidor solo al abrir el menú; si por eso se corta el video, se reabre donde iba',async()=>{
+  const {c,video}=setup();tvVideo(video,true);video.hlsByParts=true;tracksAsk=[];
+  c.load('https://an3.invalid/movie/u/p/1.mp4',0,false);await tick();c.onPlaying();await new Promise(r=>setTimeout(r,250));
+  assert.ok(tracksAsk.every(x=>!x),'sin servidor al abrir');assert.equal(c.cutByRead(),false);
+  c.wantTracks();await tick();assert.equal(tracksAsk[tracksAsk.length-1],true);assert.equal(c.cutByRead(),true);assert.equal(c.cutByRead(),false);await c.destroy();
 });
 test('Vega: liveReader no hace nada (los canales ya van por el lector)',async()=>{
   lives=[];const {c}=setup();c.load('https://fixture.invalid/canal.m3u8',0,true);assert.equal(lives.length,1);assert.equal(c.liveReader(),false);assert.equal(lives.length,1);await c.destroy();

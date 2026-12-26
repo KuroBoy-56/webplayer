@@ -301,6 +301,7 @@ const en = {
   "{a} de {b}": "{a} of {b}",
   "{n} días": "{n} days",
   "{n} horas": "{n} hours",
+  "Buscando los idiomas de este video…": "Looking for the languages of this video…",
   "{n} idiomas de audio en este video: pulsa ▼ para cambiar": "{n} audio languages in this video: press ▼ to change",
   "{n} minutos": "{n} minutes",
   "{n} temporadas": "{n} seasons",

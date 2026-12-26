@@ -302,6 +302,7 @@ const fr: Record<Key, string> = {
   "{a} de {b}": "{a} sur {b}",
   "{n} días": "{n} jours",
   "{n} horas": "{n} heures",
+  "Buscando los idiomas de este video…": "Recherche des langues de cette vidéo…",
   "{n} idiomas de audio en este video: pulsa ▼ para cambiar": "{n} langues audio dans cette vidéo : appuyez sur ▼ pour changer",
   "{n} minutos": "{n} minutes",
   "{n} temporadas": "{n} saisons",

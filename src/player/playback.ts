@@ -130,6 +130,8 @@ function setPanelRoute(url: string, r: 'p' | 'v' | ''): void {
 // en esta sesión sus canales van directo al lector (sin esperar otra vez al del televisor al cambiar de canal ni al
 // reconectar)
 const readerHosts = new Set<string>();
+// Android: servidores que no dejan leer la lista del canal desde la página (CORS): sus canales van directo a su reproductor
+const noReaderHosts = new Set<string>();
 const hostOf = (u: string) => (u.match(/^https?:\/\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';
 
 // ¿el servidor IPTV deja que la página lea el archivo (CORS)? Casi ninguno: ahí el lector de la app nunca puede y
@@ -206,6 +208,12 @@ export class Playback {
   private liveFrozen = 0;
   // televisor: este canal ya se probó con el lector de la app (después de su propio reproductor)
   private liveReaderTried = false;
+  // Android: el canal se abrió primero con el lector de la app; si no puede, sigue el reproductor del equipo
+  private liveAuto = false;
+  // los idiomas de este archivo ya se pidieron una vez a la VPS / VDS
+  private serverAsked = false;
+  // el servidor (VPS / VDS) lee los idiomas con el video abierto: si por eso el servidor IPTV corta el video, se reabre
+  private readUntil = 0;
   // televisor: el idioma que el lector de la app está preparando (aviso al empezar a sonar con él)
   private switchNote = '';
   // el archivo es un MKV aunque la dirección diga .mp4 (pasa en servidores IPTV): lo lee el lector de MKV
@@ -295,6 +303,7 @@ export class Playback {
       this.langNoticed = false;
       this.langTries = 0;
       this.langChecked = false;
+      this.serverAsked = false;
       this.panelPlain = false;
       this.plainTried = false;
       this.panelVideo = false;
@@ -310,6 +319,8 @@ export class Playback {
     this.liveNoAudio = false;
     this.liveFrozen = 0;
     this.liveReaderTried = false;
+    this.liveAuto = false;
+    this.readUntil = 0;
     this.mp4Audio = -1;
     this.mp4Index = null;
     this.mkvIndex = null;
@@ -344,7 +355,7 @@ export class Playback {
     this.direct(resume);
     // los idiomas del archivo se leen a los 1,5 s de abrirlo (antes 3 s), o apenas suena (onPlaying), lo que llegue antes
     // MP4 y MKV: el lector propio ya trae las pistas (leer la cabecera aparte competía con el video al abrir)
-    if (!/\.(m3u8|mpd)(\?|$)/i.test(url) && (this.tvNative() || !/\.(mp4|m4v|mov|mkv)(\?|$)/i.test(url))) this.langWatch(1500);
+    if (!/\.(m3u8|mpd)(\?|$)/i.test(url) && (this.tvNative() || !/\.(mp4|m4v|mov|mkv)(\?|$)/i.test(url)) && !this.onAndroid()) this.langWatch(1500);
   }
 
   // canal en vivo por HLS con el lector propio
@@ -357,8 +368,22 @@ export class Playback {
     h.onStalls = () => g === this.gen && this.liveHls === h && this.hooks.liveStalls?.(h.diag());
     // empieza a sonar el lector cuando tiene 2 segmentos (con margen), no antes
     h.start().then(err => {
-      if (err && g === this.gen && this.liveHls === h) this.hooks.liveFailed?.(err);
+      if (!err || g !== this.gen || this.liveHls !== h) return;
+      if (this.liveAuto) noReaderHosts.add(hostOf(url));
+      if (!this.liveNative()) this.hooks.liveFailed?.(err);
     });
+  }
+
+  // Android: el lector de la app no pudo con el canal (el servidor no deja leerlo desde la página, un audio que no
+  // decodifica…): el mismo canal con el reproductor del equipo. false = no es ese caso o ya se veía
+  liveNative(): boolean {
+    if (!this.live || !this.liveAuto || this.played) return false;
+    this.liveAuto = false;
+    this.liveHls?.destroy();
+    this.liveHls = null;
+    this.v.src = this.url;
+    this.v.play();
+    return true;
   }
 
   // el lector del canal pausó a propósito para juntar margen (Player muestra «cargando», no «en pausa»)
@@ -438,8 +463,15 @@ export class Playback {
     // de Vega, que deja micro-huecos entre segmentos (los cortes de 1.0.20-1.0.25). Shaka queda para HLS/DASH de
     // películas y series, y para canales si el equipo no tiene MSE para el lector propio.
     // el televisor (LG) abre los canales HLS con su propio reproductor (como siempre en webOS)
-    const readerFirst = this.live && this.tvLivePlayer() && readerHosts.has(hostOf(this.url));
-    if (readerFirst) this.liveReaderTried = true;
+    // Android (Whale OS, Google TV…): primero el lector de la app, por MSE como las películas convertidas; su reproductor de
+    // HLS puede quedar en negro sin avisar
+    const host = hostOf(this.url);
+    const readerFirst =
+      this.live && /\.m3u8(\?|$)/i.test(this.url) && LiveHls.supported() && this.tvLivePlayer() && (readerHosts.has(host) || (this.onAndroid() && !noReaderHosts.has(host)));
+    if (readerFirst) {
+      this.liveReaderTried = true;
+      this.liveAuto = this.onAndroid();
+    }
     if (this.live && /\.m3u8(\?|$)/i.test(this.url) && (!this.tvLivePlayer() || readerFirst) && LiveHls.supported()) {
       this.openLive(this.url);
       return;
@@ -613,6 +645,10 @@ export class Playback {
   // el reproductor es el del televisor (LG webOS): abre MP4 / MKV / HLS solo
   private tvNative(): boolean {
     return !!(this.v as any).nativeFiles;
+  }
+
+  private onAndroid(): boolean {
+    return !!(this.v as any).hlsByParts;
   }
 
   // canales con el reproductor por hardware del televisor (no en el simulador de LG: ahí el lector de la app)
@@ -1023,11 +1059,32 @@ export class Playback {
     this.langBusy = true;
     this.langTries++;
     const g = this.gen;
-    // por la VPS / VDS con el video sonando; en una línea de una sola conexión, solo cuando se pide (el servidor IPTV
-    // podría cortar el video un momento)
-    fileTracks(this.url, this.tvNative() && (ask || !oneConnection())).then(p => {
+    // por la VPS / VDS solo cuando se pide (menú de audio): muchos servidores IPTV cortan el video del televisor y lo
+    // bloquean unos segundos cuando la línea entra desde otra IP, y una película nueva no llegaba a empezar
+    const viaServer = ask && this.tvNative() && !this.serverAsked;
+    let free = Promise.resolve();
+    if (viaServer) {
+      this.serverAsked = true;
+      this.readUntil = Infinity;
+      this.hooks.toast(t('Buscando los idiomas de este video…'));
+      if (oneConnection() && this.played) {
+        // línea de una sola conexión: el servidor no puede leer mientras el televisor la ocupa; se suelta y se reabre después
+        this.readUntil = 0;
+        this.wantAt = this.remuxFrom = Math.floor(this.realPos());
+        this.release();
+        this.hooks.status(t('Buscando los idiomas de este video…'));
+        // el servidor IPTV tarda unos segundos en descontar la conexión
+        free = new Promise(res => setTimeout(res, 3000));
+      }
+    }
+    free.then(() => fileTracks(this.url, viaServer)).then(p => {
       if (g !== this.gen) return;
       this.langBusy = false;
+      if (viaServer) {
+        const cut = this.readUntil === 0;
+        this.readUntil = cut ? 0 : Date.now() + 15000;
+        if (cut) this.reopen();
+      }
       if (p.ok) {
         this.probe = p;
         if (!this.audioKey) this.audioApplied = false;
@@ -1041,9 +1098,26 @@ export class Playback {
       // el archivo contestó y no es MKV ni MP4 (AVI, TS): no hay pistas que leer
       if (p.headOk && !p.container) return;
       // televisor: la página no puede leer este servidor (CORS); insistir solo gasta conexiones de la línea
-      if (this.tvNative() && (ask || this.langTries >= 2)) return;
+      if (this.tvNative() && (ask || this.onAndroid() || this.langTries >= 2)) return;
       this.langWatch([3000, 6000, 10000][this.langTries - 1] ?? 15000);
     });
+  }
+
+  // el servidor IPTV cortó el video porque la VPS / VDS estaba leyendo los idiomas: se vuelve a abrir donde iba (cuando
+  // termine de leer). false = el error es por otra cosa
+  cutByRead(): boolean {
+    if (this.live || this.remux || Date.now() > this.readUntil) return false;
+    this.readUntil = 0;
+    this.wantAt = this.realPos();
+    if (!this.langBusy) this.reopen();
+    return true;
+  }
+
+  private reopen(): void {
+    const g = this.gen;
+    const at = this.wantAt;
+    this.played = false;
+    setTimeout(() => g === this.gen && !this.remux && this.direct(at), 3000);
   }
 
   // error del reproductor: si el audio del archivo no lo decodifica el equipo, lo prepara el panel

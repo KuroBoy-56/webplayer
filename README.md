@@ -8,6 +8,10 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.7.7:** **canales, películas nuevas y el botón «Continuar» en televisores Android (Whale OS y otros)**.
+  - **Canales:** en Android van primero por el lector de la app (MSE, el mismo camino de las películas convertidas), y la miniatura pasa a pantalla grande sin abrir el canal otra vez. Si el servidor IPTV no deja leer la lista desde la página (CORS), en un segundo pasa solo al reproductor del equipo y ese servidor se recuerda en la sesión. Siempre del televisor al servidor IPTV, nunca por el hosting ni la VPS.
+  - **Películas y episodios nuevos no empezaban (fallo de la 1.7.6):** la VPS / VDS leía los idiomas mientras el televisor abría el video y muchos servidores IPTV cortaban al televisor. Ahora se leen solo al abrir el menú de audio (▼), una vez por video; si el servidor corta el video por eso, se vuelve a abrir donde iba. En líneas de una sola conexión el televisor suelta el video unos segundos para que la VPS / VDS pueda leer.
+  - **«Continuar» parecía no hacer nada:** si el segundo guardado quedaba fuera de lo que dura el video, el reproductor «terminaba» al abrir y volvía a la ficha. Ahora empieza desde el principio.
 - **1.7.6:** **idiomas, «no compatible», Continuar viendo y canales en negro en televisores Android (Whale OS y otros)**.
   - **Idiomas de audio y subtítulos:** el navegador de Android no dice qué pistas trae un video y la página no puede leer el archivo del servidor IPTV (sin CORS). La app lee solo la cabecera del archivo por la VPS / VDS de la línea (`api/media_msx.php?do=link`, o `media_web.php` con un panel sin actualizar) y la guarda en `tracks.php` para todos. En líneas de una sola conexión, solo al abrir el menú. **Nunca un canal en vivo.**
   - **«No compatible con el dispositivo»:** cuando el panel decía que no a convertir el *video* (apagado en Guía EPG), la app dejaba también el audio y los subtítulos como no compatibles. Ahora son independientes.
