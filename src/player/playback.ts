@@ -1005,18 +1005,27 @@ export class Playback {
     this.hooks.toast(t('{n} idiomas de audio en este video: pulsa ▼ para cambiar', { n }));
   }
 
+  // se abrió el menú de audio y todavía no se sabe qué pistas trae el archivo: se leen ahora
+  wantTracks(): void {
+    if (this.live || this.probe?.ok || this.audioItems().length > 1 || this.shaka || (this.mse && !this.mp4Url)) return;
+    this.langCheck(true);
+  }
+
   // cuántos audios hay; si nadie lo sabe y el reproductor informa uno solo, se lee la cabecera del archivo ya (con el
   // video abierto, aunque todavía cargue) y se repite a los 3, 6 y 10 s y después cada 15 s hasta que salgan
-  private langCheck(): void {
+  // ask: el usuario abrió el menú de audio
+  private langCheck(ask = false): void {
     if (this.live || this.langBusy) return;
     this.langChecked = true;
     this.langNotice();
     if (this.shaka || (this.mse && !this.mp4Url)) return;
-    if (this.langNoticed || this.probe?.ok || this.remux) return;
+    if (this.langNoticed || this.probe?.ok || (this.remux && !ask)) return;
     this.langBusy = true;
     this.langTries++;
     const g = this.gen;
-    fileTracks(this.url).then(p => {
+    // por la VPS / VDS con el video sonando; en una línea de una sola conexión, solo cuando se pide (el servidor IPTV
+    // podría cortar el video un momento)
+    fileTracks(this.url, this.tvNative() && (ask || !oneConnection())).then(p => {
       if (g !== this.gen) return;
       this.langBusy = false;
       if (p.ok) {
@@ -1032,7 +1041,7 @@ export class Playback {
       // el archivo contestó y no es MKV ni MP4 (AVI, TS): no hay pistas que leer
       if (p.headOk && !p.container) return;
       // televisor: la página no puede leer este servidor (CORS); insistir solo gasta conexiones de la línea
-      if (this.tvNative() && this.langTries >= 2) return;
+      if (this.tvNative() && (ask || this.langTries >= 2)) return;
       this.langWatch([3000, 6000, 10000][this.langTries - 1] ?? 15000);
     });
   }

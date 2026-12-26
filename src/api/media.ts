@@ -184,13 +184,34 @@ export function warmTracks(url: string): void {
 
 // idiomas de audio y subtítulos del archivo: primero lo ya sabido; si no, se leen de la cabecera del archivo (con el
 // video ya abierto) y se le dejan al panel para los demás equipos.
-export function fileTracks(url: string): Promise<Probe> {
+//
+// server: el navegador del televisor no puede leer el archivo (el servidor IPTV no da permiso CORS) y su reproductor no
+// dice qué pistas trae (Android: Whale OS, Google TV…): esa misma cabecera (256 KB, hasta 4 MB del índice de un MP4) la
+// pasa la VPS / VDS de la línea, nunca el hosting del panel. Una vez por video: queda guardada en tracks.php para todos
+async function serverTracks(url: string): Promise<Probe | null> {
+  const token = await cloudToken();
+  if (!token) return null;
+  // media_web.php: un panel sin actualizar solo da el enlace por ahí
+  for (const f of [FILE, 'media_web.php']) {
+    const r = await panel(f, 'GET', '', '', '?do=link&token=' + encodeURIComponent(token) + '&u=' + b64u(url));
+    const link = str(json(r)?.url);
+    if (!link) continue;
+    const p = await probeTracks(link);
+    if (p.headOk || !/^https:/i.test(link)) return p;
+    // su certificado no le gustó al televisor: la misma máquina por http (solo desde una página http)
+    return (globalThis as any).location?.protocol === 'http:' ? probeTracks(link.replace(/^https:/i, 'http:')) : p;
+  }
+  return null;
+}
+
+export function fileTracks(url: string, server = false): Promise<Probe> {
   const hit = known.get(url);
   if (hit) return hit;
   const p = (async () => {
     const have = await knownTracks(url);
     if (have.ok) return have;
-    const read = await probeTracks(url);
+    let read = await probeTracks(url);
+    if (server && !read.headOk) read = (await serverTracks(url)) || read;
     if (read.ok) remember(url, read);
     if (read.ok) cloud('tracks.php', 'POST', { u: b64u(url), probe: { container: read.container, audio: read.audio, subs: read.subs } }).catch(() => {});
     return read;

@@ -197,6 +197,43 @@ function unpark(): void {
   parkBox.style.cssText = 'display:none';
 }
 
+// ---------- «playing» de verdad en los navegadores de Android ----------
+//
+// En Android el HLS (canales y lo que prepara la VPS / VDS) lo abre el reproductor del sistema, y el navegador avisa
+// «playing» apenas se lo entrega, sin esperar imagen ni saber si va a abrir. La app lo creía: quitaba «Conectando…» y sus
+// plazos, el canal quedaba en negro y nunca se probaba otra forma. Aquí ese aviso se guarda hasta que el tiempo avanza y
+// hay imagen (o 4 s de sonido, en las radios), y entonces sale.
+export function honestPlaying(v: any): void {
+  let from = -1; // segundo en que se avisó antes de tiempo; -1 = nada pendiente
+  let ok = false;
+  const reset = () => {
+    from = -1;
+    ok = false;
+  };
+  const isHls = () => {
+    const u = String(v.currentSrc || v.src || '');
+    return /\.m3u8(\?|$)/i.test(u) || /[?&]do=hls(&|$)/i.test(u);
+  };
+  v.addEventListener('loadstart', reset);
+  v.addEventListener('emptied', reset);
+  v.addEventListener('playing', (e: any) => {
+    if (ok || !isHls()) return;
+    e.stopImmediatePropagation();
+    if (from < 0) from = v.currentTime || 0;
+  });
+  const check = (opened: boolean) => {
+    if (ok || from < 0 || v.paused) return;
+    const ran = (v.currentTime || 0) - from;
+    if (!(v.videoWidth > 0 && (opened || ran > 0.2)) && ran < 4) return;
+    ok = true;
+    v.dispatchEvent(new Event('playing'));
+  };
+  v.addEventListener('timeupdate', () => check(false));
+  // ya sabe el tamaño de la imagen: abrió, aunque ese equipo no informe el tiempo del canal
+  v.addEventListener('resize', () => setTimeout(() => check(true), 3000));
+}
+const onAndroid = () => /Android/i.test(String(g.navigator?.userAgent || ''));
+
 const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 function htmlPlayer(): VideoPlayer {
@@ -206,6 +243,9 @@ function htmlPlayer(): VideoPlayer {
   v.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;background:#000';
   // HLS del motor del panel: el televisor lo abre directo (src/player/hls.ts)
   Object.defineProperty(v, 'nativeHls', { value: hlsByItself(v) });
+  // Android: su reproductor de HLS trata la lista que crece (la conversión en marcha) como un canal en vivo y empieza por el
+  // final, no donde quedó; la app se la entrega por partes (src/player/hls.ts) y él queda para lo que así no se pueda (HEVC)
+  Object.defineProperty(v, 'hlsByParts', { value: onAndroid() && !onTvBrowser() });
   // en el televisor, MP4 / MKV / MOV los abre su reproductor: src/player/playback.ts no usa los lectores propios de Vega
   // salvo para cambiar de audio o subtítulos si el televisor no puede (y si el servidor lo permite)
   Object.defineProperty(v, 'nativeFiles', { value: onTv() });
@@ -213,6 +253,8 @@ function htmlPlayer(): VideoPlayer {
   Object.defineProperty(v, 'nativeLive', { value: onTv() || (!!g.MediaSource && hlsByItself(v)) });
   // los navegadores de Android muestran un dibujo gris de «play», pixelado, hasta que llega el video: va uno transparente
   if (!onTvBrowser() && !/Web0S|webOS|Tizen/i.test(String(g.navigator?.userAgent || ''))) v.poster = CLEAR;
+  // primero que nadie: los demás escuchan «playing» después
+  if (onAndroid() && !onTvBrowser()) honestPlaying(v);
   if (otherTv()) typedSource(v);
   // suelta el video y su conexión con el servidor IPTV sin quitarlo de la pantalla
   const release = () => {

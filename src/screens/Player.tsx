@@ -227,7 +227,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
       if (startDog.current) clearTimeout(startDog.current);
       startDog.current = null;
       liveWait.current = false;
-      // 20 s para empezar a sonar (15 s en Continuar viendo; 25 s en los canales: la app baja la lista y los primeros
+      // 20 s para empezar a sonar (15 s en Continuar viendo, 30 s si lo abre el reproductor del televisor, que busca solo el
+      // segundo guardado y tarda más; 25 s en los canales: la app baja la lista y los primeros
       // segmentos); con el panel, sus propios plazos
       startDog.current = setTimeout(() => {
         startDog.current = null;
@@ -313,7 +314,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
           return;
         }
         onErrorRef.current();
-      }, live ? (tvLive() ? 12000 : 25000) : resume > 0 ? 15000 : 20000);
+      }, live ? (tvLive() ? 12000 : 25000) : resume > 0 && !(video.current as any)?.nativeFiles ? 15000 : resume > 0 ? 30000 : 20000);
     },
     [urlFor, live],
   );
@@ -476,7 +477,10 @@ function PlayerScreen({ params }: { params: PlayParams }) {
 
     const onMeta = () => c.onMeta();
     const onTime = () => {
+      const before = c.hasPlayed();
       c.onTime();
+      // Continuar viendo llegó al segundo guardado: fuera el «Preparando…» y los plazos (antes quedaba encima del video)
+      if (!before && c.hasPlayed()) onPlaying();
       const now = Date.now();
       if (now - lastUi.current < 1000) return;
       lastUi.current = now;
@@ -581,7 +585,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
         vs.checked = true;
         setStatus(t('Cargando…'));
         streamCheck(urlFor(i), getState().session!, params.kind === 'movie' ? e.id : '', true).then(r => {
-          if (!alive || indexRef.current !== i) return;
+          // mientras el servidor contestaba, el video empezó solo: se queda como está
+          if (!alive || indexRef.current !== i || c.hasPlayed()) return;
           vs.srv = r.code;
           if (r.status !== undefined) vs.acct = ' cuenta=' + r.status + ' conexiones=' + r.active + '/' + r.max;
           vs.inUse = r.code >= 400 && !!r.max && (r.active || 0) >= r.max;
@@ -626,7 +631,8 @@ function PlayerScreen({ params }: { params: PlayParams }) {
           vs.stage = 1;
           setStatus(t('Preparando desde donde quedó…'));
           setTimeout(() => {
-            if (!alive) return;
+            // ya suena donde quedó (el televisor tardó): no se le quita el video
+            if (!alive || indexRef.current !== i || c.hasPlayed()) return;
             c.panelOpen(at).then(ok => !ok && alive && onErrorRef.current());
             // el panel tampoco empieza a sonar en 60 s (antes quedaba en «Preparando desde donde quedó…» sin fin): se
             // deja y sigue el último paso (otra vez directo en el segundo guardado; si no, el aviso)
@@ -642,7 +648,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
           // el panel no pudo (o no está): otra vez directo en el segundo guardado 10 s después
           vs.stage = 2;
           setStatus(t('Preparando desde donde quedó…'));
-          setTimeout(() => alive && load(i, at), 10000);
+          setTimeout(() => alive && indexRef.current === i && !c.hasPlayed() && load(i, at), 10000);
           return true;
         }
         failVod(failText());
@@ -1089,6 +1095,7 @@ function PlayerScreen({ params }: { params: PlayParams }) {
     setMenuMode(mode);
     setControlsFocused(false);
     showMenu(ctl.current.menu());
+    ctl.current.wantTracks();
   };
 
   const chanRef = useRef(channel);

@@ -46,7 +46,16 @@ export class PanelHls {
 
   // el reproductor abre HLS directo (<video> de webOS)
   private get native(): boolean {
-    return !!(this.v as any).nativeHls;
+    return !!(this.v as any).nativeHls && (!this.byParts || this.partsFailed);
+  }
+  // televisores Android: por partes (MSE) si el equipo puede; partsFailed: este video no (HEVC…), lo abre su reproductor
+  private partsFailed = false;
+  private get byParts(): boolean {
+    try {
+      return !!(this.v as any).hlsByParts && MediaSource.isTypeSupported('video/mp4; codecs="avc1.640028,mp4a.40.2"');
+    } catch {
+      return false;
+    }
   }
 
   // ¿el equipo abre HLS solo o acepta MPEG-TS por MSE?
@@ -192,8 +201,9 @@ export class PanelHls {
     this.listUrl = r.ok && r.url ? r.url : this.panelUrl;
     if (!r.ok) {
       const msg = engineError(r.body, r.code ? t('No compatible con el dispositivo') : t('No se pudo conectar con el panel.'));
-      // sin permiso o sin ffmpeg: no se le vuelve a pedir nada al motor en esta línea
-      if (r.code === 503 || r.code === 501) markDenied(msg);
+      // sin permiso o sin ffmpeg: no se le vuelve a pedir nada al motor en esta línea. El «no» a convertir el video (v=1,
+      // apagado en Guía EPG) es solo de eso: antes dejaba también el audio y los subtítulos como «no compatible»
+      if ((r.code === 503 || r.code === 501) && !/[?&]v=1(&|$)/.test(this.panelUrl)) markDenied(msg);
       return msg;
     }
     const segs: Seg[] = [];
@@ -364,7 +374,8 @@ export class PanelHls {
             }
             return;
           }
-          await sleep(3000);
+          // con poco por delante se vuelve a mirar la lista antes, para no quedarse sin video al empezar
+          await sleep(this.bufEnd() - (this.v.currentTime || 0) < 12 ? 1000 : 3000);
           if (this.alive) await this.refresh(20000);
           continue;
         }
@@ -382,6 +393,15 @@ export class PanelHls {
         await this.trim();
         if (g !== this.gen) continue;
         if (!(await this.deliver(data))) {
+          if (this.byParts && !this.sb && !this.partsFailed) {
+            this.partsFailed = true;
+            if (this.gapTimer) clearInterval(this.gapTimer);
+            this.gapTimer = null;
+            this.v.src = this.listUrl;
+            void this.v.play();
+            this.watch();
+            return;
+          }
           if (this.mp4) mp4Off = true;
           this.onError(t('El reproductor no aceptó el audio del panel'));
           return;

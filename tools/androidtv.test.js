@@ -6,7 +6,7 @@ const esbuild = require('esbuild');
 
 const root = path.join(__dirname, '..');
 const code = esbuild.buildSync({
-  stdin: { contents: "export { VideoPlayer } from './web/shims/w3cmedia'; export { onSmartTv } from './src/lib/platform';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { VideoPlayer, honestPlaying } from './web/shims/w3cmedia'; export { onSmartTv } from './src/lib/platform';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'cjs', platform: 'node', write: false, jsx: 'automatic', logLevel: 'error', external: ['react', 'react-native-web', 'react-dom'],
 }).outputFiles[0].text;
 
@@ -21,6 +21,7 @@ function on({ ua, touch, hls, mse = true, hisense = false }) {
   const mod = { exports: {} };
   const React = new Proxy({}, { get: () => () => null });
   new Function('module', 'exports', 'require', 'globalThis', 'document', 'navigator', code)(mod, mod.exports, () => React, g, g.document, g.navigator);
+  on.honestPlaying = mod.exports.honestPlaying;
   const v = new mod.exports.VideoPlayer();
   return { tv: mod.exports.onSmartTv(), live: v.nativeLive, files: v.nativeFiles, poster: !!v.poster };
 }
@@ -40,4 +41,37 @@ test('LG, Samsung y Hisense: igual que antes, sin imagen de espera', () => {
   const lg = on({ ua: 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/79.0 WebAppManager', touch: 0, hls: true });
   assert.deepEqual(lg, { tv: true, live: true, files: true, poster: false });
   assert.equal(on({ ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36', touch: 0, hls: true }).poster, false);
+});
+
+test('canal en Android: «playing» sin imagen no cuenta; sale cuando el tiempo avanza con imagen, una vez', () => {
+  on({ ua: WV('MT9256'), touch: 0, hls: true });
+  const make = src => Object.assign(new EventTarget(), { currentSrc: src, currentTime: 0, videoWidth: 0, paused: false });
+  const v = make('http://iptv/live/u/p/1.m3u8');
+  on.honestPlaying(v);
+  let n = 0;
+  v.addEventListener('playing', () => n++);
+  const ev = t => v.dispatchEvent(new Event(t));
+  ev('playing');
+  ev('timeupdate');
+  assert.equal(n, 0);
+  v.currentTime = 1; // el tiempo corre sin imagen
+  ev('timeupdate');
+  assert.equal(n, 0);
+  v.videoWidth = 1280;
+  ev('timeupdate');
+  ev('timeupdate');
+  assert.equal(n, 1);
+  ev('playing'); // tras una espera, el aviso pasa normal
+  assert.equal(n, 2);
+  ev('loadstart'); // otro canal
+  v.videoWidth = 0;
+  ev('playing');
+  assert.equal(n, 2);
+  // una película (no es HLS) avisa como siempre
+  const f = make('http://iptv/movie/u/p/1.mp4');
+  on.honestPlaying(f);
+  let m = 0;
+  f.addEventListener('playing', () => m++);
+  f.dispatchEvent(new Event('playing'));
+  assert.equal(m, 1);
 });

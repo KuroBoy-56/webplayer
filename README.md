@@ -8,6 +8,11 @@ se trae aquí con un `git merge`.
 
 ## Cambios
 
+- **1.7.6:** **idiomas, «no compatible», Continuar viendo y canales en negro en televisores Android (Whale OS y otros)**.
+  - **Idiomas de audio y subtítulos:** el navegador de Android no dice qué pistas trae un video y la página no puede leer el archivo del servidor IPTV (sin CORS). La app lee solo la cabecera del archivo por la VPS / VDS de la línea (`api/media_msx.php?do=link`, o `media_web.php` con un panel sin actualizar) y la guarda en `tracks.php` para todos. En líneas de una sola conexión, solo al abrir el menú. **Nunca un canal en vivo.**
+  - **«No compatible con el dispositivo»:** cuando el panel decía que no a convertir el *video* (apagado en Guía EPG), la app dejaba también el audio y los subtítulos como no compatibles. Ahora son independientes.
+  - **Continuar viendo:** «Preparando desde donde quedó…» ya no queda encima de un video que suena, ni se le quita el video para pedirlo al panel. Lo que prepara la VPS / VDS se entrega por partes (MSE): el reproductor de Android lo trataba como un canal en vivo y empezaba por el final.
+  - **Canales:** Android avisa «reproduciendo» sin tener imagen; la app lo creía y se quedaba en negro. Ahora espera a que haya imagen (`honestPlaying`, `web/shims/w3cmedia.tsx`) y, si no llega, prueba las otras formas y manda el motivo al panel.
 - **1.7.5:** **Inicio, Películas y Series responden al momento** y **canales en vivo en televisores Android (Whale OS y otros)**.
   - **Movimiento:** las filas ya no son listas de React Native. `src/components/Rail.tsx` tiene la fila (`Rail`) y la columna de filas (`RowStack`): cada carátula es HTML simple con su foco en CSS, solo existen las que se ven y las de al lado, y se deslizan con `transform` (lo mueve el chip de video). Las 2 filas de arriba y las 2 de abajo quedan armadas antes de llegar. Con pantalla táctil se desplazan con el dedo como antes. Si el equipo no llega a 25 cuadros por segundo, se mueven sin animación.
   - **Foco:** la carátula enfocada queda siempre entera a la vista. Antes podía quedar casi fuera de la pantalla y la flecha parecía perdida (`revealAt`).
