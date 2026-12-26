@@ -6,7 +6,7 @@ import { read, readJson, remove, write, writeJson } from './storage';
 import { Key, t } from './i18n';
 import { str } from './util';
 
-export const APP_ID = 'msx'; // Media Station X (el panel la habilita por distribuidor)
+export const APP_ID = 'whale'; // Whale OS (el panel la habilita por distribuidor; la misma casilla que el APK)
 export const APP_NAME = 'MPX Player';
 // sin respuesta del panel se sigue con la marca guardada hasta 72 h
 export const OFFLINE_GRACE = 72 * 3600;

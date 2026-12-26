@@ -5,7 +5,7 @@ import { dnsChoice, viaDns } from './securedns';
 // url: la dirección final (el panel redirige a la VPS / VDS)
 export type HttpResult = { code: number; body: string; ok: boolean; url?: string };
 
-export const UA = 'MPXStation/1.0 (Media Station X)';
+export const UA = 'MPXWhale/1.0 (Whale OS web)';
 
 // noDns: el panel no usa el botón DNS (va por su dominio con el DNS de la red: con cualquier DNS da la misma IP)
 type HttpOpts = { method?: string; body?: string; type?: string; timeout?: number; signal?: AbortSignal; noDns?: boolean };

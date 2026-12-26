@@ -19,7 +19,6 @@ import { useNav } from '../nav';
 import { deviceId, loadCatalog, loadCloud, logoutByHand, refreshCatalog, reloadCatalog, resetTenant, showNotice, useAppState } from '../state';
 import { C, px, SIDE, themed } from '../theme';
 import { APP_VERSION } from '../version';
-import { closeMsxParam, fromMsx } from '../lib/msx';
 import { cloudAlerts, FavLeague, leagueChoices, liveLeagues, liveLeaguesText, liveSport, liveSportName, liveTvOn, platformCards, savePrefs, setLiveLeagues, setLiveSport, setPlatformCards } from '../data/liveTv';
 import { fetchSports, localSports } from '../data/sportsPanel';
 import { features } from '../lib/tenant';
@@ -357,11 +356,9 @@ export default function Account() {
           nav.reset({ name: 'login' });
         }}
       />
-      {/* abierta desde Media Station X: volver a su panel Start Parameter (Reset la quita del inicio de MSX) */}
-      {fromMsx() ? <Setting label={t('Cerrar parámetro')} value={t('Volver al menú de Media Station X')} onPress={closeMsxParam} /> : null}
       {/* Acerca de: los términos y condiciones de MPX Player (solo un reproductor, sin contenido propio) */}
       <Setting label={t('Acerca de')} value={t('Términos y condiciones')} onPress={() => setAboutOpen(true)} />
-      <Text style={s.ver}>{t('{x} para {p} · versión {v}', { x: brandName(), p: 'Media Station X', v: APP_VERSION })}</Text>
+      <Text style={s.ver}>{t('{x} para {p} · versión {v}', { x: brandName(), p: 'Whale OS', v: APP_VERSION })}</Text>
       </ScrollView>
       <ChangePinDialog
         visible={changePin}

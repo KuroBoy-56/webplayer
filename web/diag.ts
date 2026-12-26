@@ -13,7 +13,7 @@ let failed = 0;
 
 function text(): string {
   return [
-    'MPX Station ' + APP_VERSION + ' · diagnóstico (amarilla cierra)',
+    'MPX Player ' + APP_VERSION + ' · diagnóstico (amarilla cierra)',
     'Equipo: ' + (tvBrand() || 'sin marca') + ' · ' + navigator.userAgent.slice(0, 120),
     `Pantalla: ${innerWidth}x${innerHeight} · página ${location.protocol}//${location.host}${location.pathname}`,
     'Panel: ' + (pagePanelApi() || 'sin dirección'),

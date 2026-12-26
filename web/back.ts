@@ -1,22 +1,16 @@
-// BackHandler de React Native con el botón Atrás del control de Hisense: el último que se registró
-// contesta primero; si nadie lo usa, se sale de la app (como en Android TV).
-import { exitMsx, fromMsx } from '../src/lib/msx';
-import { onTvBrowser } from '../src/lib/platform';
-
+// BackHandler de React Native con el botón Atrás del control: el último que se registró contesta primero; si nadie lo
+// usa, se sale de la app (como en Android TV).
 type Handler = () => boolean | null | undefined;
 const handlers: Handler[] = [];
 
+// la salida que pide Whale TV (Back Behaviour): SmartTvA_API.exit() donde existe; si no, window.close()
 export function exitApp(): void {
-  // Hisense: Hisense_Exit cierra la app y vuelve al inicio del televisor, si el navegador del
-  // televisor la da a la página
   try {
-    const exit = (globalThis as any).Hisense_Exit;
-    if (typeof exit === 'function') return void exit();
+    const api = (globalThis as any).SmartTvA_API;
+    if (api && typeof api.exit === 'function') return void api.exit();
   } catch {
-    // sin Hisense_Exit
+    // sin SmartTvA_API
   }
-  // en un Hisense window.close sí cierra Media Station X; su acción exit ahí dejaba al cliente en los ajustes de MSX
-  if (fromMsx() && !onTvBrowser()) return exitMsx();
   window.close();
 }
 

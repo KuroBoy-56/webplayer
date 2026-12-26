@@ -1,4 +1,4 @@
-# MPX Station (Media Station X) · master/mpxstation/.htaccess
+# Whale OS web · master/whaletv/.htaccess
 # 1) SECRETO: cambia SOLO_LETRAS_Y_NUMEROS_32_O_MAS (línea de abajo) por tu secreto, solo letras y números, 32 o más.
 #    El mismo va en el Worker como ORIGIN_SECRET. Sin él (entrar directo por el dominio del panel) responde 403 Forbidden.
 RewriteEngine On

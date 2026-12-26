@@ -1,5 +1,5 @@
-// Compila MPX Station (Media Station X) en dist/: app.js (src/ de Vega + react-native-web + piezas del televisor),
-// imágenes, index.html, .htaccess e iconos. dist/ se sube tal cual a master/mpxstation/ del hosting, ver README.
+// Compila la app web de Whale OS en dist/: app.js (src/ de Vega + react-native-web + piezas del televisor),
+// imágenes, index.html, .htaccess e iconos. dist/ se sube tal cual a master/whaletv/ del hosting, ver README.
 require('./prepare-key.js');
 const esbuild = require('esbuild');
 const fs = require('fs');
@@ -30,7 +30,7 @@ async function old(app, es5) {
   // si no, app-es5.js. La página la pide con el permiso del Worker (app.js?p=…) y app.js lo pasa al archivo que carga.
   fs.writeFileSync(path.join(dist, 'app.js'), LOADER);
 }
-const LOADER = "(function(){var s=document.currentScript||document.scripts[document.scripts.length-1];var q=s&&s.src.indexOf('?')>=0?s.src.slice(s.src.indexOf('?')):'';var m=true;try{new Function('const {a}={a:1};let [b]=[a];async function f(){await b}')}catch(e){m=false}var t=document.createElement('script');t.src=(m?'app-m.js':'app-es5.js')+q;t.onerror=function(){window.onerror('No se pudo cargar la app. Vuelve a abrir Media Station X.','',0)};document.body.appendChild(t)})();";
+const LOADER = "(function(){var s=document.currentScript||document.scripts[document.scripts.length-1];var q=s&&s.src.indexOf('?')>=0?s.src.slice(s.src.indexOf('?')):'';var m=true;try{new Function('const {a}={a:1};let [b]=[a];async function f(){await b}')}catch(e){m=false}var t=document.createElement('script');t.src=(m?'app-m.js':'app-es5.js')+q;t.onerror=function(){window.onerror('No se pudo cargar la app. Vuelve a abrir MPX Player.','',0)};document.body.appendChild(t)})();";
 
 esbuild
   .build({
@@ -50,7 +50,7 @@ esbuild
       '@react-native-async-storage/async-storage': './web/shims/async-storage.ts',
     },
     loader: { '.png': 'file', '.jpg': 'file' },
-    // Shaka (motor de Vega para HLS / DASH) no va en MPX Station: el <video> del televisor abre HLS solo.
+    // Shaka (motor de Vega para HLS / DASH) no va en Whale OS web: el <video> del televisor abre HLS solo.
     // src/player/shaka.ts se cambia por web/shims/shaka.ts (sin Shaka ni sus dependencias en app.js)
     plugins: [
       {
@@ -66,7 +66,7 @@ esbuild
     logLevel: 'info',
   })
   .then(() => {
-    // MPX Station: la app siempre pide el panel al Worker (/api/ de su misma dirección); el dominio original (cifrado
+    // Whale OS web: la app siempre pide el panel al Worker (/api/ de su misma dirección); el dominio original (cifrado
     // en src/api/panel.ts) no va en app.js
     const hex = (fs.readFileSync(path.join(root, 'src/api/panel.ts'), 'utf8').match(/const PANEL_HEX =\s*'([0-9a-f]+)'/) || [])[1];
     const app = path.join(dist, 'app-m.js');
@@ -76,9 +76,9 @@ esbuild
     return old(app, path.join(dist, 'app-es5.js'));
   })
   .then(() => {
-    for (const f of ['index.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'msx', f), path.join(dist, f));
+    for (const f of ['index.html', 'icon.png', 'icon_big.png', '.htaccess']) fs.copyFileSync(path.join(root, 'whale', f), path.join(dist, f));
     // fuentes para todas las escrituras (index.html las declara; solo se cargan si hacen falta)
-    fs.cpSync(path.join(root, 'msx', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
-    console.log('Listo: dist/ (súbela a master/mpxstation/ del hosting; abre dist/index.html en un navegador para probar)');
+    fs.cpSync(path.join(root, 'whale', 'fonts'), path.join(dist, 'fonts'), { recursive: true });
+    console.log('Listo: dist/ (súbela a master/whaletv/ del hosting; abre dist/index.html en un navegador para probar)');
   })
   .catch(() => process.exit(1));

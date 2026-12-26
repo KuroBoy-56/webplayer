@@ -1,8 +1,8 @@
 {
-  "name": "mpx-station",
-  "version": "1.7.5",
+  "name": "mpx-whale-web",
+  "version": "1.0.0",
   "private": true,
-  "description": "MPX Player · MPX Station para Media Station X: la app de Vega OS con react-native-web",
+  "description": "MPX Player para la tienda de Whale TV (app web): la app de Vega OS con react-native-web",
   "scripts": {
     "test:player": "node tools/test-player.cjs",
     "test:interface": "node tools/test-interface.cjs",

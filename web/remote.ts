@@ -1,4 +1,4 @@
-// Control remoto del televisor (Media Station X): las teclas llegan como keydown. Se pasan a los useTVEventHandler (como en Vega),
+// Control remoto del televisor (Whale OS): las teclas llegan como keydown. Se pasan a los useTVEventHandler (como en Vega),
 // las flechas mueven el foco (spatial.ts) y Atrás va al BackHandler. El navegador del televisor entrega todas las teclas sin registrarlas;
 // Atrás llega como 8 (Retroceso) en la mayoría de los modelos, 461 o 10009 en otros (y Esc en un teclado).
 import { pressBack } from './back';
@@ -29,6 +29,26 @@ const BACK = new Set([461, 10009, 27]);
 // una vez por pulsación aunque se sostengan (las flechas, adelantar y cambiar de canal sí se repiten)
 const ONCE = new Set(['select', 'play', 'pause', 'playpause', 'menu', 'info']);
 const ARROWS: Record<number, 'left' | 'up' | 'right' | 'down'> = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
+
+// Whale TV: cada marca y año da su propio número a cada tecla y lo publica en constantes VK_*; las que no están en la
+// tabla de arriba se agregan al abrir. Letras y números (48-90) nunca: son del teclado
+const VK: Record<string, string> = {
+  VK_LEFT: 'left', VK_UP: 'up', VK_RIGHT: 'right', VK_DOWN: 'down', VK_PLAY: 'play', VK_PAUSE: 'pause', VK_STOP: 'pause',
+  VK_PLAY_PAUSE: 'playpause', VK_REWIND: 'rewind', VK_FAST_FWD: 'fastforward', VK_PAGE_UP: 'channel_up', VK_PAGE_DOWN: 'channel_down',
+  VK_INFO: 'info', VK_MENU: 'menu', VK_SUBTITLE: 'menu', VK_RED: 'menu', VK_GREEN: 'menu',
+};
+function vkKeys(): void {
+  const g = globalThis as any;
+  const free = (c: any) => typeof c === 'number' && c > 0 && !EVENTS[c] && !(c >= 48 && c <= 90);
+  for (const name of Object.keys(VK)) {
+    const code = g[name];
+    if (!free(code)) continue;
+    EVENTS[code] = VK[name];
+    if (/^(left|up|right|down)$/.test(VK[name])) ARROWS[code] = VK[name] as 'left';
+  }
+  // Retroceso (8) queda como está: en una casilla de texto borra
+  for (const c of [g.VK_BACK, g.VK_BACK_SPACE]) if (c !== 8 && free(c)) BACK.add(c);
+}
 
 function inText(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
@@ -80,6 +100,7 @@ const stamp = (e: Event) => e.timeStamp || Date.now();
 const DOUBLE = 80; // ms: nadie aprieta dos veces la misma tecla tan rápido; es la misma pulsación que llegó dos veces
 
 export function installRemote(): void {
+  vkKeys();
   keepFocus();
   trapHistory();
   let last = { code: 0, at: -1e9, first: false };

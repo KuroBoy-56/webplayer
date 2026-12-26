@@ -1,8 +1,8 @@
-name: App MPX Station (Media Station X)
+name: App Whale OS web
 
 on:
   push:
-    branches: [mpxstation]
+    branches: [whaleOS-web]
   workflow_dispatch:
 
 permissions:
@@ -40,26 +40,26 @@ jobs:
       - name: Compilar la app (dist/)
         run: npm run build
 
-      # MPX Station (Media Station X): el .zip se descomprime en master/mpxstation/ (al lado de panel/), detrás de su Worker
+      # el .zip se descomprime en master/whaletv/ (al lado de panel/), detrás de su Worker
       - name: Empaquetar
         run: |
           mkdir -p out
           test -f dist/index.html && test -f dist/app.js && test -f dist/.htaccess
-          (cd dist && zip -qr ../out/MPXStation.zip .)
+          (cd dist && zip -qr ../out/MPXWhaleWeb.zip .)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MPXStation
+          name: MPXWhaleWeb
           path: out/*
 
-      # publica siempre la última versión en la misma dirección de descarga (Releases > msx-latest)
+      # publica siempre la última versión en la misma dirección de descarga (Releases > whale-web-latest)
       - name: Publicar descarga
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out
-          sha256sum MPXStation.zip > SHA256SUMS.txt
-          gh release delete msx-latest --yes --cleanup-tag || true
-          gh release create msx-latest MPXStation.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
-            --title "MPX Player · MPX Station para Media Station X (última versión)" \
-            --notes "Compilado automáticamente desde la rama mpxstation ($GITHUB_SHA). Se descomprime en master/mpxstation/ del hosting (al lado de panel/) con su .htaccess y su Worker; en Media Station X: Settings › Start Parameter › Setup con el dominio del Worker (ver el README de la rama mpxstation)."
+          sha256sum MPXWhaleWeb.zip > SHA256SUMS.txt
+          gh release delete whale-web-latest --yes --cleanup-tag || true
+          gh release create whale-web-latest MPXWhaleWeb.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease \
+            --title "MPX Player · Whale OS web (última versión)" \
+            --notes "Compilado automáticamente desde la rama whaleOS-web ($GITHUB_SHA). Se descomprime en master/whaletv/ del hosting (al lado de panel/) con su .htaccess y su Worker (ver el README de la rama whaleOS-web)."

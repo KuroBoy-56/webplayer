@@ -106,3 +106,17 @@ test('el teclado del sistema (229) no pierde letras', () => {
   const a = tv();
   assert.equal(a.down(229, 1000).stopped || a.down(229, 1010).stopped, false);
 });
+
+test('Whale TV: las teclas que el televisor publica en VK_*', () => {
+  const vk = { VK_BACK: 608, VK_BACK_SPACE: 8, VK_PLAY: 700, VK_FAST_FWD: 701, VK_SUBTITLE: 702, VK_LEFT: 37, VK_INFO: 65 };
+  Object.assign(globalThis, vk);
+  try {
+    const a = tv();
+    let t = 1000;
+    for (const c of [608, 700, 701, 702, 37, 65]) a.down(c, (t += 1000)), a.up(c, t + 80);
+    assert.deepEqual(a.seen.keys, ['play', 'fastforward', 'menu', 'left'], 'las letras (65) siguen siendo letras');
+    assert.equal(a.seen.back, 1);
+  } finally {
+    for (const k of Object.keys(vk)) delete globalThis[k];
+  }
+});
